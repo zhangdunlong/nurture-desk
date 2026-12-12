@@ -9,7 +9,7 @@
  */
 
 import { CANG_GAN, GAN, generates, WX_LIST, type BaziResult, type Wx } from './bazi';
-import { CHARS, NEUTRAL, type CharGender, type NameChar } from './chars';
+import { charInfo, CHARS, NEUTRAL, type CharGender, type NameChar } from './chars';
 
 export interface NameNeed {
   /** 建议优先补的五行（1–2 个） */
@@ -84,6 +84,12 @@ export interface NameSuggestion {
   pinyin: string;
   /** 声调组合说明 */
   toneNote: string;
+  /**
+   * 名里两个字读音完全相同（如「雨宇」「梓涵」不算）。
+   * 这类连读会被听成一个字，是少数能在本机确定判定的问题，所以单独标出来；
+   * 方言、近音（z/zh、n/l）一律不猜。
+   */
+  sameSound: boolean;
 }
 
 /**
@@ -130,6 +136,13 @@ function isPing(t: number): boolean {
   return t === 1 || t === 2;
 }
 
+/** 环形左移；offset 超过长度时按周期折回，保证同一 offset 永远给同一批结果 */
+function rotate<T>(list: T[], offset: number): T[] {
+  if (!list.length) return list;
+  const k = ((offset % list.length) + list.length) % list.length;
+  return k === 0 ? list : list.slice(k).concat(list.slice(0, k));
+}
+
 /**
  * 生成候选名字：第一个字补 wx[0]，第二个字补 wx[1]（只有一个时用通用字）
  * 只做两项检查：两字声调不完全相同、尽量平仄交替。不做谐音与重名检查。
@@ -137,15 +150,22 @@ function isPing(t: number): boolean {
  * 取字用「轮次」推进而不是把第一个字挖到底：原来内层循环会先用同一个首字凑满 limit，
  * 结果 6 条候选里 5 条同首字（如张铭沐/张铭沛/张铭沁…），没有比较价值。
  * 现在每一轮每个首字只出一组，先保证首字分散，再回头换第二个字。
+ *
+ * offset：候选字池整体轮换若干位。界面上的「换一批」就是把它 +1 —— 只换组合、
+ * 不改补什么五行，所以换多少批都不会跳出同一个取字方向。
  */
 export function suggestNames(
   surname: string,
   need: NameNeed,
   limit: number,
-  gender: Gender = 'any'
+  gender: Gender = 'any',
+  offset = 0
 ): NameSuggestion[] {
-  const a = poolOf(need.wx[0], gender);
-  const b = need.wx.length > 1 ? poolOf(need.wx[1], gender) : pickGender(NEUTRAL, gender);
+  const a = rotate(poolOf(need.wx[0], gender), offset);
+  const b = rotate(
+    need.wx.length > 1 ? poolOf(need.wx[1], gender) : pickGender(NEUTRAL, gender),
+    offset * 3 + 1
+  );
   const surnameTone = surnameToneOf(surname);
   const out: NameSuggestion[] = [];
 
@@ -163,6 +183,7 @@ export function suggestNames(
       toneNote:
         (alternate ? '平仄交替' : '两字同为' + (isPing(c1.tone) ? '平声' : '仄声')) +
         '（' + c1.tone + '声 + ' + c2.tone + '声）',
+      sameSound: c1.py === c2.py,
     };
   }
 
@@ -215,6 +236,134 @@ export function suggestNames(
     }
   }
 
+  return out;
+}
+
+/**
+ * 单字名：姓 + 一个字。
+ *
+ * 为什么单独给一组：三个字念熟了很容易，两个字少了缓冲，姓与名的声调撞在一起
+ * 会明显「别扭」（如 张-张 全一声）。这里优先给与姓不同调的字，池子不够时才放宽。
+ */
+export function suggestSingleNames(
+  surname: string,
+  need: NameNeed,
+  limit: number,
+  gender: Gender = 'any',
+  offset = 0
+): NameSuggestion[] {
+  const pool = rotate(poolOf(need.wx[0], gender), offset);
+  const surnameTone = surnameToneOf(surname);
+  const out: NameSuggestion[] = [];
+
+  function build(c: NameChar): NameSuggestion {
+    return {
+      full: surname + c.c,
+      given: c.c,
+      chars: [c],
+      pinyin: c.py + c.tone,
+      toneNote: surnameTone
+        ? c.tone === surnameTone
+          ? '与姓同调（' + c.tone + '声），连读较平'
+          : '与姓不同调（' + surnameTone + '声 + ' + c.tone + '声）'
+        : '单字名（' + c.tone + '声）',
+      sameSound: false,
+    };
+  }
+
+  // 第一轮只收与姓不同调的字；不够再放宽，宁可同调也不让这一组变空
+  for (let i = 0; i < pool.length && out.length < limit; i++) {
+    if (surnameTone && pool[i].tone === surnameTone) continue;
+    out.push(build(pool[i]));
+  }
+  for (let i = 0; i < pool.length && out.length < limit; i++) {
+    if (!surnameTone || pool[i].tone !== surnameTone) continue;
+    out.push(build(pool[i]));
+  }
+  return out;
+}
+
+/** 含辈分字的组合：姓 + 辈分字 + 另一字，或姓 + 另一字 + 辈分字 */
+export interface FixedSuggestion {
+  full: string;
+  /** 家里定的那个字 */
+  fixed: string;
+  /** 跟着补五行的那个字 */
+  other: NameChar;
+  /** 辈分字的位置：居中 / 居末 */
+  position: 'mid' | 'end';
+  /**
+   * 与辈分字的声调关系。辈分字不在本机字库里时给 unknown ——
+   * 这是一个诚实的缺口：我们不知道它读什么，就不能说「不同调」。
+   */
+  toneNote: string;
+}
+
+/**
+ * 按辈分字生成组合。
+ *
+ * 辈分字（派语、字辈）是家里早定好的，不能改，所以这里反过来做：
+ * 固定它，只给另一位置挑字。另一位置从「需补的五行池 + 中性字」里取，
+ * 并尽量避开与辈分字同字、同音、同调（后两条只在字库认得该字时才算）。
+ */
+export function suggestWithFixed(
+  surname: string,
+  fixed: string,
+  need: NameNeed,
+  limit: number,
+  gender: Gender = 'any'
+): FixedSuggestion[] {
+  const fixedChar = fixed ? fixed.slice(0, 1) : '';
+  if (!fixedChar) return [];
+  const info = charInfo(fixedChar);
+  const pool: NameChar[] = [];
+  const seen: Record<string, true> = {};
+  need.wx
+    .reduce(function (acc: NameChar[], w: Wx) {
+      return acc.concat(poolOf(w, gender));
+    }, [] as NameChar[])
+    .concat(pickGender(NEUTRAL, gender))
+    .forEach(function (c) {
+      if (c.c === fixedChar || seen[c.c]) return;
+      // 与辈分字同音（雨/宇）连读会被听成一个字，同调则更平
+      if (info && c.py === info.py) return;
+      seen[c.c] = true;
+      pool.push(c);
+    });
+
+  const out: FixedSuggestion[] = [];
+  const positions: ['mid' | 'end', string][] = [
+    ['mid', '居中'],
+    ['end', '居末'],
+  ];
+  positions.forEach(function (pos) {
+    const picked: NameChar[] = [];
+    // 先取与辈分字不同调的字，再放宽补满
+    pool.forEach(function (c) {
+      if (picked.length >= limit) return;
+      if (info && c.tone === info.tone) return;
+      picked.push(c);
+    });
+    pool.forEach(function (c) {
+      if (picked.length >= limit) return;
+      if (info && c.tone !== info.tone) return;
+      picked.push(c);
+    });
+    picked.forEach(function (c) {
+      const full = pos[0] === 'mid' ? surname + fixedChar + c.c : surname + c.c + fixedChar;
+      out.push({
+        full: full,
+        fixed: fixedChar,
+        other: c,
+        position: pos[0],
+        toneNote: info
+          ? c.tone === info.tone
+            ? '与辈分字同调（' + c.tone + ' 声）'
+            : '与辈分字不同调（' + c.tone + ' 声 + ' + info.tone + ' 声）'
+          : '辈分字不在字库内，声调未核对',
+      });
+    });
+  });
   return out;
 }
 

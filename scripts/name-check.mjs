@@ -283,8 +283,11 @@ wxColor.forEach(function (c) {
 check('五行色板区分五行', Object.keys(distinct).length >= 5, '仅 ' + Object.keys(distinct).length + ' 种');
 
 /* --- 候选名字 --- */
-await setVal(mob, 'input[type="text"]', '张');
-const names = await mob.$$eval('.nm-name', function (els) {
+/* 用 data 属性定位，不靠 input[type="text"] 的先后顺序：
+   2026-12-12 加了辈分字输入框之后，页面上有两个 text 输入，按类型选第一个
+   只是「碰巧还指对了」，下次谁把辈分字挪到前面就会点错。 */
+await setVal(mob, '[data-name-surname]', '张');
+const names = await mob.$$eval('[data-group="double"] .nm-name', function (els) {
   return els.map(function (e) {
     return (e.querySelector('.nm-name__full') || {}).textContent || '';
   });
@@ -300,11 +303,98 @@ names.forEach(function (n) {
   firstChars[n.charAt(1)] = 1;
 });
 check('候选名字首字不重复（有比较价值）', Object.keys(firstChars).length === names.length, names.join('/'));
-const nameCount = await mob.$$eval('.nm-name', function (e) {
+const nameCount = await mob.$$eval('[data-group="double"] .nm-name', function (e) {
   return e.length;
 });
-check('候选名字数量封顶 6 条', nameCount <= 6, '实际 ' + nameCount);
+check('双字名数量封顶 6 条', nameCount <= 6, '实际 ' + nameCount);
 await mob.screenshot({ path: OUT + 'nm-mobile-names.png', fullPage: true });
+
+/* --- 单字名 --- */
+const singles = await mob.$$eval('[data-group="single"] .nm-mini__full', function (els) {
+  return els.map(function (e) {
+    return String(e.textContent || '');
+  });
+});
+check('给出单字名分组', singles.length === 4, '实际 ' + singles.length);
+check('单字名都是「姓 + 一个字」', singles.every(function (n) {
+  return n.length === 2 && n.charAt(0) === '张';
+}), singles.join('/'));
+
+/* --- 换一批 --- */
+const batch1 = await mob.$eval('.nm-toolbar__hint', function (e) {
+  return String(e.textContent || '');
+});
+await mob.click('[data-name-shuffle]');
+await sleep(300);
+const names2 = await mob.$$eval('[data-group="double"] .nm-name', function (els) {
+  return els.map(function (e) {
+    return (e.querySelector('.nm-name__full') || {}).textContent || '';
+  });
+});
+const batch2 = await mob.$eval('.nm-toolbar__hint', function (e) {
+  return String(e.textContent || '');
+});
+check('换一批换出了另一组组合', names2.length === 6 && names2.join() !== names.join(), names2.join('/'));
+check('换一批后仍然是带姓的组合', names2.every(function (n) {
+  return n.charAt(0) === '张';
+}), names2.join('/'));
+check('换一批的批次提示会跟着变', batch2 !== batch1, batch1 + ' → ' + batch2);
+check('换一批不改补的五行',
+  (await bodyText(mob)).indexOf('只换组合，补的五行不变') >= 0);
+
+/* --- 备选清单：点一下进档案，刷新后还在 --- */
+await mob.click('[data-group="double"] [data-pick]');
+await sleep(700);
+const picked = await mob.$$eval('[data-group="picks"] .nm-mini__full', function (els) {
+  return els.map(function (e) {
+    return String(e.textContent || '');
+  });
+});
+check('点「备选」后名字进清单', picked.length === 1, '实际 ' + picked.length);
+check('备选清单里的名字带姓', picked.length === 1 && picked[0].charAt(0) === '张', picked.join('/'));
+
+await mob.reload({ waitUntil: 'networkidle2' });
+await ready(mob);
+const persisted = await mob.evaluate(function () {
+  const surname = document.querySelector('[data-name-surname]');
+  const picks = document.querySelectorAll('[data-group="picks"] .nm-mini__full');
+  return {
+    surname: surname ? surname.value : '',
+    picks: Array.prototype.map.call(picks, function (e) {
+      return String(e.textContent || '');
+    }),
+    sync: (document.querySelector('[data-name-sync]') || {}).textContent || '',
+  };
+});
+check('刷新后姓氏仍在（存进了档案而不是内存）', persisted.surname === '张', persisted.surname);
+check('刷新后备选仍在（存进了档案）', persisted.picks.length === 1, String(persisted.picks.length));
+check('页面写明已知信息存在档案里', String(persisted.sync).indexOf('档案') >= 0, String(persisted.sync));
+
+/* --- 辈分字 --- */
+await setVal(mob, '[data-name-gen]', '思');
+await sleep(400);
+const genMid = await mob.$$eval('[data-group="gen-mid"] .nm-mini__full', function (els) {
+  return els.map(function (e) {
+    return String(e.textContent || '');
+  });
+});
+const genEnd = await mob.$$eval('[data-group="gen-end"] .nm-mini__full', function (els) {
+  return els.map(function (e) {
+    return String(e.textContent || '');
+  });
+});
+check('填辈分字后给出「居中」的组合', genMid.length === 4 && genMid.every(function (n) {
+  return n.charAt(1) === '思';
+}), genMid.join('/'));
+check('填辈分字后给出「居末」的组合', genEnd.length === 4 && genEnd.every(function (n) {
+  return n.charAt(2) === '思';
+}), genEnd.join('/'));
+check('辈分字组合不与辈分字自身重复', genMid.concat(genEnd).every(function (n) {
+  return n.charAt(1) !== n.charAt(2);
+}), genMid.concat(genEnd).join('/'));
+await mob.screenshot({ path: OUT + 'nm-mobile-gen.png', fullPage: true });
+await setVal(mob, '[data-name-gen]', '');
+await sleep(300);
 
 /* --- 候选字分组 --- */
 const charGroups = await mob.$$eval('.nm-char-group', function (e) {

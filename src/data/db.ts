@@ -64,6 +64,36 @@ export type BirthInfo = {
   perineum?: 'none' | 'grade1' | 'grade2' | 'episiotomy';
 };
 
+/**
+ * 取名页的「已知信息」：姓氏、用字倾向、家里定的辈分字、挑中的备选名字。
+ *
+ * 为什么放进档案、而不是继续只留 localStorage：
+ * 这些是家里已经定下来的事实（姓什么、按辈分排哪个字），换台设备、换个人登录
+ * 都该看到同一份。留在 localStorage 里就成了一台设备一份 —— 手机上填完，
+ * 平板上还得重填一遍，而且清缓存就没了。
+ *
+ * 也刻意不放进 events：它不是「某个时刻发生的一件事」，没有发生时间；
+ * 混进时间轴既排不出位置，也会被按 updatedAt 合并的逻辑当成记录互相覆盖。
+ */
+export type NamePrefs = {
+  /** 姓氏，1–2 字（复姓如「欧阳」） */
+  surname?: string;
+  /** 用字倾向：只决定从哪些字里挑，不改四柱 */
+  gender?: 'boy' | 'girl' | 'any';
+  /** 家里定的辈分字，单字。留空表示不指定 */
+  gen?: string;
+  /** 挑中的备选名字（不含姓），按加入顺序，最多 MAX_PICKS 条 */
+  picks?: string[];
+  /**
+   * 这一段最后一次写入的时间。
+   *
+   * 它的唯一用途是区分「用户把姓氏清空了」和「从来没写过这一份」：
+   * 两者都是空字符串，没有时间戳就只能靠猜，猜错的表现是——用户清掉姓氏，
+   * 刷新后又从本机旧值里长回来。有这个戳就只认「写过」这一条路。
+   */
+  at?: string;
+};
+
 export type Profile = {
   lmp: string;
   eddSource: 'lmp' | 'edd' | 'us';
@@ -90,6 +120,8 @@ export type Profile = {
    * 留这一份是为了：老代码、导出备份、以及只认得这个字段的旧客户端还能读到出生日期。
    */
   nbBirth?: NbBirthInfo;
+  /** 取名页的已知信息（姓氏、辈分字、备选）；随账号同步，见 NamePrefs 的注释 */
+  naming?: NamePrefs;
   /** 最近一次修改时间，用于跨设备比较（旧数据无此字段） */
   updatedAt?: string;
 };

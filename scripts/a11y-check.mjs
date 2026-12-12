@@ -116,7 +116,7 @@ check('Esc 关闭弹层', closed.gone);
 check('关闭后焦点回到触发按钮', closed.focusBack);
 
 /* ---------- 各页面都是单一 h1 ---------- */
-const routes = ['#/log', '#/timeline', '#/meal', '#/birth', '#/nb', '#/growth', '#/coop', '#/story'];
+const routes = ['#/name', '#/log', '#/timeline', '#/meal', '#/birth', '#/nb', '#/growth', '#/coop', '#/story'];
 for (const hash of routes) {
   await page.evaluate(function (h) {
     window.location.hash = h;
@@ -130,7 +130,7 @@ for (const hash of routes) {
 
 /* ---------- 表单控件都有可访问名称 ----------
    日期输入最容易漏：它往往没有 placeholder，用 div 当标签时读屏念不出是什么。 */
-const formPages = ['#/meal', '#/birth', '#/nb'];
+const formPages = ['#/meal', '#/birth', '#/nb', '#/name'];
 for (const hash of formPages) {
   await page.evaluate(function (h) {
     window.location.hash = h;
@@ -154,6 +154,33 @@ for (const hash of formPages) {
   });
   check(hash + ' 表单控件都有名称', unnamed.length === 0, unnamed.join('/'));
 }
+
+/* ---------- 取名页的「备选」按钮 ----------
+   每个候选名字右边都有一个文字为「备选」的按钮，读屏念出来全一样，
+   光看文字分不出加的是哪个名字，所以必须靠 aria-label 带名字。 */
+await page.evaluate(function () {
+  window.location.hash = '#/name';
+});
+await sleep(320);
+await page.evaluate(function () {
+  const el = document.querySelector('[data-name-surname]');
+  if (!el) return;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(el, '张');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+});
+await sleep(450);
+const pickLabels = await page.$$eval('.nm-pick', function (els) {
+  return els.map(function (e) {
+    return String(e.getAttribute('aria-label') || '');
+  });
+});
+check('取名页有备选按钮', pickLabels.length > 0, String(pickLabels.length));
+check('备选按钮都带名字（不只念「备选」）', pickLabels.every(function (l) {
+  return l.indexOf('张') >= 0;
+}), pickLabels.slice(0, 3).join(' | '));
+check('每个备选按钮的名字都不一样', new Set(pickLabels).size === pickLabels.length, String(pickLabels.length));
 
 /* ---------- 超长清单能一键收起 ---------- */
 await page.evaluate(function () {

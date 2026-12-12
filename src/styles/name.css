@@ -87,6 +87,11 @@
   display: block;
 }
 
+/* 说明段落紧跟下一个字段时，别让两段字贴在一起 */
+.page--name .nm-notes + .field {
+  margin-top: 14px;
+}
+
 .nm-switches {
   display: flex;
   flex-wrap: wrap;
@@ -332,9 +337,39 @@
 
 /* ---------- 候选名字 ---------- */
 
+/* 换一批：只换组合、不改五行方向，所以放在候选区最上面而不是页尾 */
+.nm-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.nm-shuffle {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.nm-toolbar__hint {
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* 分组小标题：h3，视觉上比 SectionHead（h2）低一档 */
+.nm-sub {
+  margin-top: 16px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
 .nm-names {
   display: flex;
   flex-direction: column;
+  margin-top: 8px;
 }
 
 .nm-name {
@@ -348,7 +383,14 @@
   margin-top: 10px;
 }
 
+.nm-name__head {
+  display: flex;
+  align-items: center;
+}
+
 .nm-name__full {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -368,11 +410,92 @@
   color: var(--text-3);
 }
 
+.nm-name__warn {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: #7a4110;
+  line-height: 1.55;
+}
+
 .nm-name__mean {
   margin-top: 6px;
   font-size: var(--fs-xs);
   color: var(--text-2);
   line-height: 1.62;
+}
+
+/* 备选按钮：触控区按 32px 给足，手机上不会点偏 */
+.nm-pick {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.nm-pick--on {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-tint);
+}
+
+/* 单字名 / 辈分字 / 备选：一行一个，比卡片省一半高度 */
+.nm-mini-list {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.nm-mini-head {
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.nm-mini {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.nm-mini__full {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+}
+
+.nm-mini__py {
+  flex: none;
+  margin: 0 8px 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 说明文字单独占一行：和拼音挤在同一行时，长说明会把两段字压在一起
+   （截图上是「kun1关系未做检查」这样黏住的），读起来像错字。 */
+.nm-mini__note {
+  order: 9;
+  flex: 1 1 100%;
+  margin: 4px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.nm-mini > .nm-pick {
+  margin-left: auto;
+}
+
+.nm-picks-empty {
+  margin-top: 6px;
 }
 
 /* ---------- 桌面端 ---------- */

@@ -1,14 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useApp } from '../data/store';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { updateProfile, useApp } from '../data/store';
+import type { NamePrefs } from '../data/db';
 import { Disclaimer, SectionHead, TopBar } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { fmtCN, isYMD } from '../lib/date';
 import { gestationOf } from '../lib/derive';
 import { bazi, zodiacOf, GAN, GAN_WX, CANG_GAN, ZHI_WX, type BaziInput, type Wx } from '../lib/name/bazi';
 import { resolveBasis, type Basis } from '../lib/name/basis';
-import { charsFor, genderTag, needOf, neutralChars, suggestNames, type Gender } from '../lib/name/naming';
+import { charInfo } from '../lib/name/chars';
+import {
+  charsFor,
+  genderTag,
+  needOf,
+  neutralChars,
+  suggestNames,
+  suggestSingleNames,
+  suggestWithFixed,
+  type Gender,
+} from '../lib/name/naming';
+import {
+  cleanGen,
+  cleanSurname,
+  resolvePrefs,
+  togglePick,
+  MAX_PICKS,
+  type Prefs,
+} from '../lib/name/prefs';
 
+/** 排盘口径存本机：这些是「这台设备怎么算」，不是家里共享的事实 */
 const KEY = 'nd_name_input';
+/** 姓氏等已知信息的本机镜像：只用于迁移进档案与断网兜底 */
+const PKEY = 'nd_name_prefs';
 
 interface FormState {
   ymd: string;
@@ -16,11 +38,36 @@ interface FormState {
   trueSolar: boolean;
   lng: string;
   lateZi: boolean;
-  surname: string;
-  /** 用字倾向：只影响候选字，不参与八字推算 */
-  gender: Gender;
   /** 排盘依据：出生记录 / 预产期预演 / 手动填写。只影响提示文案，不改算法 */
   basis: Basis;
+}
+
+function readLocal(): unknown {
+  try {
+    const raw = window.localStorage.getItem(PKEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    /* 读不到就往下走老键 */
+  }
+  /* 老版本把姓氏和性别混在排盘表单里存，这里顺手捞出来，免得老用户重填一遍 */
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    if (raw) {
+      const o = JSON.parse(raw) as { surname?: unknown; gender?: unknown };
+      return { surname: o.surname, gender: o.gender };
+    }
+  } catch (e) {
+    /* 忽略 */
+  }
+  return null;
+}
+
+function writeLocalPrefs(p: Prefs): void {
+  try {
+    window.localStorage.setItem(PKEY, JSON.stringify(p));
+  } catch (e) {
+    /* 忽略：档案里已经存了一份，localStorage 只是镜像 */
+  }
 }
 
 function loadForm(fallback: { ymd: string; hhmm: string }, hasBirth: boolean): FormState {
@@ -39,8 +86,6 @@ function loadForm(fallback: { ymd: string; hhmm: string }, hasBirth: boolean): F
     trueSolar: Boolean(o.trueSolar),
     lng: typeof o.lng === 'string' ? o.lng : '116.4',
     lateZi: o.lateZi !== false,
-    surname: typeof o.surname === 'string' ? o.surname : '',
-    gender: o.gender === 'boy' || o.gender === 'girl' ? o.gender : 'any',
     basis: picked.basis,
   };
 }
@@ -54,6 +99,11 @@ function saveForm(f: FormState): void {
 }
 
 const WX_CLASS: Record<Wx, string> = { 木: 'mu', 火: 'huo', 土: 'tu', 金: 'jin', 水: 'shui' };
+
+/** 候选名字的分组上限：双字 6 条、单字 4 条、辈分字每种位置 4 条 */
+const N_DOUBLE = 6;
+const N_SINGLE = 4;
+const N_FIXED = 4;
 
 export function NamePage() {
   const s = useApp();
@@ -73,6 +123,68 @@ export function NamePage() {
       saveForm(f);
     },
     [f]
+  );
+
+  /* ---------------- 已知信息：姓氏 / 用字倾向 / 辈分字 / 备选 ----------------
+     存在档案里，随账号同步；本机镜像只用来兜底和迁移。 */
+  const boot = useRef<{ prefs: Prefs; migrated: boolean } | null>(null);
+  if (!boot.current) boot.current = resolvePrefs(s.profile.naming, readLocal());
+  const [p, setP] = useState<Prefs>(boot.current.prefs);
+  const pRef = useRef(p);
+  pRef.current = p;
+  const timer = useRef<number | null>(null);
+  const pending = useRef<Prefs | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function toNaming(v: Prefs): NamePrefs {
+    return {
+      surname: v.surname || undefined,
+      gender: v.gender,
+      gen: v.gen || undefined,
+      picks: v.picks,
+      at: new Date().toISOString(),
+    };
+  }
+
+  /** 改一项已知信息：先立刻更新界面，再防抖 500ms 写进档案（避免逐字触发同步） */
+  function patchPrefs(patch: Partial<Prefs>): void {
+    const next: Prefs = {
+      surname: patch.surname !== undefined ? patch.surname : pRef.current.surname,
+      gender: patch.gender !== undefined ? patch.gender : pRef.current.gender,
+      gen: patch.gen !== undefined ? patch.gen : pRef.current.gen,
+      picks: patch.picks !== undefined ? patch.picks : pRef.current.picks,
+    };
+    pRef.current = next;
+    setP(next);
+    writeLocalPrefs(next);
+    pending.current = next;
+    setSaving(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(function () {
+      timer.current = null;
+      const v = pending.current;
+      pending.current = null;
+      if (!v) return;
+      void updateProfile({ naming: toNaming(v) }).then(function () {
+        setSaving(false);
+      });
+    }, 500);
+  }
+
+  /* 老用户的姓氏原来只存在本机，第一次进来就把它搬进档案，换设备时才带得走 */
+  useEffect(
+    function () {
+      const b = boot.current;
+      if (b && b.migrated) void updateProfile({ naming: toNaming(b.prefs) });
+      return function () {
+        // 离开页面时把还没落库的那一次补上，别让刚输入的字丢掉
+        if (timer.current !== null) window.clearTimeout(timer.current);
+        const v = pending.current;
+        if (v) void updateProfile({ naming: toNaming(v) });
+      };
+    },
+    // 只在挂载 / 卸载时跑一次：toNaming 每次渲染都是新函数，挂在依赖里会无限循环
+    []
   );
 
   const lngNum = Number(f.lng);
@@ -96,15 +208,46 @@ export function NamePage() {
     },
     [r]
   );
+
+  /** 「换一批」的位移量：换之前先把上一批清掉，否则用户点了没反应会以为坏了 */
+  const [offset, setOffset] = useState(0);
+  const shiftKey = p.surname + '|' + p.gender + '|' + p.gen + '|' + need.wx.join('');
+  const shiftRef = useRef(shiftKey);
+  useEffect(
+    function () {
+      if (shiftRef.current !== shiftKey) {
+        shiftRef.current = shiftKey;
+        setOffset(0);
+      }
+    },
+    [shiftKey]
+  );
+
+  const surname = p.surname.trim();
   const names = useMemo(
     function () {
-      return suggestNames(f.surname.trim() || '姓', need, 6, f.gender);
+      if (!surname) return [];
+      return suggestNames(surname, need, N_DOUBLE, p.gender, offset);
     },
-    [f.surname, need, f.gender]
+    [surname, need, p.gender, offset]
+  );
+  const singles = useMemo(
+    function () {
+      if (!surname) return [];
+      return suggestSingleNames(surname, need, N_SINGLE, p.gender, offset);
+    },
+    [surname, need, p.gender, offset]
+  );
+  const fixedList = useMemo(
+    function () {
+      if (!surname || !p.gen) return [];
+      return suggestWithFixed(surname, p.gen, need, N_FIXED, p.gender);
+    },
+    [surname, need, p.gen, p.gender]
   );
 
   /** 「男孩向 / 女孩向」，不限时为空串 */
-  const gTag = genderTag(f.gender);
+  const gTag = genderTag(p.gender);
 
   const wxMax = Math.max.apply(
     null,
@@ -119,6 +262,13 @@ export function NamePage() {
       next[k] = v;
       return next;
     });
+  }
+
+  const isPicked = function (given: string): boolean {
+    return p.picks.indexOf(given) >= 0;
+  };
+  function pick(given: string): void {
+    patchPrefs({ picks: togglePick(pRef.current.picks, given) });
   }
 
   return (
@@ -144,7 +294,7 @@ export function NamePage() {
         </span>
       </div>
 
-      {/* 输入 */}
+      {/* 出生信息 */}
       <div className="section">
         <SectionHead
           title="出生信息"
@@ -183,48 +333,6 @@ export function NamePage() {
               />
             </label>
           </div>
-
-          <div className="field">
-            <span className="field__label">宝宝性别（只影响候选用字，不改八字）</span>
-            <div className="nm-switches">
-              {(
-                [
-                  ['boy', '男孩'],
-                  ['girl', '女孩'],
-                  ['any', '不限'],
-                ] as [Gender, string][]
-              ).map(function (it) {
-                return (
-                  <button
-                    key={it[0]}
-                    type="button"
-                    data-gender={it[0]}
-                    className={'chip' + (f.gender === it[0] ? ' chip--on' : '')}
-                    onClick={function () {
-                      set('gender', it[0]);
-                    }}
-                  >
-                    {it[1]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="field">
-            <span className="field__label">姓氏（用于候选名字，可留空）</span>
-            <input
-              className="input"
-              type="text"
-              inputMode="text"
-              maxLength={2}
-              placeholder="如：张"
-              value={f.surname}
-              onChange={function (e) {
-                set('surname', e.target.value);
-              }}
-            />
-          </label>
 
           <div className="nm-switches">
             <button
@@ -282,6 +390,87 @@ export function NamePage() {
               回到预产期预演（{fmtCN(edd)} 12:00）
             </button>
           ) : null}
+        </div>
+      </div>
+
+      {/* 已知信息：写进档案、随账号同步 */}
+      <div className="section">
+        <SectionHead title="已知信息" sub="填一次就存在档案里，换台设备登录同一账号还能看到" />
+        <div className="card">
+          <div className="nm-form">
+            <label className="field">
+              <span className="field__label">姓氏（用于候选）</span>
+              <input
+                className="input"
+                type="text"
+                inputMode="text"
+                maxLength={2}
+                placeholder="如：张"
+                data-name-surname
+                value={p.surname}
+                onChange={function (e) {
+                  patchPrefs({ surname: cleanSurname(e.target.value) });
+                }}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">辈分字（可留空）</span>
+              <input
+                className="input"
+                type="text"
+                inputMode="text"
+                maxLength={1}
+                placeholder="如：思"
+                data-name-gen
+                value={p.gen}
+                onChange={function (e) {
+                  patchPrefs({ gen: cleanGen(e.target.value) });
+                }}
+              />
+            </label>
+          </div>
+          <div className="nm-notes">
+            辈分字就是家里排辈定下的那个字（派语）。填了它，候选区会多出「姓＋辈分字＋字」和
+            「姓＋字＋辈分字」两组，辈分字本身不动，只给它旁边的位置按需补的五行挑字。
+          </div>
+
+          <div className="field">
+            <span className="field__label">用字倾向（只影响候选用字，不改八字）</span>
+            <div className="nm-switches">
+              {(
+                [
+                  ['boy', '男孩'],
+                  ['girl', '女孩'],
+                  ['any', '不限'],
+                ] as [Gender, string][]
+              ).map(function (it) {
+                return (
+                  <button
+                    key={it[0]}
+                    type="button"
+                    data-gender={it[0]}
+                    className={'chip' + (p.gender === it[0] ? ' chip--on' : '')}
+                    onClick={function () {
+                      patchPrefs({ gender: it[0] });
+                    }}
+                  >
+                    {it[1]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="nm-meta">
+            <span data-name-sync>
+              {saving
+                ? '正在存进档案…'
+                : s.phase === 'user'
+                  ? '已存进档案，同一账号在其它设备登录也能看到'
+                  : '已存进本机档案；登录账号后会随账号同步'}
+            </span>
+            {p.picks.length ? <span>备选 {p.picks.length} 个</span> : null}
+          </div>
         </div>
       </div>
 
@@ -415,7 +604,7 @@ export function NamePage() {
                     </span>
                   </div>
                   <div className="nm-char-list">
-                    {charsFor(w, f.gender).map(function (c) {
+                    {charsFor(w, p.gender).map(function (c) {
                       return (
                         <span className="nm-char" key={c.c} title={c.mean}>
                           <b>{c.c}</b>
@@ -435,7 +624,7 @@ export function NamePage() {
                 <span>五行不显、只求顺口的字{gTag ? ' · ' + gTag : ''}</span>
               </div>
               <div className="nm-char-list">
-                {neutralChars(f.gender).map(function (c) {
+                {neutralChars(p.gender).map(function (c) {
                   return (
                     <span className="nm-char" key={c.c} title={c.mean}>
                       <b>{c.c}</b>
@@ -461,11 +650,13 @@ export function NamePage() {
         <SectionHead
           title="可念的组合"
           sub={
-            f.gender === 'boy'
-              ? '按男孩用字倾向筛选，只检查五行、字义与声调，不打分'
-              : f.gender === 'girl'
-                ? '按女孩用字倾向筛选，只检查五行、字义与声调，不打分'
-                : '男女用字都收，只检查五行、字义与声调，不打分'
+            !surname
+              ? '填上姓氏后给出带姓的组合'
+              : p.gender === 'boy'
+                ? '按男孩用字倾向筛选，只检查五行、字义与声调，不打分'
+                : p.gender === 'girl'
+                  ? '按女孩用字倾向筛选，只检查五行、字义与声调，不打分'
+                  : '男女用字都收，只检查五行、字义与声调，不打分'
           }
         />
         <div className="card">
@@ -475,30 +666,202 @@ export function NamePage() {
               <span>这一组是按预产期预演的方向，日柱与时柱都不是真实值；出生后请改回真实时间再看。</span>
             </div>
           ) : null}
-          {f.surname.trim() ? null : (
+
+          {!surname ? (
             <div className="note">
               <Icon name="info" />
-              <span>上面填上姓氏，这里就给出带姓的组合。</span>
+              <span>上面「已知信息」里填上姓氏，这里就给出带姓的组合；填过的姓氏会存在档案里。</span>
+            </div>
+          ) : (
+            <div className="nm-toolbar">
+              <button
+                type="button"
+                className="btn btn--ghost nm-shuffle"
+                data-name-shuffle
+                onClick={function () {
+                  setOffset(function (o) {
+                    return o + 1;
+                  });
+                }}
+              >
+                换一批
+              </button>
+              <span className="nm-toolbar__hint">
+                第 {offset + 1} 批 · 只换组合，补的五行不变
+              </span>
             </div>
           )}
-          <div className="nm-names">
-            {names.map(function (n) {
-              return (
-                <div className="nm-name" key={n.full}>
-                  <div className="nm-name__full">{n.full}</div>
-                  <div className="nm-name__py">{n.pinyin}</div>
-                  <div className="nm-name__tone">{n.toneNote}</div>
-                  <div className="nm-name__mean">
-                    {n.chars[0].mean}；{n.chars[1].mean}。
+
+          {names.length ? (
+            <>
+              <h3 className="nm-sub">双字名</h3>
+              <div className="nm-names" data-group="double">
+                {names.map(function (n) {
+                  const on = isPicked(n.given);
+                  return (
+                    <div className="nm-name" key={n.full}>
+                      <div className="nm-name__head">
+                        <span className="nm-name__full">{n.full}</span>
+                        <button
+                          type="button"
+                          className={'nm-pick' + (on ? ' nm-pick--on' : '')}
+                          data-pick={n.given}
+                          aria-pressed={on}
+                          aria-label={on ? '把 ' + n.full + ' 从备选里去掉' : '把 ' + n.full + ' 加入备选'}
+                          onClick={function () {
+                            pick(n.given);
+                          }}
+                        >
+                          {on ? '已备选' : '备选'}
+                        </button>
+                      </div>
+                      <div className="nm-name__py">{n.pinyin}</div>
+                      <div className="nm-name__tone">{n.toneNote}</div>
+                      {n.sameSound ? (
+                        <div className="nm-name__warn">
+                          名中两字读音相同（都念 {n.chars[0].py}），连读会被听成一个字
+                        </div>
+                      ) : null}
+                      <div className="nm-name__mean">
+                        {n.chars[0].mean}；{n.chars[1].mean}。
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {singles.length ? (
+            <>
+              <h3 className="nm-sub">单字名</h3>
+              <div className="nm-mini-list" data-group="single">
+                {singles.map(function (n) {
+                  const on = isPicked(n.given);
+                  return (
+                    <div className="nm-mini" key={n.full}>
+                      <span className="nm-mini__full">{n.full}</span>
+                      <span className="nm-mini__py">{n.pinyin}</span>
+                      <span className="nm-mini__note">{n.toneNote}</span>
+                      <button
+                        type="button"
+                        className={'nm-pick' + (on ? ' nm-pick--on' : '')}
+                        data-pick={n.given}
+                        aria-pressed={on}
+                        aria-label={on ? '把 ' + n.full + ' 从备选里去掉' : '把 ' + n.full + ' 加入备选'}
+                        onClick={function () {
+                          pick(n.given);
+                        }}
+                      >
+                        {on ? '已备选' : '备选'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {fixedList.length ? (
+            <>
+              <h3 className="nm-sub">含辈分字「{p.gen}」</h3>
+              {(['mid', 'end'] as ('mid' | 'end')[]).map(function (pos) {
+                const list = fixedList.filter(function (x) {
+                  return x.position === pos;
+                });
+                if (!list.length) return null;
+                return (
+                  <div key={pos}>
+                    <div className="nm-mini-head">
+                      辈分字{pos === 'mid' ? '居中' : '居末'}（{pos === 'mid' ? p.gen + 'X' : 'X' + p.gen}）
+                    </div>
+                    <div className="nm-mini-list" data-group={'gen-' + pos}>
+                      {list.map(function (x) {
+                        const on = isPicked(x.full.slice(surname.length));
+                        return (
+                          <div className="nm-mini" key={x.full}>
+                            <span className="nm-mini__full">{x.full}</span>
+                            <span className="nm-mini__py">{x.other.py + x.other.tone}</span>
+                            <span className="nm-mini__note">
+                              {x.toneNote}；{x.other.mean}
+                            </span>
+                            <button
+                              type="button"
+                              className={'nm-pick' + (on ? ' nm-pick--on' : '')}
+                              data-pick={x.full.slice(surname.length)}
+                              aria-pressed={on}
+                              aria-label={on ? '把 ' + x.full + ' 从备选里去掉' : '把 ' + x.full + ' 加入备选'}
+                              onClick={function () {
+                                pick(x.full.slice(surname.length));
+                              }}
+                            >
+                              {on ? '已备选' : '备选'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+              <div className="nm-notes">
+                辈分字由家里定，这里只给它旁边的位置挑字（仍按需补的五行）；辈分字本身不改，
+                也不参与声调搭配 —— 同一个字各家读法不同，我们只按普通话四声粗看。
+              </div>
+            </>
+          ) : null}
+
+          <h3 className="nm-sub">备选（{p.picks.length}）</h3>
+          {p.picks.length ? (
+            <div className="nm-mini-list" data-group="picks">
+              {p.picks.map(function (g) {
+                const full = surname + g;
+                return (
+                  <div className="nm-mini" key={g}>
+                    <span className="nm-mini__full">{full}</span>
+                    <span className="nm-mini__py">
+                      {Array.from(g)
+                        .map(function (c) {
+                          const info = charInfo(c);
+                          return info ? info.py + info.tone : c;
+                        })
+                        .join(' ')}
+                    </span>
+                    <span className="nm-mini__note">
+                      {Array.from(g)
+                        .map(function (c) {
+                          const info = charInfo(c);
+                          return info ? info.mean : '';
+                        })
+                        .filter(Boolean)
+                        .join('；')}
+                    </span>
+                    <button
+                      type="button"
+                      className="nm-pick nm-pick--on"
+                      data-unpick={g}
+                      aria-label={'把 ' + full + ' 从备选里去掉'}
+                      onClick={function () {
+                        pick(g);
+                      }}
+                    >
+                      移除
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="nm-notes nm-picks-empty">
+              还没有备选。上面每组名字右边的「备选」按钮点一下就会留在这里，最多 {MAX_PICKS} 个；
+              这些也会跟着档案同步，不会因为换手机就没了。
+            </div>
+          )}
+
           <div className="nm-notes">
             性别只决定「从哪些字里挑」：男孩向去掉偏柔的字、女孩向去掉偏刚的字，中性字两边都留；
             它不改四柱，也不改补五行的结论。
-            这些组合只解决「五行对上、念着顺」；笔画五格、方言谐音、家族辈分、重名率都没算。
+            这些组合只解决「五行对上、念着顺」；笔画五格、方言谐音、家族辈分（除了你填的那个字）、重名率都没算。
             定名之前建议把名字念给家人听一遍，并查一下当地方言读音。
           </div>
         </div>
@@ -528,6 +891,14 @@ export function NamePage() {
               <strong>预产期预演</strong>：没登记出生时间时，日期取档案里的预产期、时刻假设为 12:00。
               预产期前后两周出生都属正常，那几天的日柱、时柱完全不同，所以这一栏只是提前看取字方向，
               <strong>不能当作真实八字</strong>；登记真实出生时间后会自动切回。
+            </div>
+            <div>
+              <strong>字库怎么来的</strong>：按偏旁 + 字义归五行，共一百多字，只收常用、非多音的字。
+              同一个字在不同流派下五行可能不同，这里给的是一个口径，不是定论。
+            </div>
+            <div>
+              <strong>已知信息存在哪</strong>：姓氏、用字倾向、辈分字、备选都存在档案里（不是只存这台设备），
+              登录同一账号的其它设备也能读到；档案会跟着备份与同步一起走。
             </div>
             <div>
               <strong>不做的部分</strong>：不算五格笔画（康熙笔画需要逐字查字书，本站没有可核验的数据），

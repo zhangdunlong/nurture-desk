@@ -73,7 +73,7 @@ VITE_API_LANES="https://direct.example.com#直连#direct,https://api.example.com
 改完代码先跑这几条，它们覆盖了「看起来正常、实际坏了」的典型场景：
 
 ```bash
-npm test              # 单元测试（521 项）
+npm test              # 单元测试（554 项）
 npm run build         # 类型检查 + 构建 + 注入重试加载器
 npm run lint:compat   # 目标环境是 Chromium 83（2020 年的 WebView），禁用更新的语法
 npm run check:security  # 起隔离实例，32 项安全断言
