@@ -171,8 +171,8 @@ function BirthForm({ onDone, initial }: { onDone: () => void; initial?: { bornAt
   return (
     <div className="stack">
       <div className="field">
-        <div className="field__label">出生时间（精确到分钟，日龄按此计算）</div>
-        <input className="input" type="datetime-local" value={bornAt} onChange={(e) => setBornAt(e.target.value)} />
+        <label className="field__label" htmlFor="nb-born-at">出生时间（精确到分钟，日龄按此计算）</label>
+        <input id="nb-born-at" className="input" type="datetime-local" value={bornAt} onChange={(e) => setBornAt(e.target.value)} />
       </div>
       <div className="field">
         <div className="field__label">出生体重（g）</div>

@@ -125,8 +125,8 @@ function ParamForm({ initial, onSave }: { initial: MealParams; onSave: (p: MealP
   return (
     <div className="stack">
       <div className="field">
-        <div className="field__label">分娩日（未分娩可填预产期，按「预计」展示）</div>
-        <input className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <label className="field__label" htmlFor="meal-start-date">分娩日（未分娩可填预产期，按「预计」展示）</label>
+        <input id="meal-start-date" className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
       </div>
       <div className="field">
         <div className="field__label">分娩方式</div>

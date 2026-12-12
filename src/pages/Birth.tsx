@@ -133,8 +133,8 @@ function BirthForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="stack">
       <div className="field">
-        <div className="field__label">分娩时刻（产褥天数与喂养计时都从这里算）</div>
-        <input className="input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+        <label className="field__label" htmlFor="birth-at">分娩时刻（产褥天数与喂养计时都从这里算）</label>
+        <input id="birth-at" className="input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
       </div>
       <div className="field">
         <div className="field__label">分娩方式</div>

@@ -2286,6 +2286,40 @@ svg {
   margin-bottom: 4px;
 }
 
+/* 清单太长时的一键收起：只藏条目、保留分区标题，方便按类定位。
+   元素仍在 DOM 里，勾选状态和无障碍读取都不受影响。 */
+.pick__fold {
+  margin: 10px 0 16px;
+  text-align: center;
+}
+
+.pick__fold .btn svg {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: -3px;
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+
+.pick__fold .btn[aria-expanded='false'] svg {
+  transform: rotate(90deg);
+}
+
+.pick__fold-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pick__card--folded .pick__grp-body {
+  display: none;
+}
+
+.pick__card--folded .pick__cat {
+  cursor: default;
+}
+
 /* 时间表：当前这一段用主色底色，其余留白 */
 .pick__time--on {
   background: var(--primary-tint);

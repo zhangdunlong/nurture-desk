@@ -29,6 +29,10 @@ import {
 export function Pick() {
   const s = useApp();
   const [cat, setCat] = useState<PickCat | 'all'>('all');
+  /* 清单一次铺开有一万四千多像素，找一类东西要滑很久。
+     默认展开（老场景不变），需要时一键收起所有分类卡，只看标题快速定位。
+     只切换 class，条目仍在 DOM 里 —— 勾选状态、验收脚本的读取都不受影响。 */
+  const [folded, setFolded] = useState(false);
   const g = gestationOf(s.profile, s.today);
 
   const picks = eventsOf('pick');
@@ -122,12 +126,28 @@ export function Pick() {
               key={c[0]}
               type="button"
               className={'chip' + (cat === c[0] ? ' chip--on' : '')}
-              onClick={() => setCat(c[0])}
+              onClick={() => {
+                setCat(c[0]);
+                setFolded(false);
+              }}
             >
               {c[1]}
             </button>
           );
         })}
+      </div>
+
+      <div className="pick__fold">
+        <button
+          type="button"
+          className="btn btn--ghost btn--block"
+          aria-expanded={!folded}
+          onClick={() => setFolded(!folded)}
+        >
+          {folded ? '展开全部清单' : '收起清单，只看分类'}
+          <Icon name="chevron" size={16} />
+        </button>
+        <span className="pick__fold-hint">{folded ? '选中上方分类芯片即可只看一类条目' : '清单较长，收起后可快速定位要看的分类'}</span>
       </div>
 
       {cat === 'all'
@@ -142,6 +162,7 @@ export function Pick() {
                 doneSet={doneSet}
                 sub={st.totalOf[c[0]] ? (st.doneOf[c[0]] || 0) + ' / ' + st.totalOf[c[0]] + ' 已备' : ''}
                 onToggle={toggle}
+                folded={folded}
               />
             );
           })
@@ -156,6 +177,7 @@ export function Pick() {
                 doneSet={doneSet}
                 sub={st.totalOf[cat] ? (st.doneOf[cat] || 0) + ' / ' + st.totalOf[cat] + ' 已备' : ''}
                 onToggle={toggle}
+                folded={folded}
               />
             );
           })()}
@@ -205,19 +227,21 @@ function PickGroup({
   doneSet,
   sub,
   onToggle,
+  folded,
 }: {
   title: string;
   items: PickItem[];
   doneSet: Record<string, boolean>;
   sub: string;
   onToggle: (it: PickItem) => void;
+  folded: boolean;
 }) {
   if (!items.length) return null;
   const parts = splitGroups(items);
   return (
     <div className="section">
       <SectionHead title={title} sub={sub || items.length + ' 项'} />
-      <div className="card card--flush">
+      <div className={'card card--flush' + (folded ? ' pick__card--folded' : '')}>
         {parts.map(function (p) {
           return (
             <div className="pick__grp" key={p.key}>

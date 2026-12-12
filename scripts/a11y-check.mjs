@@ -128,6 +128,60 @@ for (const hash of routes) {
   check(hash + ' 只有一个 h1', n === 1, String(n));
 }
 
+/* ---------- 表单控件都有可访问名称 ----------
+   日期输入最容易漏：它往往没有 placeholder，用 div 当标签时读屏念不出是什么。 */
+const formPages = ['#/meal', '#/birth', '#/nb'];
+for (const hash of formPages) {
+  await page.evaluate(function (h) {
+    window.location.hash = h;
+  }, hash);
+  await sleep(280);
+  const unnamed = await page.evaluate(function () {
+    const out = [];
+    document.querySelectorAll('input,select,textarea').forEach(function (el) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const labelled =
+        (el.labels && el.labels.length) ||
+        el.getAttribute('aria-label') ||
+        el.getAttribute('aria-labelledby') ||
+        el.getAttribute('placeholder') ||
+        el.getAttribute('title') ||
+        el.closest('label');
+      if (!labelled) out.push(el.getAttribute('type') || el.tagName.toLowerCase());
+    });
+    return out;
+  });
+  check(hash + ' 表单控件都有名称', unnamed.length === 0, unnamed.join('/'));
+}
+
+/* ---------- 超长清单能一键收起 ---------- */
+await page.evaluate(function () {
+  window.location.hash = '#/pick';
+});
+await sleep(400);
+const foldBtn = await page.$('.pick__fold button');
+check('清单页有收起按钮', !!foldBtn);
+if (foldBtn) {
+  const heightBefore = await page.evaluate(function () {
+    return document.documentElement.scrollHeight;
+  });
+  await foldBtn.click();
+  await sleep(350);
+  const folded = await page.evaluate(function () {
+    return {
+      cards: document.querySelectorAll('.pick__card--folded').length,
+      // 条目必须仍在 DOM 里，否则筛选和勾选的验收会挂
+      kept: document.querySelectorAll('.pick__item').length,
+      height: document.documentElement.scrollHeight,
+      expanded: document.querySelector('.pick__fold button').getAttribute('aria-expanded'),
+    };
+  });
+  check('收起后条目仍在 DOM 里', folded.kept > 50, String(folded.kept));
+  check('收起后页面明显变短', folded.height < heightBefore / 2, heightBefore + ' → ' + folded.height);
+  check('收起状态写进 aria-expanded', folded.expanded === 'false', folded.expanded);
+}
+
 console.log('errors:', errors.length ? errors.slice(0, 10) : 'none');
 await browser.close();
 
