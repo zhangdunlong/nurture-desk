@@ -857,6 +857,9 @@ export function NamePage() {
               这些也会跟着档案同步，不会因为换手机就没了。
             </div>
           )}
+          {p.picks.length >= MAX_PICKS ? (
+            <div className="nm-notes">备选已经满 {MAX_PICKS} 个了，再点新的名字不会加进去，先移除一个。</div>
+          ) : null}
 
           <div className="nm-notes">
             性别只决定「从哪些字里挑」：男孩向去掉偏柔的字、女孩向去掉偏刚的字，中性字两边都留；
