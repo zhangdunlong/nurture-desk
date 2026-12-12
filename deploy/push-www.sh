@@ -38,6 +38,24 @@ if [ "$miss" -ne 0 ]; then
   exit 1
 fi
 
+# 反向校验：上面那轮只证明「每个文件都在」，证明不了「路径对不对」。
+# 实测（2026-12-12）：`adb push dist/assets /sdcard/wb-dist/assets` 在目标已存在时
+# 会在里面再建一层 assets/，变成 assets/assets/*.js —— 文件一个不缺、校验全绿，
+# 切上去却是整站 404（index.html 找的是 /assets/index-xxx.js）。
+# 这种错从文件数看不出来，只能把目录形状钉死。
+if [ -d "$W.new/assets/assets" ]; then
+  echo "FAIL assets 被嵌套成 assets/assets（adb push 的目录语义），已放弃切换"
+  exit 1
+fi
+if ! ls "$W.new"/assets/index-*.js >/dev/null 2>&1; then
+  echo "FAIL assets 里没有 index-*.js，站点会 404"
+  exit 1
+fi
+if [ ! -f "$W.new/index.html" ]; then
+  echo "FAIL 站点根没有 index.html"
+  exit 1
+fi
+
 # 保留原目录属主，替换后一次性生效
 OWNER=$(stat -c '%u:%g' "$W")
 rm -rf "$W.old"

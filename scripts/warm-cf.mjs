@@ -19,11 +19,20 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { IS_PLACEHOLDER, SITE_PRIMARY_HOST } from './lib/site.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/* 默认别再写死 example.com 了：那样「什么都没预热」也只会打一行 fetch failed，
+   看起来像网络问题，其实是根本没指着任何一台机器。改用站点配置里的主入口。 */
 const HOST = process.argv.includes('--host')
   ? process.argv[process.argv.indexOf('--host') + 1]
-  : 'https://app.example.com';
+  : 'https://' + SITE_PRIMARY_HOST;
+
+if (!process.argv.includes('--host') && IS_PLACEHOLDER) {
+  console.error('[warm:cf] 还没配自己的域名（.env.production 里只有 example.com 占位值）。');
+  console.error('           用 --host https://<你的静态站点域名> 指定，或者先配好 SITE_PRIMARY_HOST。');
+  process.exit(1);
+}
 
 const html = readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
 
@@ -58,7 +67,11 @@ const rows = await Promise.all(
     try {
       const r = await fetch(abs(u), { signal: AbortSignal.timeout(60000) });
       const buf = await r.arrayBuffer();
-      return { u, ok: r.ok, code: r.status, ms: Date.now() - t, got: buf.byteLength, want: sizes[u] || 0 };
+      /* 拿回来的其实是网页（首字节 `<`）—— 说明这台主机是个入口探测/跳转页，
+         不是放静态资源的那个站点。不单独说出来的话，现场只会看到「字节数不对」，
+         很容易误判成「边缘还没好，再等等」。 */
+      const html = buf.byteLength > 0 && new Uint8Array(buf)[0] === 0x3c;
+      return { u, ok: r.ok, code: r.status, ms: Date.now() - t, got: buf.byteLength, want: sizes[u] || 0, html };
     } catch (e) {
       return { u, ok: false, code: 0, ms: Date.now() - t, got: 0, want: sizes[u] || 0, err: String(e.message).slice(0, 40) };
     }
@@ -77,6 +90,10 @@ for (const row of rows) {
 }
 console.log('[warm:cf] 共 ' + (Date.now() - t0) + 'ms · ' + (rows.length - bad) + '/' + rows.length + ' 个完整');
 if (bad) {
+  if (rows.some(function (r) { return r.html; })) {
+    console.log('[warm:cf] 这台主机把 .js 路径回成了 HTML —— 它多半是入口探测/跳转页，');
+    console.log('           不是放静态资源的站点。用 --host 指到真正的静态站点再跑。');
+  }
   /* 别指望「坏的那次不留痕迹」：边缘有可能把半截响应存下来。
      所以这里不重试，直接报错 —— 重跑一次，让新的请求盖掉它。 */
   console.log('[warm:cf] 有不完整的文件，过一会儿再跑一次这个命令');
