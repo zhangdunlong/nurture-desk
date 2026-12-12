@@ -140,6 +140,49 @@ check('页面写明不判吉凶', txt0.indexOf('不预测命运、不判吉凶')
 const p0 = await pillars(mob);
 check('四柱四列都渲染', p0.length === 4, '实际 ' + p0.length);
 
+/* --- 预产期预演：没登记出生时间时，默认日期与提示 --- */
+const demo = await mob.evaluate(function () {
+  const banner = document.querySelector('[data-name-demo]');
+  const dateEl = document.querySelector('input[type="date"]');
+  const timeEl = document.querySelector('input[type="time"]');
+  return {
+    banner: banner ? String(banner.innerText).replace(/\s+/g, ' ') : '',
+    date: dateEl ? dateEl.value : '',
+    time: timeEl ? timeEl.value : '',
+    txt: document.body.innerText,
+  };
+});
+check('没出生记录时显示预演横幅', demo.banner.indexOf('按预产期预演，不是真实四柱') >= 0, demo.banner.slice(0, 40));
+check('预演时刻固定为正午 12:00', demo.time === '12:00', demo.time);
+check('预演默认日期是合法日期', /^\d{4}-\d{2}-\d{2}$/.test(demo.date), demo.date);
+check('预演说明写明日柱时柱不是真实值', demo.txt.indexOf('日柱、时柱都与真实出生时间无关') >= 0);
+check('口径与局限里讲清预演', demo.txt.indexOf('不能当作真实八字') >= 0);
+/* 时刻是假设的，不能冒充锚点四柱：预演日的日柱不该恰好等于校验锚点的戊午 */
+check('预演不冒充锚点四柱', !(demo.date === '2000-01-01' && pText(p0, '日柱') === '戊午'), demo.date);
+
+/* 改一下日期就退出预演态，并能一键回到预产期 */
+await setBirth(mob, '2000-01-03', '12:00');
+const manual = await mob.evaluate(function () {
+  return {
+    banner: !!document.querySelector('[data-name-demo]'),
+    back: !!document.querySelector('.nm-back-edd'),
+  };
+});
+check('手动改日期后撤下预演横幅', !manual.banner);
+check('手动改日期后给出回到预产期的入口', manual.back);
+if (manual.back) {
+  await mob.click('.nm-back-edd');
+  await sleep(300);
+  const back = await mob.evaluate(function () {
+    return {
+      banner: !!document.querySelector('[data-name-demo]'),
+      date: document.querySelector('input[type="date"]').value,
+    };
+  });
+  check('回到预产期后重新显示预演横幅', back.banner);
+  check('回到预产期恢复默认日期', back.date === demo.date, back.date + ' / ' + demo.date);
+}
+
 /* --- 锚点：2000-01-01 12:00 --- */
 await setBirth(mob, '2000-01-01', '12:00');
 const pAnchor = await pillars(mob);

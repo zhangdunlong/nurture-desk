@@ -3,7 +3,9 @@ import { useApp } from '../data/store';
 import { Disclaimer, SectionHead, TopBar } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { fmtCN, isYMD } from '../lib/date';
+import { gestationOf } from '../lib/derive';
 import { bazi, zodiacOf, GAN, GAN_WX, CANG_GAN, ZHI_WX, type BaziInput, type Wx } from '../lib/name/bazi';
+import { resolveBasis, type Basis } from '../lib/name/basis';
 import { charsFor, genderTag, needOf, neutralChars, suggestNames, type Gender } from '../lib/name/naming';
 
 const KEY = 'nd_name_input';
@@ -17,36 +19,29 @@ interface FormState {
   surname: string;
   /** 用字倾向：只影响候选字，不参与八字推算 */
   gender: Gender;
+  /** 排盘依据：出生记录 / 预产期预演 / 手动填写。只影响提示文案，不改算法 */
+  basis: Basis;
 }
 
-function loadForm(fallback: { ymd: string; hhmm: string }): FormState {
+function loadForm(fallback: { ymd: string; hhmm: string }, hasBirth: boolean): FormState {
+  let saved: unknown = null;
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) {
-      const o = JSON.parse(raw) as Partial<FormState>;
-      if (o && isYMD(String(o.ymd))) {
-        return {
-          ymd: String(o.ymd),
-          hhmm: typeof o.hhmm === 'string' && /^\d{2}:\d{2}$/.test(o.hhmm) ? o.hhmm : '12:00',
-          trueSolar: Boolean(o.trueSolar),
-          lng: typeof o.lng === 'string' ? o.lng : '116.4',
-          lateZi: o.lateZi !== false,
-          surname: typeof o.surname === 'string' ? o.surname : '',
-          gender: o.gender === 'boy' || o.gender === 'girl' ? o.gender : 'any',
-        };
-      }
-    }
+    if (raw) saved = JSON.parse(raw);
   } catch (e) {
-    /* 忽略：读不到就用默认 */
+    /* 读不到 / 坏了都当没有存档 */
   }
+  const picked = resolveBasis(saved as Parameters<typeof resolveBasis>[0], fallback, hasBirth);
+  const o = saved && typeof saved === 'object' ? (saved as Partial<FormState>) : {};
   return {
-    ymd: fallback.ymd,
-    hhmm: fallback.hhmm,
-    trueSolar: false,
-    lng: '116.4',
-    lateZi: true,
-    surname: '',
-    gender: 'any',
+    ymd: picked.ymd,
+    hhmm: picked.hhmm,
+    trueSolar: Boolean(o.trueSolar),
+    lng: typeof o.lng === 'string' ? o.lng : '116.4',
+    lateZi: o.lateZi !== false,
+    surname: typeof o.surname === 'string' ? o.surname : '',
+    gender: o.gender === 'boy' || o.gender === 'girl' ? o.gender : 'any',
+    basis: picked.basis,
   };
 }
 
@@ -62,14 +57,16 @@ const WX_CLASS: Record<Wx, string> = { 木: 'mu', 火: 'huo', 土: 'tu', 金: 'j
 
 export function NamePage() {
   const s = useApp();
-  /* 默认取档案里已记录的分娩时间；没有就用预产期当天中午 */
+  /* 有真实出生时间就用它；没有就用档案里的预产期（末次月经 / 直接填 / B 超都已归一），
+     时刻固定中午 12:00 —— 这一栏是假设值，页面会明确标成「预演」，不冒充真实四柱。 */
   const birth = s.profile.birth && s.profile.birth.at ? s.profile.birth.at : '';
+  const edd = gestationOf(s.profile, s.today).edd;
   const fallback = {
-    ymd: birth ? birth.slice(0, 10) : s.today,
+    ymd: birth ? birth.slice(0, 10) : edd,
     hhmm: birth && birth.length >= 16 ? birth.slice(11, 16) : '12:00',
   };
   const [f, setF] = useState<FormState>(function () {
-    return loadForm(fallback);
+    return loadForm(fallback, Boolean(birth));
   });
   useEffect(
     function () {
@@ -128,6 +125,17 @@ export function NamePage() {
     <div className="page page--name">
       <TopBar eyebrow="取名参考 · 民俗" title="八字排盘" />
 
+      {f.basis === 'edd' && !birth ? (
+        <div className="note note--warn" data-name-demo>
+          <Icon name="alert" />
+          <span>
+            <b>按预产期预演，不是真实四柱。</b>
+            宝宝还没出生，这里用档案里的预产期 {edd} 排盘，时刻假设为 12:00 —— 日柱、时柱都与真实出生时间无关，
+            只用来提前看看取字方向。出生后在「新生儿」登记真实时间，这里会自动切回；也可以直接在下面改成实际时间。
+          </span>
+        </div>
+      ) : null}
+
       <div className="note note--mild">
         <Icon name="info" />
         <span>
@@ -138,7 +146,14 @@ export function NamePage() {
 
       {/* 输入 */}
       <div className="section">
-        <SectionHead title="出生信息" sub="按出生地的钟表时间填写，越准越稳" />
+        <SectionHead
+          title="出生信息"
+          sub={
+            f.basis === 'edd' && !birth
+              ? '当前是预产期假设值；出生后改成实际时间即可'
+              : '按出生地的钟表时间填写，越准越稳'
+          }
+        />
         <div className="card">
           <div className="nm-form">
             <label className="field">
@@ -148,7 +163,9 @@ export function NamePage() {
                 type="date"
                 value={f.ymd}
                 onChange={function (e) {
-                  set('ymd', e.target.value);
+                  setF(function (old) {
+                    return { ...old, ymd: e.target.value, basis: 'manual' };
+                  });
                 }}
               />
             </label>
@@ -159,7 +176,9 @@ export function NamePage() {
                 type="time"
                 value={f.hhmm}
                 onChange={function (e) {
-                  set('hhmm', e.target.value);
+                  setF(function (old) {
+                    return { ...old, hhmm: e.target.value, basis: 'manual' };
+                  });
                 }}
               />
             </label>
@@ -250,6 +269,19 @@ export function NamePage() {
             <span>排盘用的时刻 {r.usedHhmm}</span>
             {r.shiftMin !== 0 ? <span>已偏移 {r.shiftMin} 分钟</span> : null}
           </div>
+          {f.basis !== 'edd' && !birth ? (
+            <button
+              type="button"
+              className="btn btn--ghost btn--block nm-back-edd"
+              onClick={function () {
+                setF(function (old) {
+                  return { ...old, ymd: edd, hhmm: '12:00', basis: 'edd' };
+                });
+              }}
+            >
+              回到预产期预演（{fmtCN(edd)} 12:00）
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -437,6 +469,12 @@ export function NamePage() {
           }
         />
         <div className="card">
+          {f.basis === 'edd' && !birth ? (
+            <div className="note note--warn">
+              <Icon name="alert" />
+              <span>这一组是按预产期预演的方向，日柱与时柱都不是真实值；出生后请改回真实时间再看。</span>
+            </div>
+          ) : null}
           {f.surname.trim() ? null : (
             <div className="note">
               <Icon name="info" />
@@ -485,6 +523,11 @@ export function NamePage() {
             <div>
               <strong>两处流派差异不替你选</strong>：晚子时（23:00 后算不算次日）与真太阳时（要不要按经度换算），
               上面都做成了开关，两种口径的结果可以自己对照。
+            </div>
+            <div>
+              <strong>预产期预演</strong>：没登记出生时间时，日期取档案里的预产期、时刻假设为 12:00。
+              预产期前后两周出生都属正常，那几天的日柱、时柱完全不同，所以这一栏只是提前看取字方向，
+              <strong>不能当作真实八字</strong>；登记真实出生时间后会自动切回。
             </div>
             <div>
               <strong>不做的部分</strong>：不算五格笔画（康熙笔画需要逐字查字书，本站没有可核验的数据），
