@@ -217,6 +217,15 @@ for (const { full, rel } of files) {
     const low = line.toLowerCase();
     for (const d of DENY) {
       if (low.includes(d.needle)) {
+        // README 顶部「在线体验」那几行是故意公开的实例地址，域名当然会命中黑名单。
+        // 只放行「引用块 + https 链接」这一类行，且只有关键词确实出现在链接主机名里才算：
+        // 设备号、令牌、本机路径等仍照常报警，通用规则也一概不放行。
+        const hosts = [...line.matchAll(/https:\/\/([^\s/<>]+)/g)].map((m) =>
+          m[1].replace(/:\d+$/, '').toLowerCase()
+        );
+        const inPublicDemoHost =
+          rel === 'README.md' && /^>\s/.test(line) && hosts.some((h) => h.includes(d.needle));
+        if (inPublicDemoHost) continue;
         push(rel, i + 1, 'denylist', '含「' + d.needle + '」：' + line.trim());
       }
     }

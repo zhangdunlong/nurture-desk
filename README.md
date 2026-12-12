@@ -3,14 +3,14 @@
 一个给自己家用的育儿记录台。孕期到新生儿阶段的记录、喂养、睡眠、成长、产检费用，
 多人（爸妈、月嫂、爷爷奶奶）在同一份记录上协作，离线可用，数据默认只存在自己手里。
 
-不是 SaaS，没有注册墙，没有第三方统计，也不把数据卖给谁 —— 它就是一台服务器加一个网页。
+不是 SaaS，没有公开注册入口，没有第三方统计，也不把数据卖给谁 —— 它就是一台服务器加一个网页。
 
 > **在线体验**：<https://work.zhangdunlong.com/>
-> 作者自己家的实例，页面和数据都在作者自己的服务器上，没有经过任何托管平台。
+> 作者自己家的实例，页面和数据都由作者自己的服务器直接提供。
 > 游客可以逛界面和介绍页；要写入记录需要邀请码。
 >
-> 备用入口 <https://bb.zhangdunlong.com/>：只有这个直连域名未分配 IPv4 地址，
-> 纯 IPv4 网络打不开它，那时走这个入口（经 Cloudflare 回源，会慢一些）。
+> 这个直连域名只有 IPv6 地址，纯 IPv4 网络会打不开。
+> 那种网络请走备用入口 <https://bb.zhangdunlong.com/>（经 Cloudflare 回源，会慢一些）。
 
 ---
 
@@ -43,16 +43,16 @@ WORKBENCH_PORT=8800 WORKBENCH_DATA=./data python3 server.py
 
 ---
 
-## 配置：三条线路
+## 配置：域名与线路
 
-页面和数据的域名是分开的，用 `.env.production` 里的五个变量描述：
+页面和数据的域名是分开的，`.env.production` 里填下面这些变量（完整模板见 `.env.example`）：
 
 | 变量 | 作用 | 典型值 |
 | --- | --- | --- |
-| `SITE_PRIMARY_HOST` | 页面主入口（静态站托管在 CDN） | `app.example.com` |
+| `SITE_PRIMARY_HOST` | 页面主入口（可选，静态站单独托管在 CDN 时填） | `app.example.com` |
 | `SITE_DIRECT_HOST` | 直连入口（DNS 直指你的服务器，最快） | `direct.example.com` |
 | `SITE_API_HOST` | 数据兜底入口（隧道回源，什么网络都能连） | `api.example.com` |
-| `SITE_ENTRY_HOST` | 过渡入口（先探测再跳，对外只发这一个） | `entry.example.com` |
+| `SITE_ENTRY_HOST` | 过渡入口（先探测再跳，兼容 IPv4/IPv6 的对外入口） | `entry.example.com` |
 | `SITE_ORIGIN_SUFFIX` | 跨域白名单父域 | `.example.com` |
 
 还有一行 `VITE_API_LANES`，是前端取数的优先顺序：
@@ -61,7 +61,7 @@ WORKBENCH_PORT=8800 WORKBENCH_DATA=./data python3 server.py
 VITE_API_LANES="https://direct.example.com#直连#direct,https://api.example.com#隧道#tunnel"
 ```
 
-启动时探一次，谁通用谁；会话中途某条断了会自动换。
+启动时探一次，哪条通用就用哪条；会话中途某条断了会自动换。
 **页面自己的域名不要写进这张表** —— 会被判成同源，去请求静态主机的 `/api`（404），整站连不上后端。
 
 只想单机跑？全部留空即可，前端会自动走同源。
