@@ -81,3 +81,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# Vite 启动时生成的临时配置副本，不该入库
+vite.config.ts.timestamp-*.mjs
