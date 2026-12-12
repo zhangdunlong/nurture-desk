@@ -227,16 +227,16 @@ describe('按节点归集与最近几条', function () {
  * 这组断言钉住的就是「全额照记、其中多少不算自付」这个口径。
  */
 describe('混合支付（一笔里含医保统筹）', function () {
-  /* 真实的 710.72：统筹 354.25 + 个账 2.28 + 现金 354.19 */
-  const mix = rec({ id: 'm', amountFen: 71072, insFen: 35425, pay: '现金', category: '药品耗材' });
+  /* 仿真样本 633.61：统筹 310.40 + 个账 3.16 + 现金 320.05 */
+  const mix = rec({ id: 'm', amountFen: 63361, insFen: 31040, pay: '现金', category: '药品耗材' });
 
-  it('统筹额只在 insFen 里，全额仍然是 710.72', function () {
-    expect(mix.amountFen).toBe(71072);
-    expect(insuredOf(mix)).toBe(35425);
+  it('统筹额只在 insFen 里，全额仍然是 633.61', function () {
+    expect(mix.amountFen).toBe(63361);
+    expect(insuredOf(mix)).toBe(31040);
   });
 
   it('pay 本身就是医保统筹时，整笔都不算自付（旧数据走这条）', function () {
-    expect(insuredOf(rec({ amountFen: 46500, pay: '医保统筹', insFen: 0 }))).toBe(46500);
+    expect(insuredOf(rec({ amountFen: 41000, pay: '医保统筹', insFen: 0 }))).toBe(41000);
     /* 老记录没有 insFen 字段，读到是 undefined，也必须算出整笔统筹 */
     expect(insuredOf(rec({ amountFen: 46500, pay: '医保统筹', insFen: undefined as unknown as number }))).toBe(46500);
   });
@@ -247,22 +247,22 @@ describe('混合支付（一笔里含医保统筹）', function () {
 
   it('汇总：总额不变、自付减掉统筹、两个数加起来还是全额', function () {
     const s = summarize([mix]);
-    expect(s.total).toBe(71072);
-    expect(s.insured).toBe(35425);
-    expect(s.selfPay).toBe(35647);
+    expect(s.total).toBe(63361);
+    expect(s.insured).toBe(31040);
+    expect(s.selfPay).toBe(32321);
     expect(s.insured + s.selfPay).toBe(s.total);
   });
 
   it('支付方式按「钱从哪出」拆成两截记', function () {
-    /* 整笔挂在「现金」上会让支付方式图说「现金 ¥710」，可当日钱包里只出去了 354 */
+    /* 整笔挂在「现金」上会让支付方式图说「现金 ¥633」，可当日钱包里只出去了 323 */
     const s = summarize([mix]);
     const byPay: Record<string, number> = {};
     s.byPay.forEach(function (b) {
       byPay[b.key] = b.total;
     });
-    expect(byPay['医保统筹']).toBe(35425);
-    expect(byPay['现金']).toBe(35647);
-    expect(byPay['现金'] + byPay['医保统筹']).toBe(71072);
+    expect(byPay['医保统筹']).toBe(31040);
+    expect(byPay['现金']).toBe(32321);
+    expect(byPay['现金'] + byPay['医保统筹']).toBe(63361);
   });
 
   it('纯自费的账不会被算出任何统筹', function () {

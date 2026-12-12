@@ -264,10 +264,10 @@ export function FeeTab({
                         <span className={isInsured(r.pay) ? 'frow__amt frow__amt--off' : 'frow__amt'}>
                           {fmtMoney(r.amountFen)}
                         </span>
-                        {/* 混合支付必须把统筹那截写出来：不然这行写着「现金 ¥710.72」，
-                            用户会以为自己那天掏了 710，其实只掏了 356 —— 差额是医保出的。 */}
+                        {/* 混合支付必须把统筹那截写出来：不然这行写着「现金 ¥633.61」，
+                            用户会以为自己那天掏了 633，其实只掏了 323 —— 差额是医保出的。 */}
                         {/* 只有在「混合支付」时才写这一行：整笔都是医保的账，金额本身已经灰显，
-                            再补一句「统筹 ¥465」是把同一件事说了两遍。 */}
+                            再补一句「统筹 ¥410」是把同一件事说了两遍。 */}
                         {r.insFen > 0 && !isInsured(r.pay) ? (
                           <span className="frow__ins">统筹 {fmtYuan(r.insFen)}</span>
                         ) : null}

@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { guessCategory, normPay, parseFeeTable, parseYMDCell, sumImport } from './feeimport';
 
-/* 这一份是从真实的「2026产检费用一览表」里截的片段（同样是 Excel 复制出来的 TSV：
-   日期/孕期/医院 只在一次就诊的第一行写，后面几行空着）。 */
+/* 脱敏后的仿真片段，仍是 Excel 复制出来的 TSV 形态：
+   日期/孕期/医院 只在一次就诊的第一行写，后面几行空着；
+   项目名里保留全角加号和未闭合括号。医院、日期、金额都是虚构的。 */
 const TSV_SPLIT = [
   '日期\t孕期\t医院\t项目\t统筹\t个账\t现金\t总计',
-  '2026/7/4\t4\t中医院\t挂号费\t15.00\t10.00\t0.00\t25.00',
-  '\t4\t中医院\t抽血验HCG 孕酮 雌激素\t85.43\t81.96\t0.00\t167.39',
-  '\t4\t中医院\t挂号（第二天）\t7.20\t4.80\t0.00\t12.00',
-  '2026/7/5\t4+1\t中医院\t黄体酮+滋阴育胎丸\t354.25\t2.28\t354.19\t710.72',
-  '2026/8/12\t9+4\t社区医院\t建档（空腹血糖+甲状腺+血常规等\t465.00\t0.00\t0.00\t465.00',
-  '2026/9/2\t12+4\t妇幼\t早唐＋抗A抗B\t161.21\t94.24\t25.24\t280.69',
+  '2026/2/4\t5\t示例医院\t挂号费\t12.00\t8.00\t0.00\t20.00',
+  '\t5\t示例医院\t抽血检验（三项）\t90.12\t75.20\t0.00\t165.32',
+  '\t5\t示例医院\t挂号（复诊）\t6.30\t4.20\t0.00\t10.50',
+  '2026/2/5\t5+1\t示例医院\t药品甲+药品乙\t310.40\t3.16\t320.05\t633.61',
+  '2026/3/12\t10+2\t示例社区医院\t建档（血常规+血糖+甲状腺等\t410.00\t0.00\t0.00\t410.00',
+  '2026/4/2\t13+1\t示例妇幼\t早筛＋血型抗体\t170.50\t100.30\t30.25\t301.05',
 ].join('\n');
 
 const CSV_PLAIN = [
@@ -80,48 +81,48 @@ describe('三列拆分的表（统筹 / 个账 / 现金 + 总计）', function (
   });
 
   it('合计与表里的总计逐笔对得上', function () {
-    /* 25 + 167.39 + 12 + 710.72 + 465 + 280.69 = 1660.80 */
-    expect(sumImport(r.rows).total).toBe(166080);
-    /* 统筹 15 + 85.43 + 7.20 + 354.25 + 465 + 161.21 = 1088.09 */
-    expect(sumImport(r.rows).ins).toBe(108809);
-    /* 自付 10 + 81.96 + 4.80 + (2.28+354.19) + 0 + (94.24+25.24) = 572.71 */
-    expect(sumImport(r.rows).self).toBe(57271);
+    /* 20 + 165.32 + 10.50 + 633.61 + 410 + 301.05 = 1540.48 */
+    expect(sumImport(r.rows).total).toBe(154048);
+    /* 统筹 12 + 90.12 + 6.30 + 310.40 + 410 + 170.50 = 999.32 */
+    expect(sumImport(r.rows).ins).toBe(99932);
+    /* 自付 8 + 75.20 + 4.20 + (3.16+320.05) + 0 + (100.30+30.25) = 541.16 */
+    expect(sumImport(r.rows).self).toBe(54116);
   });
 
   it('日期只在第一次就诊那一行，后面几行要继承它', function () {
-    expect(r.rows[0].at).toBe('2026-07-04');
-    expect(r.rows[1].at).toBe('2026-07-04');
-    expect(r.rows[2].at).toBe('2026-07-04');
-    expect(r.rows[3].at).toBe('2026-07-05');
+    expect(r.rows[0].at).toBe('2026-02-04');
+    expect(r.rows[1].at).toBe('2026-02-04');
+    expect(r.rows[2].at).toBe('2026-02-04');
+    expect(r.rows[3].at).toBe('2026-02-05');
   });
 
   it('统筹那截单独记进 insFen，全额仍然记完整', function () {
-    /* 挂号费 25 元：统筹 15、个账 10。全额 25，其中 15 不算自己付 */
-    expect(r.rows[0].amountFen).toBe(2500);
-    expect(r.rows[0].insFen).toBe(1500);
+    /* 挂号费 20 元：统筹 12、个账 8。全额 20，其中 12 不算自己付 */
+    expect(r.rows[0].amountFen).toBe(2000);
+    expect(r.rows[0].insFen).toBe(1200);
     expect(r.rows[0].pay).toBe('医保个账');
-    /* 710.72 那张：统筹 354.25、个账 2.28、现金 354.19 */
-    expect(r.rows[3].amountFen).toBe(71072);
-    expect(r.rows[3].insFen).toBe(35425);
+    /* 633.61 那张：统筹 310.40、个账 3.16、现金 320.05 */
+    expect(r.rows[3].amountFen).toBe(63361);
+    expect(r.rows[3].insFen).toBe(31040);
     expect(r.rows[3].pay).toBe('现金');
   });
 
   it('整笔都是统筹的那种，支付方式就是医保统筹', function () {
     expect(r.rows[4].pay).toBe('医保统筹');
-    expect(r.rows[4].insFen).toBe(46500);
+    expect(r.rows[4].insFen).toBe(41000);
   });
 
   it('个账与现金同时出现时，只把「另一条腿」写进备注', function () {
-    /* 明细行前面已经写了支付方式（这条是「现金」），备注只补个账那 2.28。
-       两个都再念一遍会被 ellipsis 截成「个账 2.28 + 现...」，等于没写。 */
-    expect(r.rows[3].note).toBe('中医院 · 另含个账 2.28');
+    /* 明细行前面已经写了支付方式（这条是「现金」），备注只补个账那 3.16。
+       两个都再念一遍会被 ellipsis 截成「个账 3.16 + 现...」，等于没写。 */
+    expect(r.rows[3].note).toBe('示例医院 · 另含个账 3.16');
   });
 
   it('医院列带进备注，项目名原文照抄', function () {
-    expect(r.rows[0].note).toBe('中医院');
+    expect(r.rows[0].note).toBe('示例医院');
     /* 全角加号和括号没闭合都保持原样 —— 改写项目名会让用户认不出这是自己那张单子 */
-    expect(r.rows[5].item).toBe('早唐＋抗A抗B');
-    expect(r.rows[4].item).toBe('建档（空腹血糖+甲状腺+血常规等');
+    expect(r.rows[5].item).toBe('早筛＋血型抗体');
+    expect(r.rows[4].item).toBe('建档（血常规+血糖+甲状腺等');
   });
 
   it('认出哪些列传给界面显示', function () {

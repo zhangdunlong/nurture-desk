@@ -2,16 +2,17 @@
 /**
  * 「从表格导入」的端到端验收。
  *
- * 用的是那份真实的产检费用表（26 行、13 次就诊、合计 6264.07），跑完整条路：
+ * 用的是一份脱敏后的仿真费用表（26 行、13 次就诊），跑完整条路：
  * 粘贴 → 预览 → 导入 → 汇总 → 明细节。
  *
- * 为什么这份数据要原样放进脚本，而不是换成几条好算的假数据：
+ * 为什么要用一整张表，而不是换成几条好算的假数据：
  * 这张表里几乎每种恶心情况都有 —— 日期只在一次就诊的第一行写、个账那格是空的、
  * 项目名里全角加号和没闭合的括号、一行里混着检查和药、三段加起来正好等于总计。
  * 换成 `2026-01-01 / 挂号费 / 100` 这种数据，测的就不是这个功能了。
+ * 医院、日期、金额全部是虚构的，只保留这些结构怪癖。
  *
  * 验收的三个数必须和表格自己对上：
- *   总额 6,264.07 · 其中医保 4,133.09 · 自己付 2,130.98（中间差额正好是个账+现金）
+ *   总额 6,090.73 · 其中医保 4,039.57 · 自己付 2,051.16（中间差额正好是个账+现金）
  */
 import puppeteer from 'puppeteer-core';
 import path from 'node:path';
@@ -35,7 +36,7 @@ const sleep = function (n) {
   });
 };
 
-/** '6264.07' → '¥6,264.07'，跟界面上 fmtMoney 的输出对齐后再比 */
+/** '6090.73' → '¥6,090.73'，跟界面上 fmtMoney 的输出对齐后再比 */
 function money(s) {
   const parts = String(s).split('.');
   return '¥' + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts[1] ? '.' + parts[1] : '');
@@ -43,7 +44,7 @@ function money(s) {
 
 /* 表格原文放在 scripts/data 里，脚本和「生成给主人的 CSV」共用这一份，
    改数据只改一处。空字符串是「这一格空着」—— 日期列在后续行是空的，
-   个账在 8/19 那次也是空的，两处都有意保留，因为解析器要能处理它们。 */
+   个账在 3/19 那次也是空的，两处都有意保留，因为解析器要能处理它们。 */
 const SHEET = JSON.parse(readFileSync(new URL('./data/fee-2026.json', import.meta.url), 'utf8'));
 const EXPECT = SHEET.expect;
 
@@ -309,30 +310,30 @@ async function mockAnon(page) {
     return {
       n: document.querySelectorAll('[data-fee-row]').length,
       ins: document.querySelectorAll('.frow__ins').length,
-      /* 整笔都是医保的那三条不该多写一行「统筹 ¥465」——
+      /* 整笔都是医保的那三条不该多写一行「统筹 ¥410」——
          金额本身已经灰显了，同一件事说两遍是噪音 */
       off: document.querySelectorAll('.frow__amt--off').length,
       months: document.querySelectorAll('.fmonth__col').length,
     };
   });
   check('明细里 26 条都在', rows.n === 26, String(rows.n));
-  /* 26 条里 3 条是整笔医保（建档 465 / B超 192 / 小排畸 472.47），其余 23 条是混合支付 */
+  /* 26 条里 3 条是整笔医保（建档 410 / 超声 180 / 超声+尿常规 460），其余 23 条是混合支付 */
   check('混合支付的 23 条标出了统筹额', rows.ins === 23, String(rows.ins));
   check('整笔医保的 3 条金额灰显', rows.off === 3, String(rows.off));
-  /* 表里 9/30 之后直接跳到 11/18（中间 49 天没产检），所以只有 5 个月有柱，
+  /* 表里 4/30 之后直接跳到 6/18（中间 5 月没账），所以只有 5 个月有柱，
      不是 6 个月 —— 按月图不该为那个空月份补一根 0 的柱，那会让趋势看着像「花得少了」 */
-  check('按月柱状图覆盖 5 个有账的月份（10 月没去）', rows.months === 5, String(rows.months));
+  check('按月柱状图覆盖 5 个有账的月份（5 月没账）', rows.months === 5, String(rows.months));
 
   /* 明细默认按日期倒序，第一条应该是最后一次产检 */
   const first = await page.evaluate(function () {
     const el = document.querySelector('[data-fee-row]');
     return el ? String(el.innerText || '').replace(/\s+/g, ' ') : '';
   });
-  check('明细按日期倒序，最上面是 12/09 那次', first.indexOf('12/09') >= 0, first.slice(0, 36));
+  check('明细按日期倒序，最上面是 7/9 那次', first.indexOf('07/09') >= 0, first.slice(0, 36));
   await page.screenshot({ path: OUT + 'fee-import-imported.png', fullPage: true });
 
-  /* 导进来的是真账，不是只读的展示：点开一条要能改。
-     最上面一条是「小排畸+尿常规」，整笔医保统筹 —— 这种情况表单里不该出现统筹输入框，
+  /* 导进来的是能改的账，不是只读的展示：点开一条要能改。
+     最上面一条是「超声+尿常规」，整笔医保统筹 —— 这种情况表单里不该出现统筹输入框，
      整笔都算统筹，再填一次等于重复。 */
   await clickSel(page, '[data-fee-row]');
   await sleep(400);
@@ -347,7 +348,7 @@ async function mockAnon(page) {
   await clickSel(page, '.sheet-close');
   await sleep(300);
 
-  /* 第二条是同一天的挂号费（医保统筹 15 + 个账 7，属于混合支付），
+  /* 第二条是同一天的挂号费（医保统筹 12 + 个账 6，属于混合支付），
      点开时统筹额要回填进表单，否则改金额会把统筹那截悄悄抹掉。 */
   await page.evaluate(function () {
     const all = document.querySelectorAll('[data-fee-row]');
@@ -362,7 +363,7 @@ async function mockAnon(page) {
       amt: amt ? String(amt.value || '') : '',
     };
   });
-  check('混合支付那条的统筹额回填到了表单里', mixed.ins === '15', mixed.ins + ' / 总额 ' + mixed.amt);
+  check('混合支付那条的统筹额回填到了表单里', mixed.ins === '12', mixed.ins + ' / 总额 ' + mixed.amt);
 
   await clickSel(page, '.sheet-close');
   await sleep(300);
