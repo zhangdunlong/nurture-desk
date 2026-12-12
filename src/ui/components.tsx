@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from './icons';
 // 循环引用（components ⇄ preview）是安全的：两边都只在渲染期调用函数声明，模块初始化期不互相取值
 import { PreviewChip } from './preview';
@@ -142,13 +142,166 @@ export function Sheet({
     [open]
   );
 
-  if (!open) return null;
+  /* ---------- 出入场 + 下拉关闭 ----------
+     原先弹层只有一道入场动画（animation: up），关掉时整块瞬间消失；而那条 grabber
+     一直画在那里却拖不动，等于给了个假把手 —— 手机上「往下甩一把就关」是比「去点 ×」
+     更自然的动作，缺了它，弹层就显得又重又死。
+
+     只在 touch / pen 下拖：桌面端这个弹层是右下角的浮动面板，鼠标拖动既别扭又容易误触。
+     拖动也只挂在 grabber 那一小块上 —— 弹层主体要能滚，抢了 touchmove 就滚不动了。 */
+  const mountedRef = useRef(open);
+  const [mounted, setMounted] = useState(open);
+  const [entered, setEntered] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  /* 蒙层的深浅跟着位移走：弹层往下走、露出后面那页，底色还死沉着会像「拖了个假弹层」。
+     高度在按下那一刻量一次就够，拖动过程中不会变。 */
+  const [panelH, setPanelH] = useState(0);
+  const grab = useRef({ startY: 0, lastY: 0, lastT: 0, v: 0, h: 0, id: -1, on: false });
+
+  /* 系统开了「减弱动态效果」就别做位移：这类用户里有一部分前庭敏感，
+     一块内容从屏幕外整片滑上来会真的难受。淡入也一并关掉，只留「出现 / 消失」。 */
+  const calm = useRef(
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(
+    function () {
+      if (open) {
+        mountedRef.current = true;
+        setMounted(true);
+        setLeaving(false);
+        setDragY(0);
+        /* 挂载那一帧必须还在屏幕外，下一帧才挪到 0：同一帧里起点和终点同值，
+           浏览器不会插值，动画等于没写。 */
+        const r = window.requestAnimationFrame(function () {
+          setEntered(true);
+        });
+        return function () {
+          window.cancelAnimationFrame(r);
+        };
+      }
+      if (!mountedRef.current) return;
+      setLeaving(true);
+      setDragging(false);
+      const t = window.setTimeout(
+        function () {
+          mountedRef.current = false;
+          setMounted(false);
+          setEntered(false);
+          setLeaving(false);
+          setDragY(0);
+        },
+        calm.current ? 0 : 220
+      );
+      return function () {
+        window.clearTimeout(t);
+      };
+    },
+    [open]
+  );
+
+  function grabStart(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'mouse') return;
+    if (grab.current.on) return;
+    const panel = dialogRef.current;
+    const h = panel ? panel.getBoundingClientRect().height : 0;
+    setPanelH(h);
+    grab.current = {
+      startY: e.clientY,
+      lastY: 0,
+      lastT: e.timeStamp,
+      v: 0,
+      h: h,
+      id: e.pointerId,
+      on: true,
+    };
+    setDragging(true);
+    /* 捕获失败不挡主流程（合成事件没有真实指针时会抛），只是手指移出把手后会断 */
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {
+      void err;
+    }
+  }
+
+  function grabMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const g = grab.current;
+    if (!g.on || e.pointerId !== g.id) return;
+    const raw = e.clientY - g.startY;
+    /* 往上拖不跟手（留 18% 让人知道拖到了）：这个弹层没有「更高一档」，
+       往上是露空白，不是展开。 */
+    let y = raw >= 0 ? raw : raw * 0.18;
+    /* 超过八成高度后按 0.3 的系数继续跟手，学的是 iOS 的橡皮筋：
+       拉得动，但越拉越沉，去留交给松手时的速度决定。 */
+    const stop = Math.max(120, g.h * 0.8);
+    if (y > stop) y = stop + (y - stop) * 0.3;
+    const dt = Math.max(1, e.timeStamp - g.lastT);
+    g.v = (raw - g.lastY) / dt;
+    g.lastY = raw;
+    g.lastT = e.timeStamp;
+    setDragY(y);
+  }
+
+  function grabEnd(e: ReactPointerEvent<HTMLDivElement>) {
+    const g = grab.current;
+    if (!g.on) return;
+    g.on = false;
+    setDragging(false);
+    if (e.type !== 'pointercancel') {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (err) {
+        void err;
+      }
+    }
+    /* 判「关掉」还是「弹回」，看的是**按当前速度再滑 140ms 会到哪**，不是松手时停在哪。
+       快速甩一把只移动了三四十像素，但那句话的意思是「我要关掉」；
+       只看位移会把这类手势全判成弹回，人的感受就是「怎么甩都不走」。
+
+       速度要先过期：手指停下来按住不放再松开，速度仍然是「最后那段的」，
+       照它算就会把「拖一半又犹豫了」判成关闭。停手超过 90ms，速度按 0 计。
+
+       被系统取消的手势（来电、手势导航）一律弹回，不替用户做关闭决定。 */
+    const v = e.timeStamp - g.lastT > 90 ? 0 : g.v;
+    const projected = dragY + v * 140;
+    if (e.type !== 'pointercancel' && (projected > Math.max(90, g.h * 0.3) || v > 0.75)) {
+      onClose();
+      return;
+    }
+    setDragY(0);
+  }
+
+  /* 判挂载必须看 open 本身，不能只看 mounted：mounted 是在 effect 里打开的，
+     晚一帧 —— 而焦点那条 effect 恰好在同一轮里跑，它那时拿到的 dialogRef 还是 null，
+     结果是弹层弹出来了、焦点却留在背后的页面上，键盘用户完全用不了。
+     mounted 只负责「退场还没演完，先别卸载」。 */
+  if (!open && !mounted) return null;
+  /* 位移只有三种取值，且都用 translateY：拖动时跟手（无过渡），
+     退场滑出屏幕，其余滑到 0。混用百分比与 px 在两个值之间切换会闪一下。 */
+  const shift = dragging
+    ? 'translateY(' + Math.round(dragY) + 'px)'
+    : leaving || !entered
+      ? 'translateY(100%)'
+      : 'translateY(0px)';
+  const move = dragging
+    ? 'none'
+    : leaving
+      ? 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)'
+      : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+  /* 蒙层跟着位移一起变浅：弹层往下走、后面那页露出来，底色还死沉着就像拖了个假弹层。
+     只淡到 35%，别淡成透明 —— 下面是可点的页面，全亮会让人以为已经关掉了。 */
+  const veil = leaving || !entered ? 0 : Math.max(0.35, 1 - (panelH ? dragY / panelH : 0));
   return (
     <>
       <div
         className="sheet-mask"
+        style={{ opacity: veil }}
         onClick={function () {
-          if (Date.now() - openedAt < 350) return;
+          if (Date.now() - openedAt < 350 || leaving) return;
           onClose();
         }}
         aria-hidden="true"
@@ -156,12 +309,24 @@ export function Sheet({
       <div
         ref={dialogRef}
         className={'sheet' + (tall ? ' sheet--tall' : '')}
+        style={{ transform: shift, transition: move, willChange: dragging ? 'transform' : 'auto' }}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
+        data-sheet="1"
       >
-        <div className="sheet__grab" />
+        <div
+          className="sheet__drag"
+          aria-hidden="true"
+          data-sheet-drag="1"
+          onPointerDown={grabStart}
+          onPointerMove={grabMove}
+          onPointerUp={grabEnd}
+          onPointerCancel={grabEnd}
+        >
+          <div className={'sheet__grab' + (dragging ? ' sheet__grab--on' : '')} />
+        </div>
         <div className="sheet__head">
           <h2 className="sheet__title">{title}</h2>
           <button className="sheet__close" type="button" onClick={onClose} aria-label="关闭">

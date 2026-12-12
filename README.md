@@ -79,6 +79,7 @@ npm run lint:compat   # 目标环境是 Chromium 83（2020 年的 WebView），�
 npm run check:security  # 起隔离实例，32 项安全断言
 npm run check:csp     # 真 Chrome 打开页面，验证 CSP 没把页面打死
 npm run check:a11y    # 无障碍：单一 h1 层级、弹层焦点与 Esc（要先起 npm run dev）
+npm run check:sheet   # 底部弹层手势：跟手拖动、松手按速度判定、点 × 有退场（要先 npm run build）
 npm run check:privacy # 开源前自查：域名、令牌、本机路径、设备号
 npm run check:samples # 样本数据人工复核：把像真实记录的行挑出来给人确认
 ```

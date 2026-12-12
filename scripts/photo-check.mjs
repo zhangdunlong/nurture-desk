@@ -134,7 +134,10 @@ try {
     return el ? String(el.innerText) : '';
   });
   check('空态给出「拍下来跟着节点存」的说明', emptyTxt.indexOf('拍下来') >= 0);
-  check('明说照片只在本机', emptyTxt.indexOf('只存在这台设备') >= 0);
+  /* 这条原先是「明说照片只在本机」——照片后来改成了存云端（换机可看），
+     那句话按现在的实现已经是错的，断言跟着改成现在真正给出的承诺：
+     换手机登录同一个账号能看见。 */
+  check('明说照片会跟着账号走（换手机能看见）', emptyTxt.indexOf('换手机登录同一个账号') >= 0);
   const thumbs0 = await page.$$eval('.sheet .photo-cell__box img', function (n) {
     return n.length;
   });

@@ -41,7 +41,8 @@
     "check:csp": "node scripts/csp-smoke.mjs",
     "check:a11y": "node scripts/a11y-check.mjs",
     "check:privacy": "node scripts/check-privacy.mjs",
-    "check:samples": "node scripts/sample-review.mjs"
+    "check:samples": "node scripts/sample-review.mjs",
+    "check:sheet": "node scripts/sheet-check.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

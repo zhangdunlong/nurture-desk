@@ -98,6 +98,14 @@ svg {
   .page {
     animation: none;
   }
+
+  /* 弹层整块滑入/滑出对前庭敏感的人是真难受，这里退化成「直接出现 / 直接消失」。
+     Sheet 里也读同一个媒体查询，把卸载前的等待一并去掉，不会留一段空白。 */
+  .sheet,
+  .sheet-mask,
+  .sheet__grab {
+    transition: none;
+  }
 }
 
 /* ---------- 顶栏 ---------- */
@@ -982,7 +990,9 @@ svg {
   bottom: 0;
   background: rgba(51, 36, 30, 0.36);
   z-index: 60;
-  animation: fade 0.18s ease-out both;
+  /* 入场和退场都走 transition，不用 animation：一道 animation 只能演一次，
+     关掉弹层时蒙层会跟着弹层一起被卸载，退场根本没机会发生。 */
+  transition: opacity 0.18s ease-out;
 }
 
 @keyframes fade {
@@ -1009,7 +1019,11 @@ svg {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: up 0.24s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  /* 时刻曲线由 Sheet 内联给（拖动时必须立刻跟手 = none，退场用 ease-in），
+     这里留一条兜底：JS 没跑到时最差也是滑入，不是硬切。
+     cubic-bezier(0.22, 1, 0.36, 1) 是一条接近临界阻尼的弹簧近似——
+     目标 Chromium 83 还没有 linear()，真正的弹簧曲线写不出来。 */
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 只有内容区滚：标题与关闭键始终可见 */
@@ -1021,19 +1035,24 @@ svg {
   overscroll-behavior: contain;
 }
 
-@keyframes up {
-  from {
-    transform: translateY(24px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
+/* 原来的 up 关键帧随入场改成 transition 一并删掉，别留一份没人用的定义。 */
 
 .sheet--tall {
   max-height: 90vh;
+}
+
+/* 把手那根实心条只有 4px 高，手指压不准；外面这层才是它真正的命中区。
+   touch-action: none —— 少了它，竖着拖会先被浏览器当成页面滚动 / 下拉刷新吃掉。 */
+.sheet__drag {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 10px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.sheet__drag:active {
+  cursor: grabbing;
 }
 
 .sheet__grab {
@@ -1041,7 +1060,13 @@ svg {
   height: 4px;
   border-radius: 2px;
   background: var(--line-strong);
-  margin: 6px auto 10px;
+  transition: transform 0.18s ease-out, background-color 0.18s ease-out;
+}
+
+/* 拖住时把手变宽变深：手指压在屏幕上，看不见指针了，只能靠把手自己回话 */
+.sheet__grab--on {
+  transform: scaleX(1.35);
+  background: var(--text-3);
 }
 
 /* 标题栏固定、内容区自己滚：长表单滚到底时还能看见「关闭」，
