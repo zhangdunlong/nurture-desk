@@ -18,6 +18,7 @@ import { FeeForm, FeeTab, NodeFeeBlock } from './Fee';
 import { gestationOf, roadmapOf } from '../lib/derive';
 import { fmtCN, fmtDot, hhmmOf, nowISO, relDays, ymdOf } from '../lib/date';
 import { eventTitle } from '../lib/eventTitle';
+import { toastSaved } from '../ui/toast';
 import type { Ev, FileRec } from '../data/db';
 import { addPhotos, listPhotos, photoBytes, photoCounts, removePhoto, PHOTOS_PER_NODE, syncPhotos } from '../data/photos';
 import type { ScheduledNode } from '../lib/schedule';
@@ -862,7 +863,10 @@ function CountTab() {
                 if (!count) return;
                 /* 带上时刻：一天里要数好几轮，只记日期的话「最近记录」里两轮胎动
                    看起来一模一样，分不清是上午数的还是刚才数的，撤错也看不出来。 */
-                await addEvent('fetal_movement', { count: count }, nowISO());
+                const ev = await addEvent('fetal_movement', { count: count }, nowISO());
+                /* 提示带撤销：数完胎动手指还停在「保存本轮」上，
+                   点错了要能当场撤回，不必去时间轴里翻。 */
+                toastSaved('胎动 · ' + count + ' 次', ev.id);
                 setCount(0);
               }}
             >
@@ -922,7 +926,8 @@ function CountTab() {
                 /* `at` 记**开始**时刻、`endAt` 记结束时刻。以前 `at` 只写日期，
                    列表里只能看到「12月10日 周四」，一天十几次宫缩全是同一行样子，
                    间隔算得对不对也没法核对；现在能并排看到「09:31 → 09:35 · 间隔 6 分钟」。 */
-                await addEvent('contraction', { durationSec: dur, gapMin: gap }, nowISO(start), gap ? `间隔 ${gap} 分钟` : undefined, nowISO());
+                const ev = await addEvent('contraction', { durationSec: dur, gapMin: gap }, nowISO(start), gap ? `间隔 ${gap} 分钟` : undefined, nowISO());
+                toastSaved('宫缩 · ' + Math.floor(dur / 60) + ' 分 ' + (dur % 60) + ' 秒', ev.id);
                 setStart(null);
                 setElapsed(0);
               }}
@@ -994,7 +999,8 @@ function MedTab() {
             type="button"
             disabled={!name.trim()}
             onClick={async () => {
-              await addEvent('medication', { name: name.trim() });
+              const ev = await addEvent('medication', { name: name.trim() });
+              toastSaved('用药 · ' + name.trim(), ev.id);
               setName('');
             }}
           >

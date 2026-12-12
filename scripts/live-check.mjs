@@ -169,6 +169,25 @@ for (const h of HOSTS) {
     check(h.host + ' 功能介绍页能到', tour.page, tour.text);
     check(h.host + ' 功能介绍分了阶段', tour.stages >= 5, tour.stages + ' 块');
 
+    /* 开源地址在线上必须真的显示出来 —— 这一行只有构建时注入了 VITE_REPO_URL
+       才会渲染，所以它同时验证了「线上那份 .env 配对了」。
+       查 href 而不是查文字：文字对、链接指错，是一种更坏的错。 */
+    const repo = await page.evaluate(function () {
+      const a = document.querySelector('[data-tour-repo] a');
+      if (!a) return null;
+      return { href: a.getAttribute('href') || '', rel: a.getAttribute('rel') || '', text: String(a.innerText).trim() };
+    });
+    check(
+      h.host + ' 功能介绍页有开源地址且指向 GitHub',
+      !!repo && /^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repo.href),
+      repo ? repo.href : '没找到'
+    );
+    check(
+      h.host + ' 开源链接是外链且不带 referrer',
+      !!repo && repo.rel.indexOf('noreferrer') >= 0,
+      repo ? repo.rel : '没找到'
+    );
+
     /* 「看几眼界面」那四张预览图必须真的解码出来了。
        只查 <img> 存在没有意义 —— 文件 404 的时候标签还在，只是裂成一行 alt 字。
        所以看 naturalWidth：它只有图片被真正取到并解码后才会大于 0。

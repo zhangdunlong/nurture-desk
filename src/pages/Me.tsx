@@ -17,6 +17,7 @@ import { TrashSheet } from './Trash';
 import { TRASH_HIDDEN_TYPES } from '../lib/trash';
 import { Icon } from '../ui/icons';
 import { fmtDot } from '../lib/date';
+import { REPO_URL, repoShort } from '../lib/repo';
 import { dayAge } from '../lib/nb/core';
 import { gestationOf } from '../lib/derive';
 import type { BabyInfo } from '../data/db';
@@ -337,6 +338,25 @@ export function Me({ go }: { go?: (p: string) => void }) {
               <Icon name="chevron" size={16} />
             </span>
           </button>
+          {/* 开源地址：放在「关于这个产品」里，是这个位置上唯一会被真正找的地方。
+              地址来自构建期注入（见 lib/repo.ts），没配就不渲染 —— 指到 404 更糟。 */}
+          {REPO_URL ? (
+            <a className="row" href={REPO_URL} target="_blank" rel="noreferrer noopener" data-me-repo="1">
+              <span className="row__icon">
+                <Icon name="code" size={18} />
+              </span>
+              <span className="row__body">
+                <span className="row__title">开源代码</span>
+                {/* 只留地址本身：加上「· MIT 协议，可自行部署」在 390px 上会被截成
+                    半句（.row__sub 是单行省略），而这一行最该看清楚的就是地址。
+                    协议与「可以自己部署一份」写在功能介绍页底部，那里是段落，放得下。 */}
+                <span className="row__sub">{repoShort(REPO_URL)}</span>
+              </span>
+              <span className="row__trail">
+                <Icon name="external" size={16} />
+              </span>
+            </a>
+          ) : null}
         </div>
       </div>
 

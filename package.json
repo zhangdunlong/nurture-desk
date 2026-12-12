@@ -42,7 +42,8 @@
     "check:a11y": "node scripts/a11y-check.mjs",
     "check:privacy": "node scripts/check-privacy.mjs",
     "check:samples": "node scripts/sample-review.mjs",
-    "check:sheet": "node scripts/sheet-check.mjs"
+    "check:sheet": "node scripts/sheet-check.mjs",
+    "check:toast": "node scripts/toast-check.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

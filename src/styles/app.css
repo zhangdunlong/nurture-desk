@@ -106,6 +106,14 @@ svg {
   .sheet__grab {
     transition: none;
   }
+
+  /* 提示条同理：直接从「已就位」开始，不弹、不滑 */
+  .toast,
+  .toast--in,
+  .toast__text {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* ---------- 顶栏 ---------- */
@@ -707,6 +715,12 @@ svg {
   font-weight: 600;
   display: flex;
   align-items: center;
+}
+
+/* 行本身可以是 <a>（外链那一行就是）。全局 a 是主色，不压回来的话
+   「开源代码」会变成橙色标题、和旁边的按钮行看起来不是一类东西。 */
+a.row {
+  color: var(--text);
 }
 
 .row__title .badge {
@@ -2997,5 +3011,92 @@ svg {
     right: auto;
     width: 420px;
     margin-left: -210px;
+  }
+}
+
+/* ---------- 底部轻提示（胶囊） ----------
+   和「有新版本」条抢同一个位置（底栏之上），但 z-index 更高：版本条说的是
+   「你该做点什么」，提示说的是「你刚做完的事」，后者更即时。两者同时出现的机会
+   极小（版本条只在发布后第一次切回前台时出现），真撞上时先看到确认，可以接受。
+
+   动画只碰 transform / opacity。宽度动画会让文字每帧重新折行，模糊会让整块重绘，
+   在手机上都是掉帧的直接原因；用一点点缩放代替「胶囊充气」的观感足够了。 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 12px);
+  z-index: 62;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 32px);
+  padding: 9px 8px 9px 12px;
+  border-radius: 999px;
+  background: #2f2a26;
+  box-shadow: 0 8px 24px rgba(58, 40, 28, 0.28);
+  /* 起点：低 10px、小一号、透明 */
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px) scale(0.94);
+  /* 退场：短、ease-in，像被收回去而不是弹回去 */
+  transition: transform 0.17s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease-in;
+}
+
+/* 终点：cubic-bezier 的 y1=1.42 就是那口「弹一下」——
+   参考原版 spring(response 0.42, dampingFraction 0.62)，过冲约 4%，再多就腻了 */
+.toast--in {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  transition: transform 0.32s cubic-bezier(0.34, 1.42, 0.64, 1), opacity 0.18s ease-out;
+}
+
+.toast__icon {
+  flex: none;
+  display: flex;
+  margin-right: 8px;
+  /* 暖橙的浅色版：在深底上是「对」，同时不引入新的绿色系 */
+  color: var(--accent-soft);
+}
+
+.toast__text {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: #fff6ee;
+  /* 换内容时（不是第一次出现）走这一小段：整条不再弹一遍，只让字从左边滑进来 */
+  animation: toast-swap 0.18s ease-out;
+}
+
+@keyframes toast-swap {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast__act {
+  flex: none;
+  min-height: 32px;
+  margin-left: 10px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #fff;
+  background: #fff;
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.toast__act:active {
+  background: var(--sunken);
+}
+
+@media (min-width: 900px) {
+  /* 桌面端没有底栏，贴到底部即可 */
+  .toast {
+    bottom: 24px;
   }
 }

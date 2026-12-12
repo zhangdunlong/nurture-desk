@@ -30,6 +30,7 @@ import { PictureDetail, PictureList } from './pages/Picture';
 import { Setup } from './pages/Setup';
 import { hasProfile } from './data/seed';
 import { UpdateBar } from './ui/update';
+import { ToastHost } from './ui/toast';
 
 function currentPath(): string {
   const h = window.location.hash.replace(/^#/, '');
@@ -243,6 +244,9 @@ function AppInner() {
         {/* 提示条放在 .app 里：fixed 定位要避开 .page 的入场动画（它带 transform，
             会把 fixed 后代钉在页面里而不是视口上），.app 上没有动画，安全。 */}
         <WriteGate go={go} />
+        {/* 轻提示也在 .app 里：同样要避开 .page 的入场动画（那条动画带 transform，
+            会把 fixed 后代钉在页面里）。 */}
+        <ToastHost />
       </main>
     </div>
   );

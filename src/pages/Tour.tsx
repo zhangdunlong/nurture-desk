@@ -1,6 +1,7 @@
 import { useApp, useOfflineMode } from '../data/store';
 import { hasProfile } from '../data/seed';
 import { Icon } from '../ui/icons';
+import { REPO_URL, repoShort } from '../lib/repo';
 
 /**
  * 功能介绍页。
@@ -267,6 +268,19 @@ export function Tour({ go }: { go: (p: string) => void }) {
           )}
         </div>
       </div>
+
+      {/* 开源地址放在这一页的最后一格：这一页整体讲的是「边界与透明」，
+          代码能不能自己看、自己部署，正是同一件事的收尾 ——
+          放在注册按钮下面，是访客真会看的位置。 */}
+      {REPO_URL ? (
+        <p className="tour-src" data-tour-repo="1">
+          这个工具是开源的（MIT）：{' '}
+          <a href={REPO_URL} target="_blank" rel="noreferrer noopener">
+            代码在 {repoShort(REPO_URL)}
+          </a>
+          。可以照着自己部署一份，记录仍然只存在你自己的机器上。
+        </p>
+      ) : null}
     </div>
   );
 }

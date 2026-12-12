@@ -461,3 +461,20 @@
   margin: 0 4px;
   color: var(--text-3);
 }
+
+/* ---------- 功能介绍页底部的开源地址 ----------
+   放在最后一格、客服似的居中说明里。链接文字本身要能独立读懂
+   （「代码在 github.com/…」），不写「点这里」—— 读屏用户是按链接名跳的。
+   加下划线是刻意的：这一段里只有它是可点的，全局 a 去掉了下划线反而不好认。 */
+.tour-src {
+  margin: 16px 8px 28px;
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.tour-src a {
+  color: var(--primary);
+  text-decoration: underline;
+}

@@ -209,6 +209,44 @@ if (foldBtn) {
   check('收起状态写进 aria-expanded', folded.expanded === 'false', folded.expanded);
 }
 
+/* ---------- 开源地址 ----------
+   这一项在「我的」和功能介绍页各有一处，都是**外链**。外链最容易出的三个毛病：
+   忘记 rel=noreferrer（对方的服务器能看到我们从哪来）、
+   链接文字写成「点这里」（读屏按链接名跳，跳过去只听到「点这里」），
+   target=_blank 但没在文案里说要离开当前页。
+   只有构建时注入了 VITE_REPO_URL 才渲染，所以这几条是「有就校验」。 */
+for (const spec of [
+  { hash: '#/me', sel: '[data-me-repo]', name: '「我的」' },
+  { hash: '#/tour', sel: '[data-tour-repo] a', name: '功能介绍页' },
+]) {
+  await page.goto(BASE + spec.hash, { waitUntil: 'domcontentloaded' });
+  await sleep(700);
+  const link = await page.evaluate(function (sel) {
+    const a = document.querySelector(sel);
+    if (!a) return null;
+    return {
+      tag: a.tagName,
+      href: a.getAttribute('href') || '',
+      rel: a.getAttribute('rel') || '',
+      target: a.getAttribute('target') || '',
+      text: String(a.innerText || '').trim(),
+    };
+  }, spec.sel);
+  if (link) {
+    check(spec.name + '的开源地址是链接（不是按钮）', link.tag === 'A', link.tag);
+    check(spec.name + '的开源地址指向 https', link.href.indexOf('https://') === 0, link.href);
+    check(spec.name + '的外链不带 referrer', link.rel.indexOf('noreferrer') >= 0, link.rel);
+    check(spec.name + '的开源链接新窗口打开', link.target === '_blank', link.target);
+    check(
+      spec.name + '的链接文字自己能看懂',
+      link.text.length > 4 && link.text.indexOf('点击这里') < 0 && link.text.indexOf('点这里') < 0,
+      link.text
+    );
+  } else {
+    check(spec.name + '没配开源地址时不渲染入口（不指向空）', true, '未注入 VITE_REPO_URL');
+  }
+}
+
 console.log('errors:', errors.length ? errors.slice(0, 10) : 'none');
 await browser.close();
 
