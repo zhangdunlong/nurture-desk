@@ -1,0 +1,693 @@
+/* ---------- 分娩与产褥（前缀 birth-，不改动既有类） ---------- */
+
+.birth-hero {
+  background: linear-gradient(135deg, #fff 0%, var(--sunken) 100%);
+}
+
+.birth-hero__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.birth-hero__num {
+  font-size: var(--fs-hero);
+  line-height: 1;
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.birth-hero__unit {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.birth-hero__side {
+  text-align: right;
+}
+
+.birth-hero__label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.birth-hero__val {
+  margin-top: 2px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.birth-hero__bar {
+  margin-top: 14px;
+  height: 8px;
+  border-radius: var(--r-chip);
+  background: var(--primary-tint);
+  overflow: hidden;
+}
+
+.birth-hero__fill {
+  height: 100%;
+  border-radius: var(--r-chip);
+  background: var(--primary);
+}
+
+.birth-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.birth-hero__meta > span {
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- 恢复清单 ---------- */
+
+.birth-checks {
+  display: flex;
+  flex-direction: column;
+}
+
+.birth-check {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.birth-check:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.birth-check__box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  margin-right: 10px;
+  border-radius: 7px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.birth-check--on .birth-check__box {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.birth-check__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.birth-check__label {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.birth-check--on .birth-check__label {
+  color: var(--text-2);
+}
+
+.birth-check__why {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+/* ---------- 恶露色阶 ---------- */
+
+.birth-lochia {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.birth-lochia__dot {
+  display: flex;
+  align-items: center;
+  margin-right: 14px;
+  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.birth-lochia__dot i {
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+
+.birth-lochia__dot--red i {
+  background: #b3261e;
+}
+
+.birth-lochia__dot--brown i {
+  background: #7a4a32;
+}
+
+.birth-lochia__dot--pink i {
+  background: #e2a79c;
+}
+
+.birth-lochia__dot--white i {
+  background: #e8ded4;
+}
+
+/* ---------- 红线块 ---------- */
+
+.birth-flag {
+  border: 1px solid var(--danger-line);
+  background: var(--danger-bg);
+}
+
+.birth-flag__title {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.birth-flag__title svg {
+  margin-right: 6px;
+}
+
+.birth-flag__item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--danger-line);
+}
+
+.birth-flag__label {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.birth-flag__act {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: var(--r-chip);
+  background: var(--danger);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.birth-flag__why {
+  display: block;
+  margin-top: 5px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+/* ---------- 42 天复查清单 ---------- */
+
+.pp-win {
+  padding: 18px;
+  border-radius: var(--r-card);
+  background: var(--primary-tint);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-1);
+}
+
+.pp-win--late {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+}
+
+.pp-win__num {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--primary);
+}
+
+.pp-win--late .pp-win__num {
+  color: var(--danger);
+}
+
+.pp-win__note {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.pp-bar {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  overflow: hidden;
+}
+
+.pp-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+
+.pp-win--late .pp-bar i {
+  background: var(--danger);
+}
+
+.pp-item {
+  border-top: 1px solid var(--line);
+}
+
+.pp-item:first-child {
+  border-top: 0;
+}
+
+.pp-item__row {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-h);
+  padding: 6px 8px 6px 6px;
+}
+
+.pp-item__box {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  margin-right: 2px;
+  color: #fff;
+}
+
+/* 22px 的方框画在伪元素上，真正接事件的是 44×44 的按钮 */
+.pp-item__box::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.pp-item__box--on::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.pp-item__box svg {
+  position: absolute;
+  left: 15px;
+  top: 15px;
+  width: 14px;
+  height: 14px;
+  color: #fff;
+}
+
+.pp-item__box:active::before {
+  border-color: var(--primary);
+}
+
+.pp-item__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+
+.pp-item__label {
+  flex: 1 1 auto;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.pp-item__lv {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.pp-item__lv--must {
+  color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.pp-item__lv--good {
+  color: var(--text-3);
+  background: var(--sunken);
+}
+
+.pp-item__more {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  margin-left: 2px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+}
+
+.pp-item__more:active {
+  background: var(--sunken);
+}
+
+.pp-item--open .pp-item__more {
+  transform: rotate(90deg);
+}
+
+.pp-item__why {
+  padding: 0 14px 14px 46px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-2);
+}
+
+.pp-epds {
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--text-2);
+}
+
+.pp-bag {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.pp-bag:first-child {
+  border-top: 0;
+}
+
+.pp-bag--on .pp-item__box {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.pp-bag__text {
+  flex: 1 1 auto;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.pp-bag--on .pp-bag__text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* 一组内可能有多个来源，需要能换行 */
+.pp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 10px 14px 14px;
+}
+
+.pp-foot .src {
+  margin: 0 6px 6px 0;
+}
+
+/* ---------- 请月嫂：面试与签约 ---------- */
+
+.ny-hint {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.ny-progress {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 12px 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.ny-progress__pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.ny-q {
+  border-top: 1px solid var(--line);
+}
+
+.ny-q:first-child {
+  border-top: 0;
+}
+
+.ny-q__row {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+
+.ny-q__box {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 1px 10px 0 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: #fff;
+  line-height: 17px;
+  text-align: center;
+}
+
+.ny-q__box svg {
+  display: block;
+  margin: 3px auto 0;
+}
+
+.ny-q__box--on {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.ny-q__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.ny-q__no {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.9;
+  color: var(--primary);
+}
+
+.ny-q__q {
+  flex: 1 1 auto;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.ny-q__badge {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.ny-q__more {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  color: var(--text-3);
+}
+
+.ny-q--open .ny-q__more {
+  transform: rotate(90deg);
+}
+
+.ny-q__body {
+  padding: 0 14px 14px 44px;
+}
+
+.ny-look,
+.ny-red {
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+
+.ny-look {
+  background: var(--ok-bg);
+}
+
+.ny-red {
+  margin-top: 8px;
+  background: var(--danger-bg);
+}
+
+.ny-look__tag,
+.ny-red__tag {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ny-look__tag {
+  color: var(--ok);
+}
+
+.ny-red__tag {
+  color: var(--danger);
+}
+
+.ny-flags {
+  margin-bottom: 12px;
+}
+
+.ny-flag {
+  display: flex;
+  align-items: flex-start;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+}
+
+.ny-flag:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.ny-flag svg {
+  flex: 0 0 auto;
+  margin: 3px 10px 0 0;
+}
+
+.ny-flag__text {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.ny-flag__why {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.ny-scope {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.ny-scope:first-child {
+  border-top: 0;
+}
+
+.ny-scope .ny-q__box {
+  margin-top: 2px;
+}
+
+.ny-scope--on .ny-q__box {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.ny-scope__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+}
+
+.ny-scope__label {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.ny-scope__note {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+
+.ny-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text-2);
+}
+
+.ny-list li + li {
+  margin-top: 10px;
+}
+
+.ny-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+}

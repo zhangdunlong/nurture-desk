@@ -1,0 +1,463 @@
+/* ===================================================================
+   游客态（顶部条 + 被挡提示 + 整块占位）与功能介绍页
+   ------------------------------------------------------------------
+   这一页的读者是「还没注册的人」，所以：
+   · 没有任何尺寸依赖数据（没有档案也能完整看完）
+   · 不出现「即将上线」——只列页面上真有的功能
+   =================================================================== */
+
+/* ---------- 游客条：常驻在内容最上方 ---------- */
+
+.guestbar {
+  display: flex;
+  align-items: center;
+  margin: 0 16px 4px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--info-bg);
+  border: 1px solid rgba(51, 86, 110, 0.18);
+  color: var(--info);
+}
+
+.guestbar__icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-right: 10px;
+}
+
+.guestbar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.guestbar__text strong {
+  font-size: var(--fs-sm);
+}
+
+.guestbar__sub {
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.guestbar__acts {
+  flex: 0 0 auto;
+  margin-left: 8px;
+}
+
+.guestbar__acts .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+/* ---------- 被挡下的提示：浮在底部导航之上 ---------- */
+
+.gate {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 12px);
+  transform: translateX(-50%);
+  z-index: 45;
+  width: calc(100% - 24px);
+  max-width: 430px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #2a1d18;
+  color: #fff;
+  box-shadow: 0 8px 26px rgba(42, 29, 24, 0.3);
+  animation: gate-in 0.2s ease-out;
+}
+
+@keyframes gate-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+.gate__icon {
+  flex: 0 0 auto;
+  display: flex;
+  margin-right: 8px;
+  opacity: 0.85;
+}
+
+/* flex-basis 给一个小值而不是 auto：wrap 判断用的是 basis，
+   写成 auto 时文案的内容宽度会把按钮挤到第二行，整条变得又高又散。 */
+.gate__text {
+  flex: 1 1 110px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.gate__btn {
+  flex: 0 0 auto;
+  margin-left: 10px;
+  min-height: 34px;
+  padding: 0 12px;
+  background: #fff;
+  border-color: #fff;
+  color: var(--primary);
+}
+
+/* 「或改用本机模式」：被挡下的人真正想知道的是「怎么样才能记」，
+   只给「去登录」等于只留一条路。做成小号文字链，单独占一行右对齐 ——
+   挤在同一行里两边都会被压窄，主按钮反而变得不好点。 */
+.gate__alt {
+  flex: 0 0 100%;
+  /* button 默认是 inline-flex，text-align 对它不起作用；要 display:block 才会靠右 */
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 0;
+  text-align: right;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.85);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
+/* ---------- 整块占位 ---------- */
+
+.guestblock__head {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.guestblock__head svg {
+  margin-right: 8px;
+  color: var(--text-3);
+}
+
+/* ===================================================================
+   功能介绍页
+   =================================================================== */
+
+.page--tour {
+  /* 这一页是纵向长页，最后一块「三条边界」会一直滚到底。
+     写死 20px 就把它压在固定底栏下面了 —— 滚到底也看不全最后一条，
+     用户会以为页面被截断。和全局 .page 用同一个公式，只是多留一点呼吸。 */
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 20px);
+}
+
+.tour-hero {
+  text-align: center;
+  padding: 18px 4px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tour-hero__mark {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 12px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(150deg, var(--accent) 0%, var(--primary) 100%);
+  box-shadow: 0 6px 18px rgba(180, 71, 43, 0.24);
+}
+
+.tour-hero__title {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.tour-hero__lead {
+  margin-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.tour-hero__sub {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+/* 三个按钮在 390 屏上放不下，允许换行：flex 的 gap 在 Chromium 83 上不可用，
+   所以换行后的行间距离靠 margin 撑。 */
+.tour-hero__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.tour-hero__acts > * {
+  margin: 6px 5px 0;
+}
+
+.tour-hero__note {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.tour-hero__note svg {
+  flex: 0 0 auto;
+  margin: 1px 6px 0 0;
+}
+
+.tour-h {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tour-h__sub {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* ---------- 六段能力 ---------- */
+
+.tour-grid {
+  margin-top: 12px;
+}
+
+.tourcard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 14px 14px 12px;
+  box-shadow: var(--shadow-1);
+}
+
+.tourcard + .tourcard {
+  margin-top: 10px;
+}
+
+.tourcard__head {
+  display: flex;
+  align-items: center;
+}
+
+.tourcard__icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-tint);
+  color: var(--primary);
+  margin-right: 9px;
+}
+
+.tourcard__name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.tourcard__when {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* 新增能力单独标一下：老用户最想知道的就是「这次多了什么」 */
+.tourcard__fresh {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 9px;
+  padding: 3px 9px;
+  border-radius: var(--r-chip);
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tourcard__fresh svg {
+  margin-right: 5px;
+}
+
+.tourcard__list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tourcard__list li {
+  display: flex;
+  align-items: flex-start;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.tourcard__list li + li {
+  margin-top: 6px;
+}
+
+.tourcard__dot {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin: 8px 8px 0 1px;
+}
+
+/* ---------- 截图 ---------- */
+
+.tour-shots {
+  display: flex;
+  margin-top: 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+}
+
+.tourshot {
+  flex: 0 0 auto;
+  width: 190px;
+  margin: 0 10px 0 0;
+}
+
+.tourshot img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  display: block;
+}
+
+.tourshot figcaption {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+/* ---------- 边界 ---------- */
+
+.tour-limits {
+  margin-top: 12px;
+}
+
+.tourlimit {
+  display: flex;
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 12px;
+}
+
+.tourlimit + .tourlimit {
+  margin-top: 8px;
+}
+
+.tourlimit__icon {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ok-bg);
+  color: var(--ok);
+  margin-right: 10px;
+}
+
+.tourlimit__icon--danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.tourlimit > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.tourlimit strong {
+  font-size: var(--fs-sm);
+  margin-bottom: 2px;
+}
+
+.tour-cta__title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+/* ---------- 桌面 ---------- */
+
+@media (min-width: 900px) {
+  .page--tour {
+    max-width: 900px;
+  }
+
+  .tour-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .tourcard + .tourcard {
+    margin-top: 0;
+  }
+
+  .guestbar {
+    max-width: 900px;
+    margin: 10px auto 12px;
+  }
+}
+
+/* 登录页底部「先看看功能介绍 / 我在用本机记录」：
+   登录从「整站门禁」变成普通路由之后，这一条是唯一的退路。 */
+.login__back {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.login__back .linkbtn {
+  font-size: var(--fs-xs);
+}
+
+.login__back-dot {
+  margin: 0 4px;
+  color: var(--text-3);
+}

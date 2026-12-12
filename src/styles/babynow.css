@@ -1,0 +1,390 @@
+/* ===================================================================
+   首页 · 宝宝这一周
+   ------------------------------------------------------------------
+   这一块的任务是「让孕期的首页不再空」：一张卡里同时给出
+   物品类比、身长体重、本周变化、这周注意，四件事各有各的位置，
+   不混在一段文字里。
+   =================================================================== */
+
+.babynow__card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  padding: 16px;
+  /* 顶部一条极淡的暖色，和首屏大卡呼应，但不抢它的位置 */
+  background-image: linear-gradient(180deg, var(--primary-tint) 0%, rgba(255, 255, 255, 0) 54%);
+}
+
+.babynow__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.babynow__eyebrow {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+
+/* 标题行：左图右字。
+   用 margin 而不是 flex 的 gap —— 兼容闸门是 Chromium 83，那一版 flex gap 还没上。 */
+.babynow__hero {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.babynow__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 12px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* 物品插图：一个浅色圆底把它托住。
+   矢量本身在 48 的框里只占中间约 32，直接放在白底上会显得小而空；
+   圆底给定视觉重量，也让「图 + 物品名」读成一组，而不是两件不相干的东西。 */
+.iart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--primary-tint);
+  overflow: hidden;
+}
+
+/* 物品名：整张卡的视觉焦点，用底色+主色把它从句子拎出来 */
+.babynow__item {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.babynow__week {
+  flex: 0 0 auto;
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  background: var(--sunken);
+  border-radius: var(--r-chip);
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+/* ---------- 身长 / 体重 ---------- */
+
+.babynow__stats {
+  display: flex;
+  margin-top: 14px;
+}
+
+.bstat {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bstat + .bstat {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.bstat__k {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.bstat__v {
+  margin-top: 1px;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.bstat__u {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+/* ---------- 两条比例条 ---------- */
+
+.bbars {
+  margin-top: 14px;
+}
+
+.bbar {
+  display: flex;
+  align-items: center;
+}
+
+.bbar + .bbar {
+  margin-top: 7px;
+}
+
+.bbar__k {
+  flex: 0 0 62px;
+  font-size: 11px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bbar__track {
+  flex: 1 1 auto;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.bbar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  /* 宽度由界面按比例算好传进来；这里不做过渡动画 ——
+     换孕周是跨天的事，动画看不出来反而会让首屏抖一下 */
+}
+
+.bbar__fill--baby {
+  background: linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%);
+}
+
+.bbar__fill--obj {
+  /* 物品那条用虚线感的浅色：它是参照物，不该比「宝宝」更醒目 */
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(58, 38, 30, 0.18) 0 6px,
+    rgba(58, 38, 30, 0.06) 6px 12px
+  );
+}
+
+.bbar__v {
+  flex: 0 0 62px;
+  margin-left: 8px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ---------- 本周变化 / 这周注意 ---------- */
+
+.bblocks {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.bblk {
+  background: var(--info-bg);
+  border-radius: 11px;
+  padding: 10px 12px;
+}
+
+.bblk--tip {
+  background: var(--warn-bg);
+}
+
+.bblk + .bblk {
+  margin-top: 8px;
+}
+
+.bblk__k {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--info);
+}
+
+.bblk--tip .bblk__k {
+  color: var(--warn);
+}
+
+.bblk__k svg {
+  margin-right: 5px;
+}
+
+.bblk__p {
+  margin: 5px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+  color: var(--text);
+}
+
+/* 20 周换量法的说明 */
+.babynow__switch {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.babynow__switch svg {
+  flex: 0 0 auto;
+  margin: 1px 6px 0 0;
+}
+
+/* ---------- 上周 / 现在 / 下周 ---------- */
+
+.babynow__around {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.baround__item {
+  display: inline-flex;
+  align-items: baseline;
+  margin-right: 8px;
+  margin-bottom: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-chip);
+  background: var(--sunken);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.baround__item--on {
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.baround__k {
+  margin-right: 4px;
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+.baround__more {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.baround__more svg {
+  margin-left: 2px;
+}
+
+.babynow__note {
+  margin-top: 6px;
+  padding: 0 2px;
+  line-height: 1.5;
+}
+
+/* ---------- 全孕周对照表 ---------- */
+
+.brow {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 5px 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.brow + .brow {
+  border-top: 1px solid var(--line);
+}
+
+.brow--on {
+  background: var(--primary-tint);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.brow__w {
+  flex: 0 0 48px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.brow--on .brow__w {
+  color: var(--primary);
+}
+
+/* 物品列现在是「小图 + 名字」，所以 ellipsis 挪到内层 .brow__name 上，
+   外层只负责横向排列。 */
+.brow__item {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.brow__item .iart {
+  margin-right: 7px;
+  /* 表里一行只有 22px，圆底会把文字挤得太靠右；这里保持浅底但留白收一点，
+     靠 svg 自己的 viewBox 留白就够了 */
+  background: transparent;
+}
+
+.brow__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brow__num {
+  flex: 0 0 58px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.brow__num--w {
+  flex: 0 0 64px;
+}
+
+/* ---------- 桌面：比例条区域可以更宽，两块文字并排 ---------- */
+
+@media (min-width: 900px) {
+  .bblocks {
+    flex-direction: row;
+  }
+
+  .bblk {
+    flex: 1 1 0;
+  }
+
+  .bblk + .bblk {
+    margin-top: 0;
+    margin-left: 10px;
+  }
+}

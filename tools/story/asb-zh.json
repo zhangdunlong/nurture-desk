@@ -1,0 +1,354 @@
+{
+  "source": {
+    "name": "African Storybook",
+    "url": "https://africanstorybook.org/",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "note": "原文与插画来自 African Storybook。对方条款写明可以改编与翻译，条件是署名作者、插画师与译者；译文由本项目自行翻译，不是官方译本。"
+  },
+  "note": "这里只放人工译好的简体中文。抓取时不联网回 ASb，只读这份文件 —— 源站挂了，译文照样能念。",
+  "books": [
+    {
+      "id": "1784",
+      "title": "数一数，谁在喝水",
+      "level": 1,
+      "author": "Clare Verbeek",
+      "illustrator": "Gay Galsworthy",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=1784",
+      "pages": [
+        "一头大象去河边喝水。",
+        "两只长颈鹿也去喝水。",
+        "三头水牛、四只小鸟，都去喝水。",
+        "五只黑斑羚、六只野猪，也往河边走。",
+        "七只青蛙、八条鱼，已经在水里了。",
+        "九匹斑马走过来喝水。",
+        "一头狮子也来了。",
+        "谁还敢留下来喝水呢？"
+      ]
+    },
+    {
+      "id": "37335",
+      "title": "好吃的东西",
+      "level": 1,
+      "author": "Ubongo",
+      "illustrator": "Mama Ndege",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=37335",
+      "pages": [
+        "苹果",
+        "椰子",
+        "芒果",
+        "西瓜",
+        "葡萄",
+        "菠菜",
+        "牛奶",
+        "牛油果",
+        "鱼",
+        "果汁",
+        "鸡蛋",
+        "山药",
+        "香料饭",
+        "小酥角",
+        "好好吃饭，身体棒棒的。"
+      ]
+    },
+    {
+      "id": "37377",
+      "title": "我的家",
+      "level": 1,
+      "author": "Ubongo",
+      "illustrator": "Ubongo",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=37377",
+      "pages": ["客厅", "餐厅", "卧室", "浴室", "厨房", "窗户", "门", "桌子", "椅子", "花园"]
+    },
+    {
+      "id": "37309",
+      "title": "我的一天",
+      "level": 1,
+      "author": "Ubongo",
+      "illustrator": "Ubongo",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=37309",
+      "pages": [
+        "早上我醒来，准备去学校。",
+        "我刷牙……",
+        "……然后洗澡。",
+        "我吃妈妈做的早饭。",
+        "我和朋友、妈妈一起走去学校。",
+        "整个上午，我学认字、学写字。",
+        "中午，我吃午饭。",
+        "下午，我和朋友一起玩球。",
+        "然后我从学校走回家。",
+        "天还没黑，我帮妈妈做晚饭。",
+        "吃完晚饭，",
+        "……我刷牙。",
+        "睡觉前，我最爱听一个故事。",
+        "夜里，我说了晚安，闭上眼睛。",
+        "我梦见自己在奇妙的国度里探险。",
+        "你的一天里，都做些什么呢？"
+      ]
+    },
+    {
+      "id": "48623",
+      "title": "我的家人和宠物",
+      "level": 1,
+      "author": "Leynette Coetzer",
+      "illustrator": "Anjee Howley",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=48623",
+      "pages": ["我的爸爸。", "我的妈妈。", "小宝宝。", "我的奶奶。", "我的狗。", "我好热。", "我好冷。"]
+    },
+    {
+      "id": "31431",
+      "title": "我会认颜色",
+      "level": 1,
+      "author": "Caren Echesa",
+      "illustrator": "Jesse Breytenbach",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=31431",
+      "pages": ["红色", "黄色", "蓝色", "橙色", "绿色", "紫色"]
+    },
+    {
+      "id": "21486",
+      "title": "什么是绿色",
+      "level": 1,
+      "author": "Elias Macuacua",
+      "illustrator": "Wiehan de Jager",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=21486",
+      "pages": ["大树是绿色的。", "叶子是绿色的。", "这本书是绿色的。", "猴子可以是绿色的吗？"]
+    },
+    {
+      "id": "1258",
+      "title": "黄色",
+      "level": 1,
+      "author": "Reviva Schermbrucker",
+      "illustrator": "Sue Kramer",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=1258",
+      "pages": [
+        "沙滩上有一只黄蝴蝶。",
+        "屋里有一只黄桶。",
+        "街上有一匹黄马。",
+        "城里有一辆黄卡车。",
+        "地上有一只黄碗。",
+        "桶里插着黄色的花。",
+        "小路上有一辆黄推车。",
+        "公园里有一个黄滑梯。",
+        "街角有一座黄房子。",
+        "我头上顶着一片黄色的非洲。",
+        "我们都住在哪里呢？住在非洲。"
+      ]
+    },
+    {
+      "id": "37336",
+      "title": "动物字母表",
+      "level": 1,
+      "author": "Ubongo",
+      "illustrator": "Mama Ndege",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=37336",
+      "pages": [
+        "蚂蚁",
+        "蜜蜂",
+        "猫",
+        "鸭子",
+        "大象",
+        "鱼",
+        "大猩猩",
+        "河马",
+        "鬣蜥",
+        "水母",
+        "袋鼠",
+        "狮子",
+        "猴子",
+        "夜莺",
+        "章鱼",
+        "猪",
+        "鹌鹑",
+        "兔子",
+        "蛇",
+        "老虎",
+        "伞鸟",
+        "秃鹫",
+        "鲸鱼",
+        "公牛",
+        "牦牛",
+        "斑马"
+      ]
+    },
+    {
+      "id": "9737",
+      "title": "我的图画书",
+      "level": 1,
+      "author": "",
+      "illustrator": "Catherine Groenewald",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=9737",
+      "pages": ["人", "鸟", "狗", "猫"]
+    },
+    {
+      "id": "9761",
+      "title": "我的看图识字书",
+      "level": 1,
+      "author": "",
+      "illustrator": "Alice Toich",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=9761",
+      "pages": ["笔", "杯子", "桌子", "椅子", "锅", "斧头", "书", "刀", "球"]
+    },
+    {
+      "id": "9733",
+      "title": "家里的鸟",
+      "level": 1,
+      "author": "",
+      "illustrator": "Wiehan de Jager",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=9733",
+      "pages": ["鸭子", "公鸡", "珍珠鸡", "火鸡"]
+    },
+    {
+      "id": "18438",
+      "title": "重和轻",
+      "level": 1,
+      "author": "Clare Verbeek",
+      "illustrator": "Kathy Arbuckle",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=18438",
+      "pages": [
+        "哪个更重？是小鸡，还是羽毛？",
+        "哪个更轻？是花，还是玉米？",
+        "哪个宝宝更重呢？",
+        "谁更重，大象还是爸爸？",
+        "哪个更重？一公斤石头？",
+        "还是一克水泥？",
+        "哪个更重？一公斤糖？",
+        "还是一公斤羽毛？"
+      ]
+    },
+    {
+      "id": "13556",
+      "title": "小和大",
+      "level": 1,
+      "author": "Carole Bloch",
+      "illustrator": "Vian Oelofsen",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=13556",
+      "pages": ["小 a，大 A。", "小手，大手。", "小山羊，大山羊。", "小书，大书。", "小小的微笑，大大的微笑。", "讲完啦。"]
+    },
+    {
+      "id": "24013",
+      "title": "我的狗",
+      "level": 1,
+      "author": "Joan B Gakuwoire",
+      "illustrator": "Sue Kramer",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=24013",
+      "pages": [
+        "我的小弟弟也特别喜欢这只狗。",
+        "它是一只很漂亮的狗。",
+        "它虽然爱玩，可是很老实、很忠心，也很听话。",
+        "每天回家，我和它说说话，就觉得轻松多了。",
+        "我太喜欢我的狗了。"
+      ]
+    },
+    {
+      "id": "24644",
+      "title": "奥库穆和他的奶牛",
+      "level": 1,
+      "author": "Sunitah Mirembe",
+      "illustrator": "Rob Owen",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=24644",
+      "pages": [
+        "从前有个男孩，叫奥库穆。",
+        "奥库穆有一头奶牛，叫娜乔克。他常常喂它吃胡萝卜。",
+        "每天早上，奥库穆都带娜乔克去吃草。",
+        "娜乔克是一头壮实的奶牛，还会给奥库穆挤奶。"
+      ]
+    },
+    {
+      "id": "48003",
+      "title": "塔诺和他的狗雷克斯",
+      "level": 1,
+      "author": "koketso malefo",
+      "illustrator": "koketso malefo",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=48003",
+      "pages": [
+        "雷克斯趴在草坪上，有点无聊。",
+        "塔诺在屋里，也觉得没意思。",
+        "塔诺和雷克斯一起往公园走。",
+        "到了公园，塔诺跑去玩那个大秋千。",
+        "雷克斯在公园里跑来跑去。",
+        "塔诺在公园认识了新朋友，和他们一起玩。",
+        "塔诺和雷克斯都玩累了。",
+        "太阳落山了，他们一起回家。",
+        "小词典：塔诺——狗狗的主人；雷克斯——塔诺的狗。"
+      ]
+    },
+    {
+      "id": "33047",
+      "title": "我喜欢",
+      "level": 1,
+      "author": "Busisiwe Nombuso",
+      "illustrator": "Wiehan de Jager",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=33047",
+      "pages": [
+        "你好，我叫露露，我喜欢跳绳。",
+        "因为跳绳能让身体动起来。",
+        "我喜欢和别人分享我的东西。",
+        "我喜欢看书。",
+        "我喜欢交朋友。",
+        "我喜欢洗碗。",
+        "我喜欢写字。",
+        "我喜欢吃水果。",
+        "我喜欢睡够觉。",
+        "我喜欢妈妈唱给我听的歌。"
+      ]
+    },
+    {
+      "id": "24444",
+      "title": "我的奶奶",
+      "level": 1,
+      "author": "Odama Brenda Awate",
+      "illustrator": "Catherine Groenewald",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=24444",
+      "pages": [
+        "我常常回村里看奶奶。",
+        "她总给我和弟弟妹妹讲故事。",
+        "她让我们喂牲口，还带我们下地干活。",
+        "她去赶集的时候也带上我们。",
+        "她还教我跳舞。",
+        "我特别爱我的奶奶。"
+      ]
+    },
+    {
+      "id": "21896",
+      "title": "我们的动物",
+      "level": 1,
+      "author": "Ursula Nafula",
+      "illustrator": "Magriet Brink",
+      "translator": "育儿台",
+      "url": "https://africanstorybook.org/reader.php?id=21896",
+      "pages": [
+        "这是卡罗利。卡罗利照顾失去妈妈的小动物。",
+        "卡罗利捡到一头生病的小象，给它取名叫努萨。",
+        "努萨慢慢壮实起来，和别的动物一起玩。",
+        "有一天，飞来一架直升机。",
+        "又送来一头小象，取名叫米瓦。",
+        "米瓦才五天大，卡罗利用奶瓶喂它。",
+        "一天夜里，有人送来一只小长颈鹿，叫安比娅。",
+        "安比娅五个月大，累得不行。",
+        "卡罗利爬上树，喂安比娅吃叶子。",
+        "科皮、凯皮、凯吉是三只饿坏的小豹子，同一天被送来。",
+        "卡罗利爱所有的小动物，不过有几只实在调皮！",
+        "等动物们长得壮实了，卡罗利就把它们送回野外。"
+      ]
+    }
+  ]
+}

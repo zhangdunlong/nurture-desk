@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#FFF8F3" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="color-scheme" content="light" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>暖橙育儿工作台</title>
+    <style>
+      html { background: #fff8f3; }
+      #root { min-height: 100%; }
+    </style>
+    <script>
+      // WebView 83 不支持 dvh/svh：用 --vh 兜住移动端地址栏伸缩
+      (function () {
+        function setVh() {
+          document.documentElement.style.setProperty('--vh', window.innerHeight * 0.01 + 'px');
+        }
+        setVh();
+        window.addEventListener('resize', setVh);
+        window.addEventListener('orientationchange', function () {
+          setTimeout(setVh, 120);
+        });
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-CeKzb2h1.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BKVsV20E.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

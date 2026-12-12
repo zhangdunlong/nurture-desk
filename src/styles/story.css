@@ -1,0 +1,794 @@
+/* ---------- 故事模块 ---------- */
+
+/* 阶段卡：不抢戏。用左侧色条标明「这是当前段位」，不用整块主色底 ——
+   主色底在夜里的屏幕上亮得刺眼，而这个页面恰好主要在睡前看。 */
+.st-stage {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--r-card);
+}
+
+.st-stage__top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.st-stage__name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 8px;
+}
+
+.st-stage__range {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-stage__note {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.7;
+}
+
+/* 全部页 / 详情页里重复出现讲法提示时去掉卡片外壳，只留一条竖线 */
+.st-stage__note--flat {
+  margin: 0 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent-soft);
+  color: var(--text-3);
+}
+
+/* ---------- 故事卡 ---------- */
+
+.st-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-card {
+  display: block;
+  width: 100%;
+  padding: 13px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  min-height: var(--tap);
+}
+
+.st-card + .st-card {
+  margin-top: 10px;
+}
+
+.st-card:active {
+  background: var(--sunken);
+}
+
+.st-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.st-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-card__time {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-card__time svg {
+  margin-right: 3px;
+}
+
+/* 只露开头一句：给两句等于把一半故事讲完了 */
+.st-card__peek {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.65;
+}
+
+.st-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.st-tag {
+  display: inline-block;
+  margin: 0 6px 0 0;
+  padding: 1px 8px;
+  font-size: var(--fs-xs);
+  color: var(--primary);
+  background: var(--primary-tint);
+  border-radius: var(--r-chip);
+}
+
+/* ---------- 年龄段列表（今日页底部） ---------- */
+
+.st-stages {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
+.st-srow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 11px 14px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  min-height: var(--tap);
+}
+
+.st-srow:last-child {
+  border-bottom: 0;
+}
+
+.st-srow:active {
+  background: var(--sunken);
+}
+
+.st-srow__name {
+  flex: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 8px;
+}
+
+.st-srow__range {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-srow__n {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-left: 8px;
+}
+
+/* 当前段位：左侧加一条色条，同时名字换成主色（不只靠颜色区分，也靠位置） */
+.st-srow--on {
+  background: var(--primary-tint);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.st-srow--on .st-srow__name {
+  color: var(--primary);
+}
+
+/* ---------- 详情页 ---------- */
+
+.st-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-meta__item {
+  display: flex;
+  align-items: center;
+  margin-right: 12px;
+}
+
+.st-meta__item svg {
+  margin-right: 3px;
+}
+
+/* 念法条：正文之前的一行动作提示。
+   用左粗边而不是整块浅底 —— 整块浅底会和下面的正文卡片连成一片，
+   让人分不清「这句是提示」还是「这句是故事」。 */
+.st-tip {
+  display: flex;
+  align-items: baseline;
+  margin-top: 10px;
+  padding: 9px 12px;
+  background: var(--sunken);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--r-btn) var(--r-btn) 0;
+}
+
+.st-tip__cap {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.st-tip__text {
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+/* 标签筛选行：比年龄段那一行低一级，靠字号和底色压下去，
+   免得两排 chip 看起来是同一个层级的两个筛选维度（它们确实不是）。 */
+.st-tagbar {
+  margin-top: 8px;
+}
+
+/* 36 而不是 32 以下：全站审计把 <32px 的按钮算「点不到」，
+   而这一行是手机上要反复点的第二维筛选，高度可以小一点，不能小到要瞄。 */
+.chip--tag {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-xs);
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text-2);
+}
+
+.chip--tag.chip--on {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: var(--text);
+}
+
+/* 正文是这页唯一的主角：字号比全站正文大一档、行高 2.0。
+   朗读时视线会离开屏幕，回来要能立刻找到刚才那一行 —— 行距太紧就会串行。 */
+.st-read {
+  margin-top: 12px;
+  padding: 18px 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.st-read__p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 2;
+  color: var(--text);
+  text-indent: 2em;
+}
+
+.st-read__p + .st-read__p {
+  margin-top: 14px;
+}
+
+/* 提问块：不与正文抢视线，用浅底与细边框降一级 */
+.st-ask {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--info-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.st-ask__title {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--info);
+}
+
+.st-ask__title svg {
+  margin-right: 5px;
+}
+
+.st-ask__q {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.6;
+  text-indent: -1.1em;
+  padding-left: 1.1em;
+}
+
+.st-ask__hint {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+/* ---------- 讲过了 / 收藏 ---------- */
+
+/* 两个动作持平占满一行：念完故事手是空的，按钮大一点才按得到 */
+.st-acts {
+  display: flex;
+  margin-top: 12px;
+}
+
+.st-act {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.st-act + .st-act {
+  margin-left: 10px;
+}
+
+.st-act svg {
+  margin-right: 5px;
+}
+
+.st-act:active {
+  background: var(--sunken);
+}
+
+/* 已收藏：浅主色底，和「已选中」的 chip 同一套语言 */
+.st-act--on {
+  color: var(--primary);
+  background: var(--primary-tint);
+  border-color: var(--primary-tint);
+}
+
+/* 今天已记过：只把字变成主色，不填底 —— 它还能再点，不是终态 */
+.st-act--done {
+  color: var(--primary);
+  border-color: var(--primary-tint);
+}
+
+/* 列表角标：讲过几次 / 已收藏。与时长同一档字号，不抢标题 */
+.st-card__flag {
+  margin-right: 6px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  background: var(--sunken);
+  border-radius: var(--r-chip);
+}
+
+.st-card__time svg + svg {
+  margin-left: 6px;
+}
+
+/* ---------- 上一篇 / 下一篇 ---------- */
+
+.st-nav {
+  display: flex;
+  margin-top: 12px;
+}
+
+.st-nav__btn {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+}
+
+.st-nav__btn + .st-nav__btn {
+  margin-left: 10px;
+}
+
+.st-nav__btn:active {
+  background: var(--sunken);
+}
+
+/* 占位按钮：只有一篇处在池子两端时用来撑住另一半宽度，
+   否则「下一篇」会突然变成整行宽，位置在两只手之间跳 */
+.st-nav__btn--off {
+  background: transparent;
+  border-style: dashed;
+}
+
+.st-nav__btn--next {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.st-nav__btn--next svg {
+  margin-left: 6px;
+}
+
+/* chevron 图标本身朝右，指向「上一篇」时要翻过来 */
+.st-nav__btn--prev svg {
+  margin-right: 6px;
+  transform: rotate(180deg);
+}
+
+.st-nav__body {
+  display: block;
+  min-width: 0;
+}
+
+.st-nav__cap {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-nav__name {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 桌面 ---------- */
+
+@media (min-width: 900px) {
+  .page--story {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  /* 详情页正文在 900px 宽下每行会超过 40 字，读到行尾会丢行首 */
+  .page--story-detail .st-read__p {
+    font-size: 18px;
+  }
+
+  .page--story-all .st-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-gap: 12px;
+  }
+
+  .page--story-all .st-card + .st-card {
+    margin-top: 0;
+  }
+}
+
+/* ---------- 有声绘本 ---------- */
+
+/* 库信息三对键值，横排。不用表格：表格在窄屏会被挤成一列字。 */
+.pic-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--sunken);
+  border-radius: var(--r-card);
+}
+
+.pic-head__k {
+  margin-right: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pic-head__v {
+  margin-right: 16px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.pic-card {
+  display: block;
+  width: 100%;
+  padding: 13px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  min-height: var(--tap);
+}
+
+.pic-card + .pic-card {
+  margin-top: 10px;
+}
+
+.pic-card:active {
+  background: var(--sunken);
+}
+
+.pic-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pic-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pic-card__time {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pic-card__time svg {
+  margin-right: 3px;
+}
+
+.pic-card__peek {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.65;
+}
+
+.pic-card__foot {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.pic-level {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.pic-card__n {
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pic-msg {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 署名条。CC BY-NC 要求署名，所以给一条独立的底，不塞进小字里 ——
+   塞进小字就等于看不见，等于没署名。 */
+.pic-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+  background: var(--info-bg);
+  border-radius: var(--r-card);
+}
+
+.pic-credit__cap {
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-3);
+}
+
+.pic-credit__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.pic-credit__src {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.pic-credit__src svg {
+  margin-left: 3px;
+}
+
+.pic-pages {
+  display: flex;
+  flex-direction: column;
+}
+
+.pic-page {
+  position: relative;
+  padding: 12px 14px 12px 42px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.pic-page + .pic-page {
+  margin-top: 10px;
+}
+
+/* 页号钉在左上角：翻页时手指按在正文上，页号要在不被按到的地方 */
+.pic-page__no {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* 绘本一句一页，行距给足：这是孩子跟着指读的版面，不是信息密度优先的版面 */
+.pic-page__text {
+  font-size: 17px;
+  line-height: 1.85;
+  color: var(--text);
+}
+
+.pic-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.pic-play svg {
+  margin-right: 5px;
+}
+
+.pic-play--on {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+@media (min-width: 900px) {
+  .page--picture {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .page--picture .pic-page__text {
+    font-size: 18px;
+  }
+}
+
+/* ---------------------------------------------------------------
+   「今晚讲这本」：按日期端上来的一组。
+
+   库是固定 40 本，抓取每天跑也不会变多（源站中文就 40 本）。列表又一直
+   按字数排同一屏，翻两次就会觉得「就这几本」。所以在上面加一组按日期
+   轮换的，每天三本。
+
+   卡片复用 .pic-card，这里只管「多出来的一行角标」和间距 —— 包了一层
+   div 之后 `.pic-card + .pic-card` 的相邻选择器就失效了，间距得接回来。
+   --------------------------------------------------------------- */
+.pic-daily + .pic-daily {
+  margin-top: 10px;
+}
+
+/* 角标单独一行放在卡片外面：卡片右上角是「几分钟」、左下是级别、
+   右下是页数，叠上去必然打架，缩字也救不回来。 */
+.pic-daily__marks {
+  display: flex;
+  align-items: center;
+  margin: 0 2px 5px;
+}
+
+/* flex 的 gap 要 Chrome 84，兼容闸门卡在 83（见 scripts/compat-lint.mjs），改用相邻边距 */
+.pic-daily__marks > * + * {
+  margin-left: 6px;
+}
+
+.pic-daily__tag,
+.pic-daily__told {
+  font-size: var(--fs-xs);
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.pic-daily__tag {
+  background: var(--primary);
+  color: #fff;
+}
+
+/* 「今天讲过了」用描边而不是实色：它不是状态告警，是给家长的一句备注，
+   填成实色会把注意力从标题上抢走 */
+.pic-daily__told {
+  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  background: transparent;
+}
+
+.pic-daily__foot {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* 底部那句「库里的 40 本每天轮着端上来」不许把「换一组」挤到第二行去，
+   窄屏上让它自己换行 */
+.pic-daily__foot .small {
+  flex: 1 1 140px;
+  line-height: 1.45;
+}
+
+/* 「换一组」这个 chip 里带图标。.chip 默认是行内块，图标那一行会把文字压到
+   下一行 —— 结果就是图标顶在上面、文字被拆成「换」「一组」两行。
+   这里改成 flex 并禁止换行，它自己占多大就多大，剩下的宽度留给右边那句话。
+   间距用 chip 的右外边距，不用 gap：换行时右边那句是自己一行，不能被带缩进。 */
+.pic-daily__foot .chip {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  margin-right: 10px;
+}
+
+.pic-daily__foot .chip svg {
+  margin-right: 5px;
+}

@@ -1,0 +1,620 @@
+/* ===================================================================
+   产检花费：汇总卡、条形、月柱、明细行、表单
+   ------------------------------------------------------------------
+   口径约定（与 lib/fee.ts 一致）：
+   · 金额全部来自整数分，这里只负责显示，不做任何单位换算
+   · 「非自付」的钱用中性灰显示，不抢「自己付」的注意力
+   =================================================================== */
+
+/* ---------- 汇总卡 ---------- */
+
+.feecard {
+  background: linear-gradient(180deg, var(--primary-tint) 0%, var(--surface) 62%);
+  border-color: rgba(180, 71, 43, 0.18);
+}
+
+.feecard__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.feecard__label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+
+.bigmoney {
+  display: flex;
+  align-items: baseline;
+  margin-top: 2px;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.bigmoney__cur {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--primary);
+  margin-right: 2px;
+}
+
+.bigmoney__int {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bigmoney__dec {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.feecard__grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.feecard__cell {
+  flex: 1 1 33%;
+  min-width: 96px;
+  display: flex;
+  flex-direction: column;
+}
+
+.feecard__cell + .feecard__cell {
+  padding-left: 10px;
+}
+
+.feecard__k {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.feecard__v {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.feecard__max {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 空态：第一笔之前不要一张空表格 */
+.feecard--empty {
+  text-align: center;
+  padding: 26px 18px 20px;
+}
+
+.feecard__emptyicon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+.feecard__emptytitle {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+/* ---------- 条形（类别 / 支付方式） ---------- */
+
+.fbar-list > * + * {
+  margin-top: 12px;
+}
+
+.fbar__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.fbar__label {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* 「非自付」：医保统筹、商业保险。不能删也不能隐藏，
+   但要让人一眼看出「这笔钱不是从兜里出的」 */
+.fbar__tag {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 0 4px;
+  vertical-align: 1px;
+}
+
+.fbar__val {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fbar__count {
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.fbar__track {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.fbar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%);
+}
+
+/* ---------- 按月柱 ---------- */
+
+.fmonth {
+  display: flex;
+  align-items: flex-end;
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.fmonth__col {
+  flex: 0 0 auto;
+  width: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fmonth__barwrap {
+  display: flex;
+  align-items: flex-end;
+  height: 84px;
+  width: 100%;
+  justify-content: center;
+}
+
+.fmonth__bar {
+  display: block;
+  width: 22px;
+  min-height: 4px;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, var(--accent) 0%, rgba(180, 71, 43, 0.55) 100%);
+}
+
+.fmonth__val {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.fmonth__key {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* ---------- 明细 ---------- */
+
+.fdetail {
+  margin-top: 4px;
+}
+
+.fgroup + .fgroup {
+  margin-top: 14px;
+}
+
+.fgroup__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px 6px;
+}
+
+.fgroup__mon {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.fgroup__total {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.frow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 9px 12px 9px 14px;
+  text-align: left;
+  color: var(--text);
+}
+
+.frow + .frow {
+  border-top: 1px solid var(--line);
+}
+
+.frow:active {
+  background: var(--sunken);
+}
+
+.frow__date {
+  flex: 0 0 42px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.frow__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.frow__item {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frow__meta {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frow__amt {
+  flex: 0 0 auto;
+  margin: 0 6px 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 医保统筹 / 商保付的那部分：还是总额的一部分，但不是从兜里出的 —— 灰一点 */
+.frow__amt--off {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+/* ---------- 表单 ---------- */
+
+.fee2col {
+  display: flex;
+}
+
+.fee2col > * {
+  flex: 1 1 0;
+}
+
+.fee2col > * + * {
+  margin-left: 10px;
+}
+
+.input--money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.input--bad {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+}
+
+.fbad {
+  color: var(--danger);
+  margin-top: -4px;
+}
+
+/* 类别 / 支付方式芯片：两列换行，比横滚更好找 ——
+   8 个选项横滚会把「住院押金」这类不常用项切在屏幕外 */
+.chipgrid {
+  margin-top: 6px;
+  margin-bottom: -4px;
+}
+
+.chipgrid > * {
+  margin-left: 0;
+  margin-right: 8px;
+  margin-bottom: 8px;
+}
+
+/* ---------- 节点内的「这次花了多少」 ---------- */
+
+.feeblock__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.feeblock__total {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.feeblock__list {
+  margin-top: 8px;
+}
+
+.feeblock__row {
+  display: flex;
+  align-items: baseline;
+  min-height: 30px;
+  padding: 3px 0;
+}
+
+.feeblock__row + .feeblock__row {
+  border-top: 1px solid var(--line);
+}
+
+.feeblock__item {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feeblock__meta {
+  flex: 0 0 auto;
+  margin: 0 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.feeblock__amt {
+  flex: 0 0 auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.feeblock__amt--off {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+/* 时间轴节点上的「已记 ¥312」 */
+.tl__fee {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--primary);
+  background: var(--primary-tint);
+  border-radius: var(--r-chip);
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===================================================================
+   混合支付：金额那一列下面多一行「统筹 ¥x」
+   ------------------------------------------------------------------
+   一笔账可能一部分医保出、一部分自己出。金额仍是全额（账单上的总额），
+   统筹额跟在小字里 —— 少了它，这行会写着「现金 ¥710」而用户其实只掏了 356。
+   =================================================================== */
+
+/* margin 从 .frow__amt 挪到外层：金额和它下面的统筹额要共用一条右边线，
+   两行各自带 margin 的话右边界会对不齐，数字看起来是歪的。 */
+.frow__amtwrap {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 0 6px 0 8px;
+}
+
+.frow__amtwrap .frow__amt {
+  margin: 0;
+}
+
+/* 统筹额比金额小一号、淡一档：它解释金额的构成，不和金额抢注意力 */
+.frow__ins {
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--primary);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 汇总卡右上角的「导入 / 记一笔」 */
+.feecard__acts {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.feecard__acts .btn {
+  margin-left: 8px;
+}
+
+/* 卡片底色是橘色渐变，幽灵按钮（透明底 + 透明边）在这种底上看着就是一行红字，
+   完全不像能点的东西。给一圈淡描边和白底：仍然弱于主按钮，但看得出手指该落在哪。 */
+.feecard__acts .btn--ghost {
+  border: 1px solid rgba(180, 71, 43, 0.26);
+  background: var(--surface);
+}
+
+/* 汇总格里「均 ¥240.93」这类补充数字：比主数字小一号，不抢第一眼的注意力 */
+.feecard__sub {
+  margin-top: 1px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===================================================================
+   导入弹层
+   =================================================================== */
+
+/* 粘贴区给足高度：从 Excel 复制过来常常二三十行，四五行的框会让人以为只认几行 */
+.fimp__area {
+  width: 100%;
+  min-height: 148px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+
+.fimp__area:focus {
+  border-color: var(--primary);
+  outline: none;
+}
+
+.fimp__file {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 原生 file input 在手机上又高又丑，藏起来用文字链触发。
+   不用 display:none —— 个别 WebView 上隐藏的 input 点不开。 */
+.fimp__fileinput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+/* 预览的四个数：条数 / 合计 / 其中医保。导入前最该看的就这几个 */
+.fimp__sum {
+  display: flex;
+  padding: 10px 12px;
+  border-radius: var(--r-btn);
+  background: var(--primary-tint);
+}
+
+.fimp__sumcell {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fimp__k {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.fimp__v {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 前几条长什么样。虚线框是为了让它读起来像「预览」而不是「已经导进去了」 */
+.fimp__prev {
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-btn);
+}
+
+.fimp__prow {
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+  font-size: var(--fs-xs);
+}
+
+.fimp__prow + .fimp__prow {
+  border-top: 1px solid var(--line);
+}
+
+.fimp__pdate {
+  flex: 0 0 44px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fimp__pitem {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fimp__pamt {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 完成态：导完之后停一下，让人看清导了几笔再走 */
+.fimp__done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0 4px;
+  text-align: center;
+}
+
+.fimp__doneicon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+.fimp__donetitle {
+  margin-top: 10px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}

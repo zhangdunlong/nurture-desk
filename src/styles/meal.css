@@ -1,0 +1,601 @@
+/* ---------- 月子餐模块（前缀 meal-，不改动既有类） ---------- */
+
+/* .chips--wrap 已上移到 app.css，供多模块共用 */
+
+/* Hero */
+
+.meal-hero {
+  background: linear-gradient(135deg, #fff 0%, var(--sunken) 100%);
+}
+
+.meal-hero__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.meal-hero__phase {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.02em;
+}
+
+.meal-hero__goal {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.55;
+  max-width: 24em;
+}
+
+.meal-hero__count {
+  display: flex;
+  align-items: baseline;
+  flex: none;
+  margin-left: 12px;
+}
+
+.meal-hero__num {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-hero__den {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-left: 2px;
+}
+
+.meal-hero__meta {
+  display: flex;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.meal-hero__meta > span + span {
+  margin-left: 16px;
+}
+
+/* 餐次行 */
+
+.meal-row {
+  display: flex;
+  align-items: flex-start;
+  padding: 14px 14px;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+}
+
+.meal-row--plain {
+  padding: 12px 14px;
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+
+.meal-row--done {
+  background: var(--ok-bg);
+}
+
+.meal-row__check {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.meal-row__check--on {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+/* ---------- 按餐次分组（一顿饭常有 2–4 道菜） ---------- */
+
+.meal-group + .meal-group {
+  margin-top: 14px;
+}
+
+.meal-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 8px;
+}
+
+.meal-group__name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.meal-group__name em {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 400;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.meal-group__name i {
+  margin-left: 8px;
+  font-style: normal;
+  font-weight: 400;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  opacity: 0.85;
+}
+
+/* 打卡粒度是餐次，勾放在餐次标题右侧 */
+.meal-group__check {
+  margin-right: 0;
+  margin-left: 10px;
+}
+
+/* 分组里的菜不再带勾选框，纵向留白小一点 */
+.meal-row--dish {
+  padding: 12px 14px;
+}
+
+.meal-row__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.meal-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.meal-row__slot {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  letter-spacing: 0.04em;
+}
+
+.meal-row__slot em {
+  font-style: normal;
+  margin-left: 6px;
+  color: var(--text-3);
+  opacity: 0.8;
+}
+
+.meal-row__dish {
+  margin-top: 5px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.meal-row--done .meal-row__dish {
+  color: var(--ok);
+}
+
+.meal-row__why {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.meal-row__note {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--warn);
+  line-height: 1.5;
+}
+
+/* 42 天网格 */
+
+.meal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.meal-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  min-height: 52px;
+}
+
+.meal-cell__d {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-cell__dot {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  line-height: 1;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-cell--p1 {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.meal-cell--p2 {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.meal-cell--p3 {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.meal-cell--on {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.meal-grid__legend {
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.meal-count {
+  font-size: var(--fs-sm);
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-list {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.65;
+}
+
+.meal-list li + li {
+  margin-top: 6px;
+}
+
+.meal-action {
+  font-style: normal;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  padding: 1px 7px;
+  border-radius: var(--r-chip);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* 桌面端：今日六餐两列 */
+
+@media (min-width: 900px) {
+  .meal-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .meal-rows > * + * {
+    margin-top: 0;
+  }
+
+  .meal-grid {
+    gap: 8px;
+  }
+
+  .meal-cell {
+    min-height: 58px;
+  }
+}
+
+/* ---------- 可点击的餐次行（点击进菜谱） ---------- */
+
+/* body 现在是 <button>，里面的 span 必须转成块级：
+   行内元素的 margin-top 不参与布局（.field 踩过同一个坑）。 */
+.meal-row__body--btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.meal-row__body--btn .meal-row__dish,
+.meal-row__body--btn .meal-row__why,
+.meal-row__body--btn .meal-row__note {
+  display: block;
+}
+
+.meal-row__body--btn:active {
+  opacity: 0.72;
+}
+
+.meal-row__go {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 9px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.meal-row__go svg {
+  margin-left: 1px;
+}
+
+/* ---------- 采购清单（按品类分组 + 用量与建议采购量） ---------- */
+
+.buy-head__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.buy-head__week {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.02em;
+}
+
+.buy-head__date {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  /* 窄屏上日期会在「–」处折行，很难看；宁可挤一点也要一行 */
+  white-space: nowrap;
+}
+
+.buy-head__count {
+  margin-left: 7px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.buy-head__ppl {
+  flex: 0 0 auto;
+  width: 120px;
+  margin-left: 10px;
+}
+
+.buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+}
+
+.buy-row + .buy-row {
+  border-top: 1px solid var(--line);
+}
+
+.buy-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.buy-row__name {
+  display: block;
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.buy-row__times {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.buy-row__qty {
+  flex: 0 0 auto;
+  margin-left: 10px;
+  text-align: right;
+}
+
+.buy-row__need {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-row__buy {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--primary);
+}
+
+/* ---------- 菜谱页（分步做法） ---------- */
+
+.rc-hero__why {
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.58;
+}
+
+.rc-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.rc-hero__meta > * {
+  margin-right: 10px;
+  margin-bottom: 4px;
+}
+
+.rc-hero__note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: #7a4110;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+}
+
+.rc-ing {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.rc-ing + .rc-ing {
+  border-top: 1px solid var(--line);
+}
+
+.rc-ing__name {
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.rc-ing__qty {
+  font-size: var(--fs-md);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-ing--season .rc-ing__name,
+.rc-ing--season .rc-ing__qty {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.rc-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rc-step {
+  display: flex;
+  align-items: flex-start;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+}
+
+.rc-step + .rc-step {
+  margin-top: 10px;
+}
+
+.rc-step__no {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-step__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rc-step__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.rc-step__h {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.rc-step__min {
+  flex: none;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.rc-step__b {
+  margin-top: 5px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.62;
+}
+
+.rc-step__tip {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--sunken);
+  font-size: var(--fs-xs);
+  color: var(--warn);
+  line-height: 1.5;
+}
+
+.rc-keys {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rc-keys li {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.62;
+}
+
+.rc-keys li + li {
+  margin-top: 8px;
+}
+
+@media (min-width: 900px) {
+  .rc-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .rc-step + .rc-step {
+    margin-top: 0;
+  }
+}

@@ -1,0 +1,97 @@
+/* ---------- 预览日期（演示） ---------- */
+
+.pv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+.pv-grid > * {
+  margin-bottom: 8px;
+}
+
+.pv-grid > *:nth-child(odd) {
+  margin-right: 8px;
+}
+
+.pv-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-sunken);
+  text-align: left;
+  cursor: pointer;
+  min-height: 62px;
+}
+
+.pv-pick--on {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(180, 71, 43, 0.16) inset;
+}
+
+.pv-pick__label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pv-pick__date {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.pv-pick__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-top: 1px;
+}
+
+.pv-quick {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.pv-quick > * {
+  margin: 0 8px 8px 0;
+}
+
+/* 日期输入 + 「跳到这天」：input 默认 width:100% 会把按钮挤出弹层，这里改成按剩余宽度收缩 */
+.pv-daterow > .input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.pv-daterow > .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 顶栏紧凑入口：图标 + 文字胶囊 */
+.iconbtn--text {
+  width: auto;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.iconbtn__text {
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.iconbtn--on {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: #fff;
+}

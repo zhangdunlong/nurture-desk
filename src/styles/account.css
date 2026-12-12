@@ -1,0 +1,794 @@
+/* 账号与协作：启动态、登录页、建档页、协作页 */
+
+/* ---------- 启动 ---------- */
+
+.boot {
+  min-height: calc(var(--vh, 1vh) * 100);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+.boot__mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--primary));
+  color: #fff;
+  font-size: 26px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-1);
+}
+
+.boot__text {
+  margin-top: 16px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+/* ---------- 登录后取数据 ---------- */
+
+.pulling {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 20px;
+  text-align: center;
+}
+
+.pulling__ring {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: var(--primary);
+  animation: pullspin 0.9s linear infinite;
+}
+
+@keyframes pullspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pulling__text {
+  margin-top: 14px;
+  font-size: var(--fs-md);
+  color: var(--text-1);
+}
+
+.pulling__hint {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  max-width: 260px;
+  line-height: 1.6;
+}
+
+.pulling__skip {
+  margin-top: 18px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+}
+
+.pulling__skip:active {
+  background: var(--surface-2);
+}
+
+.pulling__acts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pulling__minor {
+  margin-top: 10px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pulling__minor:active {
+  color: var(--text-1);
+}
+
+/* ---------- 登录 / 建档 ---------- */
+
+.login {
+  min-height: calc(var(--vh, 1vh) * 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px calc(28px + var(--safe-b));
+}
+
+.login__card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px 20px 20px;
+  box-shadow: var(--shadow-2);
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+}
+
+.login__mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--primary));
+  color: #fff;
+  font-size: 21px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+  flex: none;
+}
+
+.login__name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.login__tag {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.login__title {
+  margin-top: 22px;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.login__sub {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+/* label 默认是 inline：不给 block，.field + .field 的上外边距会失效 */
+.login .field {
+  display: block;
+  margin-top: 14px;
+}
+
+.login .field:first-of-type {
+  margin-top: 16px;
+}
+
+/* 标签右侧的小字：说明这个码是什么、几位 */
+.field__hint {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+/* 输入框下方的解释：一句话说清两个码的区别 */
+.field__help {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.input--code {
+  letter-spacing: 0.34em;
+  text-align: center;
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  text-transform: uppercase;
+}
+
+.login__switch {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.linkbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0 8px;
+  margin: -11px -6px;
+  border-radius: 8px;
+  font-size: var(--fs-sm);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.linkbtn:active {
+  background: var(--primary-tint);
+}
+
+.login__offline {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.login__offline .btn {
+  margin-top: 10px;
+}
+
+.login__foot {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 18px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.55;
+}
+
+.login__foot svg {
+  flex: none;
+  margin-right: 6px;
+  margin-top: 1px;
+}
+
+.login__disclaimer {
+  margin-top: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+/* ---------- 建档互算卡 ---------- */
+
+.setup__calc {
+  margin-top: 14px;
+  background: var(--sunken);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.setup__calc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+
+.setup__calc-row + .setup__calc-row {
+  border-top: 1px solid var(--line);
+}
+
+.setup__calc-k {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.setup__calc-v {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.setup__calc-v--strong {
+  color: var(--primary);
+  font-size: var(--fs-md);
+}
+
+/* ---------- 协作页 ---------- */
+
+.coop__avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  flex: none;
+  margin-right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, var(--accent-soft), var(--primary));
+  color: #fff;
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.coop__avatar--sm {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  font-size: var(--fs-sm);
+  margin-right: 10px;
+}
+
+.coop__at {
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.coop__self {
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* 邀请码：六个格子分开显示，方便念给对方听 */
+.coop__code {
+  display: flex;
+  justify-content: space-between;
+}
+
+.coop__code-ch {
+  flex: 1 1 0;
+  margin-right: 8px;
+  min-height: 56px;
+  border-radius: 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.coop__code-ch:last-child {
+  margin-right: 0;
+}
+
+/* 注册邀请码是 8 位连续串：等宽 + 拉开字距，方便对着念 */
+.coop__regcode {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.coop__regcode-used .row__sub {
+  word-break: break-all;
+}
+
+/* 邀请码行右侧的两个小动作：复制 / 名额。
+   原来是整行都能点（点了就复制），加了「名额」之后必须拆开，
+   否则点「名额」会先去复制好一遍。 */
+.coop__code-acts {
+  display: flex;
+  align-items: center;
+}
+
+/* 这一行不再整行可点（右侧是两个按钮），别跟着按钮一起闪 */
+.coop__code-row:active {
+  background: none;
+}
+
+.coop__mini {
+  min-width: 30px;
+  height: 30px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.coop__mini:active {
+  background: var(--sunken);
+}
+
+.coop__mini--text {
+  min-width: 44px;
+  padding: 0 8px;
+  color: var(--primary);
+  border-color: var(--primary-weak, var(--line));
+}
+
+/* 名额选择器：生成前选「这张码能请几个人」 */
+.quota {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 12px;
+}
+
+.quota__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quota__btn {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quota__btn:disabled {
+  color: var(--text-3);
+  opacity: 0.55;
+}
+
+.quota__btn:active:not(:disabled) {
+  background: var(--sunken);
+}
+
+.quota__v {
+  display: flex;
+  align-items: baseline;
+  color: var(--primary);
+}
+
+.quota__num {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota__unit {
+  margin-left: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.quota__presets {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px -4px 0;
+}
+
+.quota__chip {
+  margin: 4px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.quota__chip--on {
+  border-color: var(--primary);
+  background: var(--primary-soft, var(--sunken));
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.quota__chip:disabled {
+  opacity: 0.45;
+}
+
+.quota--compact {
+  padding: 8px 10px;
+}
+
+.quota--compact .quota__btn {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  border-radius: 10px;
+}
+
+.quota--compact .quota__num {
+  font-size: 24px;
+}
+
+.quota--compact .quota__presets {
+  margin-top: 6px;
+}
+
+/* 分享弹层里的就地改名额 */
+.quota-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quota-inline__k {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.quota-inline .quota {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.quota-inline .quota__presets {
+  display: none;
+}
+
+.coop__stats {
+  display: flex;
+}
+
+.coop__stat {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 4px 0;
+}
+
+.coop__stat + .coop__stat {
+  border-left: 1px solid var(--line);
+}
+
+.coop__stat-v {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.coop__stat-k {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* ---------- 侧栏底部账号块 ---------- */
+
+.sidebar__foot-role {
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--primary);
+}
+
+.sidebar__foot-btn {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.sidebar__foot-btn:active {
+  background: var(--primary-tint);
+}
+
+@media (max-width: 720px) {
+  .login {
+    align-items: flex-start;
+    padding-top: 20px;
+  }
+
+  .login__card {
+    box-shadow: var(--shadow-1);
+  }
+}
+
+/* ---------- 分享好友：两种名额 ---------- */
+
+.share__card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 14px;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.share__card:last-child {
+  margin-bottom: 0;
+}
+
+.share__card:active {
+  background: var(--sunken);
+}
+
+.share__card:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.share__ico {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  margin-right: 12px;
+  border-radius: 12px;
+  background: var(--primary-tint);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.share__ico--alt {
+  background: var(--sunken);
+  color: var(--text-2);
+}
+
+.share__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.share__t {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.share__d {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.share__go {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  color: var(--text-3);
+}
+
+.share__block {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.share__k {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 两条链接并排出现，标签要能一眼分清是哪一条 */
+.share__k--strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.share__v {
+  margin-top: 6px;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.share__v--mono {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+
+.share__text {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--sunken);
+  border: 1px dashed var(--line-strong);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* ---------- 行内小按钮（卡片右上角的「修改」） ---------- */
+
+.btn--sm {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: var(--fs-xs);
+  border-radius: 10px;
+  margin-left: 8px;
+}
+
+/* ---------- 界面版本（部署后自查用） ---------- */
+
+.build-stamp {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 分享面板：两条链接 ---------- */
+.share__link {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.share__link .btn--sm {
+  margin-left: 10px;
+}
+
+.share__url {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.share__url--mono {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-xs);
+}
+
+.share__hint {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+/* 「数据同步」里折叠的「数据线路」：平时收起，只有排障时才需要。
+   默认的 summary 三角在移动端太小、点起来没手感，这里补上指针和间距。 */
+details[data-lanes] > summary {
+  cursor: pointer;
+  padding: 4px 0;
+  list-style-position: inside;
+}

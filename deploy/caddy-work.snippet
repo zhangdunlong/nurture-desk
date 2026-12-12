@@ -1,0 +1,25 @@
+# ===== 工作台（追加到 Caddyfile 末尾，勿改动已有站点） =====
+# 生效方式：admin off，必须重启 caddy 进程，不能用 caddy reload
+#
+# 域名从环境变量来，不写死在配置里：
+#   export SITE_DIRECT_HOST=direct.example.com
+#   export CF_API_TOKEN=<给 DNS-01 签发用的 token>
+# 没设时回落到占位域名（会签发失败，正好提醒你还没配）。
+https://{$SITE_DIRECT_HOST:direct.example.com} {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+		ca https://acme-v02.api.letsencrypt.org/directory
+		resolvers 8.8.8.8 1.1.1.1
+		propagation_delay 15s
+		propagation_timeout 180s
+	}
+	encode gzip
+	reverse_proxy 127.0.0.1:8800
+	log {
+		output file /var/log/caddy/work.log {
+			roll_size 5mb
+			roll_keep 3
+		}
+		level INFO
+	}
+}
