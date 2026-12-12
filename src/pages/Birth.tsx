@@ -11,6 +11,7 @@ import {
   TopBar,
 } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { Stepper } from '../ui/stepper';
 import { fmtDot } from '../lib/date';
 import {
   BIRTH_FACTS,
@@ -166,11 +167,32 @@ function BirthForm({ onDone }: { onDone: () => void }) {
       ) : null}
       <div className="field">
         <div className="field__label">出生体重（g）</div>
-        <input className="input input--num" inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="如 3300" />
+        {/* 步长 50 而不是 100：3300 和 3350 都常见，跳到 100 会一步跨过去 */}
+        <Stepper
+          value={weight}
+          onChange={setWeight}
+          label="出生体重"
+          unit="克"
+          start={3300}
+          step={50}
+          min={500}
+          max={6000}
+          hint="如 3300"
+        />
       </div>
       <div className="field">
         <div className="field__label">分娩孕周（周，按出院记录）</div>
-        <input className="input input--num" inputMode="numeric" value={weeks} onChange={(e) => setWeeks(e.target.value)} placeholder="如 39" />
+        <Stepper
+          value={weeks}
+          onChange={setWeeks}
+          label="分娩孕周"
+          unit="周"
+          start={39}
+          step={1}
+          min={20}
+          max={45}
+          hint="如 39"
+        />
       </div>
       <div className="field">
         <div className="field__label">产房记录出血量（ml，可选）</div>

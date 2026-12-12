@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { addEvent, activeBabyOf, birthOf, eventsOf, setNbBirth, useApp } from '../data/store';
 import { Disclaimer, EvidenceBadge, NB_TABS, SectionHead, Sheet, SourceChip, SubTabs, TopBar } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { Stepper } from '../ui/stepper';
 import { NB_KNOWLEDGE } from '../knowledge/nb-items';
 import {
   ageOf,
@@ -176,7 +177,17 @@ function BirthForm({ onDone, initial }: { onDone: () => void; initial?: { bornAt
       </div>
       <div className="field">
         <div className="field__label">出生体重（g）</div>
-        <input className="input input--num" inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="如 3200" />
+        <Stepper
+          value={weight}
+          onChange={setWeight}
+          label="出生体重"
+          unit="克"
+          start={3200}
+          step={50}
+          min={500}
+          max={6000}
+          hint="如 3200"
+        />
       </div>
       <div className="field">
         <div className="field__label">分娩方式</div>
@@ -905,7 +916,18 @@ export function NbFeed() {
           </div>
           <div className="field">
             <div className="field__label">补充瓶喂（ml，可留空）</div>
-            <input className="input input--num" inputMode="numeric" value={volume} onChange={(e) => setVolume(e.target.value)} placeholder="如 30" />
+            {/* 10ml 一档：奶量就是这么加起来的（30→40→50），比一位一位打快 */}
+            <Stepper
+              value={volume}
+              onChange={setVolume}
+              label="补充瓶喂量"
+              unit="毫升"
+              start={30}
+              step={10}
+              min={0}
+              max={400}
+              hint="如 30"
+            />
           </div>
           <label className="nb-check-line">
             <input type="checkbox" checked={burped} onChange={(e) => setBurped(e.target.checked)} />
@@ -1339,7 +1361,18 @@ export function NbGrowth() {
         <div className="stack">
           <div className="field">
             <div className="field__label">体重（g）· 同一台秤、同一时间</div>
-            <input className="input input--num" inputMode="numeric" value={w} onChange={(e) => setW(e.target.value)} placeholder="如 3020" />
+            {/* 一档 10g：家里那台婴儿秤就是这个精度，50g 一档会跳过真实变化 */}
+            <Stepper
+              value={w}
+              onChange={setW}
+              label="体重"
+              unit="克"
+              start={3020}
+              step={10}
+              min={500}
+              max={20000}
+              hint="如 3020"
+            />
           </div>
           <button
             className="btn btn--primary btn--block"

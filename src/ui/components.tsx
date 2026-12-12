@@ -161,12 +161,36 @@ export function Sheet({
   const grab = useRef({ startY: 0, lastY: 0, lastT: 0, v: 0, h: 0, id: -1, on: false });
 
   /* 系统开了「减弱动态效果」就别做位移：这类用户里有一部分前庭敏感，
-     一块内容从屏幕外整片滑上来会真的难受。淡入也一并关掉，只留「出现 / 消失」。 */
-  const calm = useRef(
+     一块内容从屏幕外整片滑上来会真的难受。淡入也一并关掉，只留「出现 / 消失」。
+
+     两处都得听它的，而且必须当场听：
+     - 退场要等多久（下面那个 setTimeout）读的是 ref，不等 React 渲染；
+     - transition 是**内联**写在元素上的，样式表里的降级规则压不住内联，
+       所以只能在 JS 里改成 none —— 只靠 CSS 的话这条降级等于没写。
+     设置随时可能被改（不想重启 App），所以挂个监听，改了立刻重渲染。 */
+  const calmRef = useRef(
     typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false
   );
+  const [calm, setCalm] = useState(calmRef.current);
+
+  useEffect(function () {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    function sync() {
+      calmRef.current = mq.matches;
+      setCalm(mq.matches);
+    }
+    sync();
+    /* 老 Safari 只有 addListener，Chromium 83 两个都有 */
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+    else mq.addListener(sync);
+    return function () {
+      if (mq.removeEventListener) mq.removeEventListener('change', sync);
+      else mq.removeListener(sync);
+    };
+  }, []);
 
   useEffect(
     function () {
@@ -195,7 +219,7 @@ export function Sheet({
           setLeaving(false);
           setDragY(0);
         },
-        calm.current ? 0 : 220
+        calmRef.current ? 0 : 220
       );
       return function () {
         window.clearTimeout(t);
@@ -287,11 +311,15 @@ export function Sheet({
     : leaving || !entered
       ? 'translateY(100%)'
       : 'translateY(0px)';
-  const move = dragging
+  /* 这里是内联的 transition，样式表里的 @media 降级压不住它（同优先级下内联赢），
+     所以「减弱动态效果」必须在 JS 里就把时长去掉 —— 只写 CSS 那条规则是空的。 */
+  const move = calm
     ? 'none'
-    : leaving
-      ? 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)'
-      : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+    : dragging
+      ? 'none'
+      : leaving
+        ? 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)'
+        : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
   /* 蒙层跟着位移一起变浅：弹层往下走、后面那页露出来，底色还死沉着就像拖了个假弹层。
      只淡到 35%，别淡成透明 —— 下面是可点的页面，全亮会让人以为已经关掉了。 */
   const veil = leaving || !entered ? 0 : Math.max(0.35, 1 - (panelH ? dragY / panelH : 0));

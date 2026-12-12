@@ -25,6 +25,7 @@ import type { ScheduledNode } from '../lib/schedule';
 import { metricsOfNode } from '../lib/metrics';
 import { Disclaimer, SectionHead, Sheet, SourceChip, StateBadge, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { Stepper } from '../ui/stepper';
 import { KNOWLEDGE } from '../knowledge/items';
 import { param } from '../lib/url';
 import { isKind, NODE_VITAL, VitalTab, type Kind } from './Vital';
@@ -1103,8 +1104,32 @@ function ProfileSheet({ open, onClose, today }: { open: boolean; onClose: () => 
               <input id="f-usd" className="input" type="date" value={usDate} onChange={(e) => setUsDate(e.target.value)} />
             </div>
             <div className="btnrow">
-              <input className="input input--num" inputMode="numeric" value={uw} onChange={(e) => setUw(e.target.value)} aria-label="孕周" />
-              <input className="input input--num" inputMode="numeric" value={ud} onChange={(e) => setUd(e.target.value)} aria-label="天数" />
+              {/* 两列并排，所以用 compact：46px 的圆按钮 ×4 在 390px 上会挤成一坨。
+                  外面没有可见标签（原先只有两个光框），单位就贴在框里区分谁是谁 */}
+              <Stepper
+                value={uw}
+                onChange={setUw}
+                label="孕周"
+                unit="周"
+                suffix="周"
+                start={12}
+                step={1}
+                min={4}
+                max={45}
+                compact
+              />
+              <Stepper
+                value={ud}
+                onChange={setUd}
+                label="天数"
+                unit="天"
+                suffix="天"
+                start={0}
+                step={1}
+                min={0}
+                max={6}
+                compact
+              />
             </div>
           </div>
         ) : null}

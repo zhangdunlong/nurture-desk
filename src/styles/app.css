@@ -94,28 +94,6 @@ svg {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .page {
-    animation: none;
-  }
-
-  /* 弹层整块滑入/滑出对前庭敏感的人是真难受，这里退化成「直接出现 / 直接消失」。
-     Sheet 里也读同一个媒体查询，把卸载前的等待一并去掉，不会留一段空白。 */
-  .sheet,
-  .sheet-mask,
-  .sheet__grab {
-    transition: none;
-  }
-
-  /* 提示条同理：直接从「已就位」开始，不弹、不滑 */
-  .toast,
-  .toast--in,
-  .toast__text {
-    transition: none;
-    animation: none;
-  }
-}
-
 /* ---------- 顶栏 ---------- */
 
 .topbar {
@@ -1177,6 +1155,187 @@ a.row {
 .vital-grid--3 .input--num {
   font-size: var(--fs-lg);
   padding: 10px 6px;
+}
+
+/* ---------- 数字步进器 ---------- */
+
+/* 只给读屏看、不占版面。用 clip-path 而不是 display:none ——
+   后者会让读屏也读不到，等于没写。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+}
+
+/* 46px 是手指按得准且不显笨的下限；两列并排时再加 .stepper--sm 收窄 */
+.stepper__btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+  /* 连按时别让浏览器把它当双击缩放；按下时也不要那层灰蓝色块 */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  /* 松手这一下走带过冲的曲线：按下时再单独把时长压到 60ms，
+     所以「按下去是立刻的、弹回来是活的」 */
+  transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1), background 0.15s ease;
+}
+
+.stepper__btn:active:not(:disabled) {
+  transform: scale(0.9);
+  background: var(--sunken);
+  transition-duration: 0.06s;
+}
+
+.stepper__btn:disabled {
+  opacity: 0.34;
+}
+
+.stepper__box {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 10px;
+}
+
+/* 没聚焦：输入框的字符透明，数字交给下面那层滚动层显示 */
+.stepper__in {
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper__box:focus-within .stepper__in {
+  color: var(--text);
+}
+
+.stepper__roll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.12s ease-out;
+}
+
+.stepper__box:focus-within .stepper__roll {
+  opacity: 0;
+}
+
+/* 等宽是必须的：不等宽的话「1」变「8」整行会横着抖一下 */
+.stepper__d {
+  display: inline-block;
+  min-width: 0.58em;
+  text-align: center;
+  will-change: transform;
+}
+
+/* 单位贴在框内右侧。数字本身还是居中的，不去为它让位 ——
+   四位数也只有 90px 宽，右边空得很。 */
+.stepper__unit {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* 两列并排时按钮挨得近，两组之间要留出比组内更大的间距，
+   否则读起来像一排四个按钮 */
+.btnrow .stepper + .stepper {
+  margin-left: 16px;
+}
+
+/* 逐位滚动。过冲写死在关键帧里（62% 处到 -4%），不用 linear() ——
+   Chromium 83 没有那个函数，兼容闸门会拦。 */
+@keyframes stepper-up {
+  0% {
+    transform: translateY(58%) scale(0.74);
+    opacity: 0;
+  }
+  62% {
+    transform: translateY(-4%) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes stepper-down {
+  0% {
+    transform: translateY(-58%) scale(0.74);
+    opacity: 0;
+  }
+  62% {
+    transform: translateY(4%) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.stepper__d--up {
+  animation: stepper-up 0.34s cubic-bezier(0.32, 0.9, 0.36, 1) both;
+}
+
+.stepper__d--down {
+  animation: stepper-down 0.34s cubic-bezier(0.32, 0.9, 0.36, 1) both;
+}
+
+/* 两列并排（孕周 / 天）：按钮收到 38px，数字降到 --fs-lg */
+.stepper--sm .stepper__btn {
+  width: 38px;
+  height: 38px;
+  font-size: 19px;
+}
+
+.stepper--sm .stepper__box {
+  margin: 0 6px;
+}
+
+.stepper--sm .stepper__in,
+.stepper--sm .stepper__roll {
+  font-size: var(--fs-lg);
+}
+
+.stepper--sm .stepper__d {
+  min-width: 0.54em;
 }
 
 /* ---------- 提示条 ---------- */
@@ -3098,5 +3257,51 @@ a.row {
   /* 桌面端没有底栏，贴到底部即可 */
   .toast {
     bottom: 24px;
+  }
+}
+
+/* ---------- 动效降级 ---------- */
+
+/* 这段必须放在文件最后。
+   它最初写在文件开头，结果压不住后面定义的 .sheet / .toast ——
+   同为单类选择器、又不在 !important 上，后写的赢，于是那几条降级一直是死规则：
+   打开「减弱动态效果」后弹层照样滑、提示条照样弹。测试不会报这个错，
+   只会有人觉得「开了跟没开一样」。以后再加动效，把降级写进这一段。 */
+
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none;
+  }
+
+  /* 弹层整块滑入/滑出对前庭敏感的人是真难受，这里退化成「直接出现 / 直接消失」。
+     Sheet 里也读同一个媒体查询，把卸载前的等待一并去掉，不会留一段空白。 */
+  .sheet,
+  .sheet-mask,
+  .sheet__grab {
+    transition: none;
+  }
+
+  /* 提示条同理：直接从「已就位」开始，不弹、不滑 */
+  .toast,
+  .toast--in,
+  .toast__text {
+    transition: none;
+    animation: none;
+  }
+
+  /* 步进器：数字直接换掉，按钮也不缩。
+     值本身还是照样变 —— 这里只去掉动作，不是去掉功能。 */
+  .stepper__btn,
+  .stepper__roll {
+    transition: none;
+  }
+
+  .stepper__btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  .stepper__d--up,
+  .stepper__d--down {
+    animation: none;
   }
 }

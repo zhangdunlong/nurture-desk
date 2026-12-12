@@ -169,6 +169,19 @@ try {
     return el ? String(el.innerText).replace(/\s+/g, ' ').trim() : '';
   });
   check('点撤销真的删掉了（提示换成「已撤销」）', undone.indexOf('已撤销') >= 0, undone || '没有提示');
+
+  /* 减弱动态效果：这条断言是补漏 —— 降级规则原先在 app.css 开头，
+     被后面定义的 .toast 压住，其实从没生效过，而且没有任何报错。 */
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await saveFetal();
+  const calm = await page.evaluate(function () {
+    const el = document.querySelector('[data-toast]');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return { dur: cs.transitionDuration, anim: cs.animationName, text: String(el.innerText).trim() };
+  });
+  check('开了「减弱动态效果」提示照样出现（去的是动作，不是功能）', !!calm && calm.text.length > 0, calm ? calm.text : '没有提示');
+  check('降级后提示不滑不弹（过渡与动画都是 none）', !!calm && parseFloat(calm.dur) === 0 && calm.anim === 'none', calm ? calm.dur + ' / ' + calm.anim : '无');
 } finally {
   await browser.close();
 }

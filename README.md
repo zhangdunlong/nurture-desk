@@ -80,6 +80,7 @@ npm run check:security  # 起隔离实例，32 项安全断言
 npm run check:csp     # 真 Chrome 打开页面，验证 CSP 没把页面打死
 npm run check:a11y    # 无障碍：单一 h1 层级、弹层焦点与 Esc（要先起 npm run dev）
 npm run check:sheet   # 底部弹层手势：跟手拖动、松手按速度判定、点 × 有退场（要先 npm run build）
+npm run check:stepper # 数字步进器：起点、步长、边界、长按连发、键入仍可见（要先起 npm run dev）
 npm run check:toast   # 保存后的轻提示：位置、撤销是否真删、按住不消失（要先起 npm run dev）
 npm run check:privacy # 开源前自查：域名、令牌、本机路径、设备号
 npm run check:samples # 样本数据人工复核：把像真实记录的行挑出来给人确认

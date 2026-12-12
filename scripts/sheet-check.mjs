@@ -341,6 +341,37 @@ try {
   });
   check('拖动区对读屏是隐藏的（只是手势，不是控件）', a11y && a11y.dragHidden === 'true', a11y ? String(a11y.dragHidden) : '无');
   check('弹层仍把焦点接过去', !!a11y && a11y.focused.indexOf('sheet') >= 0, a11y ? a11y.focused : '无');
+
+  // ---------- 9. 减弱动态效果：动作退掉，功能还在 ----------
+  /* 这一段是补漏。降级规则原先写在 app.css 开头，被后面定义的 .sheet 压住了 ——
+     同优先级、后写的赢，于是「打开系统里的减弱动态效果」之后弹层照样滑，
+     等于那条规则从来没生效过。这种失效不报错、也看不出来，
+     只能靠这里把「过渡真的是 0」量出来。 */
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const calm = await page.evaluate(function () {
+    const close = document.querySelector('.sheet__close');
+    if (close) close.click();
+    return new Promise(function (res) {
+      setTimeout(function () {
+        const src = document.querySelector('.src');
+        if (src) src.click();
+        setTimeout(function () {
+          const d = document.querySelector('[data-sheet]');
+          const mask = document.querySelector('.sheet-mask');
+          res({
+            open: !!d,
+            dur: d ? getComputedStyle(d).transitionDuration : '',
+            tf: d ? getComputedStyle(d).transform : '',
+            maskDur: mask ? getComputedStyle(mask).transitionDuration : '',
+          });
+        }, 340);
+      }, 300);
+    });
+  });
+  check('开了「减弱动态效果」弹层仍然能打开（去的是动作，不是功能）', !!calm && calm.open);
+  check('降级后弹层不再滑入（过渡时长为 0）', !!calm && parseFloat(calm.dur) === 0, calm ? calm.dur : '无');
+  check('降级后蒙层也不再淡入', !!calm && parseFloat(calm.maskDur) === 0, calm ? calm.maskDur : '无');
+  check('降级后弹层直接停在正位', !!calm && (calm.tf === 'none' || calm.tf === 'matrix(1, 0, 0, 1, 0, 0)'), calm ? calm.tf : '无');
 } finally {
   await browser.close();
   server.close();
