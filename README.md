@@ -79,10 +79,21 @@ npm run lint:compat   # 目标环境是 Chromium 83（2020 年的 WebView），�
 npm run check:security  # 起隔离实例，32 项安全断言
 npm run check:csp     # 真 Chrome 打开页面，验证 CSP 没把页面打死
 npm run check:privacy # 开源前自查：域名、令牌、本机路径、设备号
+npm run check:samples # 样本数据人工复核：把像真实记录的行挑出来给人确认
 ```
 
 `check:security` 和 `check:csp` 会自己起隔离实例（临时端口 + 临时数据目录），
 不碰你的真实数据，跑完自动清理。
+
+`check:privacy` 抓不到「长得完全正常的一行真实记录」——一条费用、一次就诊日期、
+一个真实医院名，正则看不出真假。`check:samples` 专门补这个缺口：默认扫 `scripts/data/`，
+把可疑的记录按条列出来并说明原因，你逐条确认是虚构的才放行。确认结果按内容存在
+`.sample-review.json`（不入库），改动过的记录下次会重新提示。提交前可以只扫暂存区：
+
+```bash
+npm run check:samples -- --staged
+npm run check:samples -- --interactive   # 逐条问，而不是一次性确认全部
+```
 
 ### 隐私自查
 

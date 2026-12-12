@@ -39,7 +39,8 @@
     "check:regcode-ui": "node scripts/regcode-ui-check.mjs",
     "check:security": "node scripts/security-audit.mjs",
     "check:csp": "node scripts/csp-smoke.mjs",
-    "check:privacy": "node scripts/check-privacy.mjs"
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "check:samples": "node scripts/sample-review.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

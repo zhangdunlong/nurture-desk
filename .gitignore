@@ -84,3 +84,6 @@ desktop.ini
 
 # Vite 启动时生成的临时配置副本，不该入库
 vite.config.ts.timestamp-*.mjs
+
+# 样本数据人工复核的确认记录（删掉即可重新审）
+.sample-review.json
