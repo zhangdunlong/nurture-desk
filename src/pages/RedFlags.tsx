@@ -19,7 +19,7 @@ export function RedFlags({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">最高级别警示</div>
-          <div className="topbar__title">就医红线</div>
+          <h1 className="topbar__title">就医红线</h1>
         </div>
       </div>
 

@@ -45,7 +45,7 @@ export function Timeline() {
           <div className="topbar__eyebrow">
             孕 {g.weeks} 周 {g.dayInWeek} 天（{g.monthLabel}）· 统一事件流
           </div>
-          <div className="topbar__title">时间轴</div>
+          <h1 className="topbar__title">时间轴</h1>
         </div>
         <div className="topbar__actions">
           {/* 撤销点错了才需要这里；放一个图标而不是文字，避免和「添加待办」抢注意力 */}

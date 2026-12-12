@@ -151,7 +151,7 @@ export function PictureList({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">抓来的中文绘本 · 每页带普通话朗读</div>
-          <div className="topbar__title">有声绘本</div>
+          <h1 className="topbar__title">有声绘本</h1>
         </div>
         <div className="topbar__actions">
           <button
@@ -420,7 +420,7 @@ export function PictureDetail({ sid, go }: { sid: string; go: (path: string) => 
         <div className="topbar">
           <div>
             <div className="topbar__eyebrow">有声绘本</div>
-            <div className="topbar__title">没找到这一本</div>
+            <h1 className="topbar__title">没找到这一本</h1>
           </div>
         </div>
         <div className="empty">编号对不上，或者绘本库还没同步到这台设备。</div>
@@ -449,7 +449,7 @@ export function PictureDetail({ sid, go }: { sid: string; go: (path: string) => 
           <div className="topbar__eyebrow">
             {levelLabel(st.level)} · {st.pages.length} 页
           </div>
-          <div className="topbar__title">{st.title}</div>
+          <h1 className="topbar__title">{st.title}</h1>
         </div>
         <div className="topbar__actions">
           <button className="iconbtn" type="button" aria-label="回有声绘本" onClick={() => go('/story/picture')}>

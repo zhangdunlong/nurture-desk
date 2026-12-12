@@ -451,7 +451,7 @@ export function Coop() {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">两个人 · 一份记录</div>
-          <div className="topbar__title">双亲协作</div>
+          <h1 className="topbar__title">双亲协作</h1>
         </div>
       </div>
 

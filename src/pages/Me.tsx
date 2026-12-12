@@ -208,7 +208,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
     <div className="page page--me">
       <div className="topbar">
         <div>
-          <div className="topbar__title">我的</div>
+          <h1 className="topbar__title">我的</h1>
         </div>
       </div>
 

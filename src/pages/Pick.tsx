@@ -67,7 +67,7 @@ export function Pick() {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">孕 {g.weeks} 周 {g.dayInWeek} 天（{g.monthLabel}）· 待产到 3 个月</div>
-          <div className="topbar__title">选品清单</div>
+          <h1 className="topbar__title">选品清单</h1>
         </div>
       </div>
 

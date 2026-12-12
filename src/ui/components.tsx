@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 // 循环引用（components ⇄ preview）是安全的：两边都只在渲染期调用函数声明，模块初始化期不互相取值
 import { PreviewChip } from './preview';
@@ -75,6 +75,73 @@ export function Sheet({
     },
     [open]
   );
+
+  /* 键盘与读屏：弹层必须自己管焦点，否则打开后焦点还留在页面上，
+     Tab 会跑到弹层背后、Esc 也没有反应 —— 触摸用户看不出来，键盘用户完全用不了。
+     onClose 常是调用方现写的箭头函数，每次渲染都是新引用；放进 ref 才能让下面的
+     effect 只在 open 变化时跑一次，不要因为父组件重渲染就反复抢焦点。 */
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(
+    function () {
+      if (!open) return;
+      const dialog = dialogRef.current;
+      restoreRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      function focusable() {
+        if (!dialog) return [];
+        const nodes = dialog.querySelectorAll(
+          'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+        );
+        return Array.prototype.slice.call(nodes);
+      }
+
+      const list = focusable();
+      if (list.length) list[0].focus();
+      else if (dialog) dialog.focus();
+
+      function onKey(e: KeyboardEvent) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeRef.current();
+          return;
+        }
+        if (e.key !== 'Tab') return;
+        const items = focusable();
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!first) {
+          e.preventDefault();
+          if (dialog) dialog.focus();
+          return;
+        }
+        // 焦点在最后一项再按 Tab → 回到第一项；在第一项 Shift+Tab → 去最后一项。
+        // 弹层内只有一个可聚焦元素时，两个方向都停在它身上。
+        if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          e.preventDefault();
+          last.focus();
+        }
+      }
+
+      document.addEventListener('keydown', onKey);
+      return function () {
+        document.removeEventListener('keydown', onKey);
+        // 关掉之后把焦点还给打开它的那个按钮，键盘用户不会丢到页面开头。
+        const back = restoreRef.current;
+        if (back && document.contains(back)) back.focus();
+        restoreRef.current = null;
+      };
+    },
+    [open]
+  );
+
   if (!open) return null;
   return (
     <>
@@ -86,10 +153,17 @@ export function Sheet({
         }}
         aria-hidden="true"
       />
-      <div className={'sheet' + (tall ? ' sheet--tall' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        ref={dialogRef}
+        className={'sheet' + (tall ? ' sheet--tall' : '')}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+      >
         <div className="sheet__grab" />
         <div className="sheet__head">
-          <div className="sheet__title">{title}</div>
+          <h2 className="sheet__title">{title}</h2>
           <button className="sheet__close" type="button" onClick={onClose} aria-label="关闭">
             <Icon name="close" size={20} />
           </button>
@@ -257,7 +331,7 @@ export function SectionHead({
   return (
     <div className="sec-head">
       <div>
-        <div className="sec-title">{title}</div>
+        <h2 className="sec-title">{title}</h2>
         {sub ? <div className="sec-sub">{sub}</div> : null}
       </div>
       {action ? (
@@ -706,7 +780,7 @@ export function TopBar({
     <header className="topbar">
       <div>
         <div className="topbar__eyebrow">{eyebrow}</div>
-        <div className="topbar__title">{title}</div>
+        <h1 className="topbar__title">{title}</h1>
       </div>
       <div className="topbar__actions">
         <PreviewChip />

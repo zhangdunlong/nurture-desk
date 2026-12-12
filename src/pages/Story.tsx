@@ -106,7 +106,7 @@ export function StoryToday({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">{todayLabel(s.today)}</div>
-          <div className="topbar__title">今天讲这个</div>
+          <h1 className="topbar__title">今天讲这个</h1>
         </div>
         <div className="topbar__actions">
           <button className="iconbtn" type="button" aria-label="全部故事" onClick={() => go('/story/all')}>
@@ -223,7 +223,7 @@ export function StoryAll({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">不必按年龄，想看哪段看哪段</div>
-          <div className="topbar__title">全部故事</div>
+          <h1 className="topbar__title">全部故事</h1>
         </div>
       </div>
 
@@ -329,7 +329,7 @@ export function StoryMine({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">孩子爱听的，不用每次翻</div>
-          <div className="topbar__title">常讲</div>
+          <h1 className="topbar__title">常讲</h1>
         </div>
       </div>
 
@@ -444,7 +444,7 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
         <div className="topbar">
           <div>
             <div className="topbar__eyebrow">故事</div>
-            <div className="topbar__title">没找到这一篇</div>
+            <h1 className="topbar__title">没找到这一篇</h1>
           </div>
         </div>
         <div className="empty">链接里的编号对不上，可能是抄的时候漏了一位。</div>
@@ -478,7 +478,7 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
           <div className="topbar__eyebrow">
             {stageName(st.stage)} · {stageRange(st.stage)}
           </div>
-          <div className="topbar__title">{st.title}</div>
+          <h1 className="topbar__title">{st.title}</h1>
         </div>
         <div className="topbar__actions">
           <button className="iconbtn" type="button" aria-label="回故事列表" onClick={() => go('/story')}>

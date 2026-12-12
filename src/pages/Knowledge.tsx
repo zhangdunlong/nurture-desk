@@ -56,7 +56,7 @@ export function Knowledge({ go, qs }: { go: (path: string) => void; qs: string }
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">可追溯 · 分级 · 年度复核</div>
-          <div className="topbar__title">知识库</div>
+          <h1 className="topbar__title">知识库</h1>
         </div>
         <div className="topbar__actions">
           <button className="iconbtn" type="button" aria-label="就医红线" onClick={() => go('/redflags')}>
@@ -188,7 +188,7 @@ export function SourcesPage() {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">每条知识都可点开来源</div>
-          <div className="topbar__title">权威来源表</div>
+          <h1 className="topbar__title">权威来源表</h1>
         </div>
       </div>
       <div className="note">

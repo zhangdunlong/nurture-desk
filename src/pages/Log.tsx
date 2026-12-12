@@ -81,7 +81,7 @@ export function Log({ go, qs }: { go: (path: string) => void; qs: string }) {
           <div className="topbar__eyebrow">
             孕 {g.weeks} 周 {g.dayInWeek} 天 · {g.monthLabel}
           </div>
-          <div className="topbar__title">孕期记录</div>
+          <h1 className="topbar__title">孕期记录</h1>
         </div>
         <div className="topbar__actions">
           <button className="iconbtn" type="button" aria-label="修正预产期" onClick={() => setEditing(true)}>

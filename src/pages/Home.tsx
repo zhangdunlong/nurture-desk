@@ -195,9 +195,9 @@ export function Home({ go }: { go: (path: string) => void }) {
       <div className="topbar">
         <div>
           <div className="topbar__eyebrow">{todayLabel(s.today)}</div>
-          <div className="topbar__title">
+          <h1 className="topbar__title">
             {greeting()}，{s.user && s.user.displayName ? s.user.displayName : '准妈妈'}
-          </div>
+          </h1>
         </div>
         <div className="topbar__actions">
           <PreviewChip />

@@ -115,6 +115,14 @@ svg {
   color: var(--text-3);
 }
 
+/* 标题用 h1/h2 是为了给读屏软件提供层级结构，不是改版式。
+   浏览器默认给 h 标签加了 margin 和 bold，这里显式归零，视觉与原来的 div 完全一致。 */
+.topbar__title,
+.sec-title,
+.sheet__title {
+  margin: 0;
+}
+
 .topbar__title {
   font-size: var(--fs-lg);
   font-weight: 600;
