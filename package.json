@@ -44,6 +44,7 @@
     "check:samples": "node scripts/sample-review.mjs",
     "check:sheet": "node scripts/sheet-check.mjs",
     "check:stepper": "node scripts/stepper-check.mjs",
+    "check:swipe": "node scripts/swipe-check.mjs",
     "check:toast": "node scripts/toast-check.mjs"
   },
   "dependencies": {

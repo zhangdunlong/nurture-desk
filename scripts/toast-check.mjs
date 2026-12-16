@@ -114,7 +114,7 @@ try {
   check('入场结束停在正位（水平居中、不偏移）', !!first && /\)$/.test(first.transform) && first.transform.indexOf('1, 0, 0, 1') >= 0, first ? first.transform : '');
   check('不抢焦点（别把键盘用户从表单上拽走）', !!first && first.focus !== 'toast__act', first ? first.focus || '（焦点没动）' : '');
 
-  /* 「撤销」必须带名字：一屏可能出现多个撤销入口（时间轴行尾也有），
+  /* 「撤销」必须带名字：一屏可能出现多个撤销入口（时间轴行左滑露出的槽里也有），
      读屏要能分清点的是哪一个 */
   check('撤销按钮带具体名字', !!first && first.actLabel.indexOf('撤销：') === 0, first ? first.actLabel : '');
 

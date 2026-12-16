@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { purgeEvent, purgeTrash, restoreEvent, useApp } from '../data/store';
 import { Disclaimer, Sheet, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { SwipeRow } from '../ui/swipe-row';
 import { eventTitle } from '../lib/eventTitle';
 import { TRASH_DAYS, TRASH_HIDDEN_TYPES, deletedDaysAgo, recentTrash } from '../lib/trash';
 import { fmtCN, hhmmOf, ymdOf } from '../lib/date';
@@ -33,6 +34,8 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
     .slice(0, MAX_ROWS);
   const [askAll, setAskAll] = useState(false);
   const [cleared, setCleared] = useState(0);
+  /* 哪一行正划开着（一次只开一行） */
+  const [swiped, setSwiped] = useState<string | null>(null);
 
   async function clearAll() {
     const ids = rows.map(function (e) {
@@ -47,15 +50,52 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} title="回收站" onClose={onClose}>
       <div className="stack">
         <div className="small muted">
-          撤销掉的记录都在这儿，{TRASH_DAYS} 天内可以恢复。恢复后仍落在原来的日期上。
+          撤销掉的记录都在这儿，{TRASH_DAYS} 天内可以恢复。恢复后仍落在原来的日期上。向左滑一行，能恢复或彻底删。
         </div>
         <div className="card card--flush" data-trash-list="1">
           {rows.length ? (
             rows.map(function (e) {
               const days = deletedDaysAgo(e, s.realToday);
               const name = eventTitle(e);
+              /* 两个动作藏在行右侧、向左滑才露出来：行里先看到「什么时候删的、
+                 原来记的是哪天」，而不是两颗抢注意力的按钮。
+                 「彻底删」不叫「删除」：这一行里还有「恢复」，两个词都带「删」
+                 会让人以为是同一个动作的另一半 */
               return (
-                <div className="row" key={e.id} data-trash-row="1">
+                <SwipeRow
+                  key={e.id}
+                  className="row"
+                  attrs={{ 'data-trash-row': '1' }}
+                  open={swiped === e.id}
+                  onOpenChange={function (next) {
+                    setSwiped(next ? e.id : null);
+                  }}
+                  actions={
+                    <>
+                      <button
+                        className="undo undo--restore swipe__act"
+                        type="button"
+                        aria-label={'恢复：' + name}
+                        onClick={function () {
+                          setSwiped(null);
+                          void restoreEvent(e.id);
+                        }}
+                      >
+                        恢复
+                      </button>
+                      <UndoBtn
+                        className="swipe__act swipe__act--danger"
+                        label={name + '（永久删除，不可恢复）'}
+                        text="彻底删"
+                        confirmText="确认删"
+                        onUndo={function () {
+                          setSwiped(null);
+                          void purgeEvent(e.id);
+                        }}
+                      />
+                    </>
+                  }
+                >
                   <span className="row__icon">
                     <Icon name="trash" size={18} />
                   </span>
@@ -66,29 +106,7 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
                       {hhmmOf(e.at) ? ' ' + hhmmOf(e.at) : ''}
                     </span>
                   </span>
-                  <span className="row__trail">
-                    <button
-                      className="undo undo--restore"
-                      type="button"
-                      aria-label={'恢复：' + name}
-                      onClick={function () {
-                        void restoreEvent(e.id);
-                      }}
-                    >
-                      恢复
-                    </button>
-                    {/* 「彻底删」不叫「删除」：这一行里已经有「恢复」，
-                        两个词都带「删」会让人以为是同一个动作的另一半 */}
-                    <UndoBtn
-                      label={name + '（永久删除，不可恢复）'}
-                      text="彻底删"
-                      confirmText="确认删"
-                      onUndo={function () {
-                        void purgeEvent(e.id);
-                      }}
-                    />
-                  </span>
-                </div>
+                </SwipeRow>
               );
             })
           ) : (

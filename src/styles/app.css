@@ -826,9 +826,10 @@ a.row {
   line-height: 1.55;
 }
 
-/* 行尾撤销（跨页共用，Timeline / 体征记录 / 用药记录）：
+/* 行尾撤销（跨页共用，用药记录 / 体征记录 / 最近记录）：
    36px 高，比 46px 的 .btn 矮一档，不至于把列表行撑成工具栏；
-   第一次点变「确认撤销」并转成危险色，第二次点才真删。 */
+   第一次点变「确认撤销」并转成危险色，第二次点才真删。
+   时间轴与回收站把它放在侧滑露出的动作槽里，那里改用 44px 胶囊（见下方 .swipe__actions） */
 .undo {
   flex: none;
   align-self: center;
@@ -860,9 +861,9 @@ a.row {
   margin-left: 6px;
 }
 
-/* 回收站的行：右侧要让出两个按钮（恢复 + 彻底删）约 120px，
-   「原记录 12月10日 周四 09:30」在 360px 上会被截成「原记录 12月1…」。
-   这里允许折行——「哪一天删的、原来记的是哪天」是这一行唯一要读的信息，
+/* 回收站的行：副标题是「今天删的 · 原记录 12月10日 周四 09:30」，
+   360px 上贴着右边缘会被截成「原记录 12月1…」。
+   允许折行——「哪一天删的、原来记的是哪天」是这一行唯一要读的信息，
    截断等于没写；两行的高度换一条能读完的句子，值。 */
 .row[data-trash-row] .row__sub {
   white-space: normal;
@@ -874,6 +875,130 @@ a.row {
 .undo--restore {
   border-color: var(--line-strong);
   color: var(--primary);
+}
+
+/* ---------- 侧滑操作行 ----------
+   时间轴与回收站：向左滑，行内容跟手平移，右侧露出动作胶囊。
+   露出宽度由 JS 量 .swipe__actions 的实际宽度决定（就是内容要平移的距离），
+   所以这里的 padding / 胶囊宽度改了，组件不用跟着改数字。 */
+.swipe {
+  position: relative;
+  overflow: hidden;
+  /* 竖向留给页面滚动，只有横向手势才交给我们 ——
+     少了它，手指往左划会被浏览器当成页面手势抢走，行纹丝不动 */
+  touch-action: pan-y;
+}
+
+/* 动作槽：贴在行右侧、被不透明的内容盖住；划开多少就露出多少 */
+.swipe__actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  /* 胶囊与行边缘留出空隙，别贴着屏幕边 */
+  padding: 0 10px 0 8px;
+  background: var(--sunken);
+}
+
+.swipe__content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background: var(--surface);
+  transform: translate3d(0, 0, 0);
+  /* 划的时候别把文字选起来（长按选词在安卓上会和横滑打架） */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 只在拖动/回弹的几百毫秒里提示合成层，平时不长期占着每行的 GPU 内存 */
+.swipe--drag .swipe__content,
+.swipe--move .swipe__content {
+  will-change: transform;
+}
+
+/* 露出槽里的动作胶囊：44px 高（拇指热区）、实心配色，比行内小字按钮更明确 */
+.swipe__actions .undo {
+  flex: none;
+  margin-left: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-chip);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* 胶囊按固定宽度排（撤销 84 / 恢复 78 / 彻底删 90）：
+   第一下点完文案从「撤销」变「确认撤销」时宽度不变，露出的那条边不会跳 */
+.swipe__actions .swipe__act {
+  width: 84px;
+  padding: 0;
+}
+
+/* 两个动作并排（回收站：恢复 + 彻底删）：和行里的那对一样留 6px，不挤成一组。
+   不用 gap —— 目标 Chromium 83 的 flex gap 还没全支持 */
+.swipe__actions .undo + .undo {
+  margin-left: 6px;
+}
+
+.swipe__actions .undo--restore,
+.swipe__actions .undo--restore.swipe__act {
+  width: 78px;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+/* 彻底删：常态淡红，和旁边的「恢复」一眼分得开；第二下变实心由下面的 --ask 接手 */
+.swipe__actions .swipe__act--danger {
+  width: 90px;
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* 第二下「确认撤销 / 确认删」压过上面全部配色：实心危险色，点错成本最高的一下最显眼 */
+.swipe__actions .undo--ask {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+/* 侧滑版时间轴行：根节点只做裁剪与定位，原来的 flex 与内边距搬到滑动层上，
+   让轨道和中轴点跟着内容一起平移 */
+.tl__item.swipe {
+  display: block;
+  padding: 0;
+}
+
+.tl__item.swipe > .swipe__content {
+  display: flex;
+  padding: 14px 16px 14px 40px;
+}
+
+/* 侧滑版回收站行：同上 */
+.row.swipe {
+  display: block;
+  padding: 0;
+}
+
+.row.swipe > .swipe__content {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-h);
+  padding: 10px 16px;
+}
+
+/* 按下去有反馈；拖动中别把手滑的行闪成灰底 */
+.row.swipe:not(.swipe--drag) > .swipe__content:active {
+  background: var(--sunken);
 }
 
 /* ---------- 空态 ---------- */
@@ -3304,4 +3429,7 @@ a.row {
   .stepper__d--down {
     animation: none;
   }
+
+  /* 侧滑操作行的弹簧由 JS 逐帧采样（swipe-row.tsx 里读同一个媒体查询直接落位），
+     不在这段 CSS 里，所以这里没有它的规则。 */
 }

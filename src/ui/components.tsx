@@ -482,18 +482,21 @@ export function UndoBtn({
   onUndo,
   text,
   confirmText,
+  className,
 }: {
   label: string;
   onUndo: () => void;
   text?: string;
   confirmText?: string;
+  /** 额外类名：侧滑动作槽里用 `swipe__act` 换成胶囊样式 */
+  className?: string;
 }) {
   const [ask, setAsk] = useState(false);
   const t = text || '撤销';
   const c = confirmText || '确认撤销';
   return (
     <button
-      className={'undo' + (ask ? ' undo--ask' : '')}
+      className={'undo' + (ask ? ' undo--ask' : '') + (className ? ' ' + className : '')}
       type="button"
       aria-label={(ask ? c : t) + '：' + label}
       onClick={function () {

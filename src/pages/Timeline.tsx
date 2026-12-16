@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { addEvent, belongsToActiveBaby, deleteEvent, useApp } from '../data/store';
 import { Disclaimer, SectionHead, Sheet, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { SwipeRow } from '../ui/swipe-row';
 import { fmtCN, hhmmOf, relDays, ymdOf } from '../lib/date';
 import { gestationOf } from '../lib/derive';
 import { eventTitle } from '../lib/eventTitle';
@@ -23,6 +24,8 @@ export function Timeline() {
   const [filter, setFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const [trash, setTrash] = useState(false);
+  /* 哪一行正划开着（一次只开一行：开新的时把上一行合上） */
+  const [swiped, setSwiped] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(s.today);
   const g = gestationOf(s.profile, s.today);
@@ -67,7 +70,12 @@ export function Timeline() {
               key={f[0]}
               type="button"
               className={'chip' + (filter === f[0] ? ' chip--on' : '')}
-              onClick={() => setFilter(f[0])}
+              onClick={() => {
+                setFilter(f[0]);
+                /* 切筛选会把行整个换掉：不顺手清掉的话，切回来时同一 id 的行
+                   会带着「开着」的状态重新挂载，一进来就是划开的 */
+                setSwiped(null);
+              }}
             >
               {f[1]}
             </button>
@@ -76,14 +84,33 @@ export function Timeline() {
       </div>
 
       <div className="section">
-        <SectionHead title="事件" sub={all.length ? `${all.length} 条 · 记错了点行尾撤销` : '还没有记录'} />
+        <SectionHead title="事件" sub={all.length ? `${all.length} 条 · 记错了左滑撤销` : '还没有记录'} />
         <div className="card card--flush">
           {all.length ? (
             <div className="tl">
               {all.slice(0, 80).map(function (e) {
                 const name = eventTitle(e);
+                /* 撤销是两段式（第一下只亮成「确认撤销」），划开后才够得着；
+                   行尾不再常驻按钮，名字和日期不再被挤窄 */
                 return (
-                  <div className="tl__item" key={e.id}>
+                  <SwipeRow
+                    key={e.id}
+                    className="tl__item"
+                    open={swiped === e.id}
+                    onOpenChange={function (next) {
+                      setSwiped(next ? e.id : null);
+                    }}
+                    actions={
+                      <UndoBtn
+                        className="swipe__act"
+                        label={name}
+                        onUndo={function () {
+                          setSwiped(null);
+                          void deleteEvent(e.id);
+                        }}
+                      />
+                    }
+                  >
                     <span className="tl__rail" />
                     <span className={'tl__dot ' + (e.type === 'node_done' ? 'tl__dot--done' : 'tl__dot--active')} />
                     <div className="tl__body">
@@ -96,8 +123,7 @@ export function Timeline() {
                         {e.source === 'seed' ? '演示数据' : '本人录入'}
                       </div>
                     </div>
-                    <UndoBtn label={name} onUndo={() => void deleteEvent(e.id)} />
-                  </div>
+                  </SwipeRow>
                 );
               })}
             </div>
