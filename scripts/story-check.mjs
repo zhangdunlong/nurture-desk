@@ -157,7 +157,7 @@ try {
   });
   /* 数字写死是有意的：6 篇 2 批的时候用户的原话是「每日的故事有点少」，
      池子哪天悄悄缩回去，这里要立刻红，而不是又变回两天转一圈。 */
-  check('副标题给出本段篇数与批数', sub.indexOf('30 篇') >= 0 && sub.indexOf('10 批') >= 0, sub);
+  check('副标题给出本段篇数与批数', sub.indexOf('48 篇') >= 0 && sub.indexOf('16 批') >= 0, sub);
 
   await page.screenshot({ path: OUT + 'story-today.png', fullPage: false });
 
@@ -173,16 +173,16 @@ try {
   check('标题改为「换的第 2 批」', headAfter.indexOf('第 2 批') >= 0, headAfter);
   await page.screenshot({ path: OUT + 'story-batch2.png', fullPage: false });
 
-  /* 转一整圈：10 批全点一遍。
-     前提是 30 篇 / 每批 3 篇正好整除，所以一圈下来 30 篇应该一篇不重全出现；
-     有任何一批和别的批重叠，去重后的篇数就会小于 30。
+  /* 转一整圈：16 批全点一遍。
+     前提是 48 篇 / 每批 3 篇正好整除，所以一圈下来 48 篇应该一篇不重全出现；
+     有任何一批和别的批重叠，去重后的篇数就会小于 48。
      旧断言是「再点一次就回到第一批」，那是 6 篇 2 批时代的形状，扩量后已经不成立。 */
   const seen = first.concat(second);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 14; i++) {
     await clickText('换一批');
     (await titles()).forEach(function (t) { seen.push(t); });
   }
-  check('转一圈把本段 30 篇都讲到了、一篇不重', seen.length === 30 && new Set(seen).size === 30,
+  check('转一圈把本段 48 篇都讲到了、一篇不重', seen.length === 48 && new Set(seen).size === 48,
     '共 ' + seen.length + ' 次，去重 ' + new Set(seen).size + ' 篇');
 
   await clickText('换一批');
@@ -346,7 +346,7 @@ try {
 
   await clickText('3–6 岁', '.page--story-all');
   const listAll = await titles();
-  check('切到 3–6 岁列出全部 7 篇', listAll.length === 7, listAll.length + ' 篇');
+  check('切到 3–6 岁列出全部 12 篇', listAll.length === 12, listAll.length + ' 篇');
   check('列表含丑小鸭', listAll.indexOf('丑小鸭') >= 0, listAll.join(' / '));
 
   /* 标签筛选：与年龄段正交的第二维，睡前要「安抚」、白天要「认知」时用它收窄 */
@@ -365,7 +365,7 @@ try {
     });
   });
   check('按「勇气」筛选后每张卡都带该标签', allTagged, braveList.join(' / '));
-  check('按标签筛选后篇数变少', braveList.length > 0 && braveList.length < 7, braveList.length + ' 篇');
+  check('按标签筛选后篇数变少', braveList.length > 0 && braveList.length < 12, braveList.length + ' 篇');
   const tagSub = await page.evaluate(function () {
     const el = document.querySelector('.page--story-all .sec-sub');
     return el ? String(el.innerText).trim() : '';
@@ -374,7 +374,7 @@ try {
 
   await clickText('全部', '.st-tagbar');
   const backList = await titles();
-  check('点「全部」恢复整段', backList.length === 7, backList.length + ' 篇');
+  check('点「全部」恢复整段', backList.length === 12, backList.length + ' 篇');
   await page.screenshot({ path: OUT + 'story-all.png', fullPage: false });
 
   /* ---------- 5b. 长篇 ----------
