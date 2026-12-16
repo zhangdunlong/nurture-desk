@@ -44,7 +44,22 @@ function BigMoney({ fen }: { fen: number }) {
 }
 
 /** 一条横条：类别 / 支付方式的占比。宽度按金额相对最大项算，最小 3% 保证「有一笔」看得见。 */
-function Bar({ label, fen, max, count, insured }: { label: string; fen: number; max: number; count: number; insured?: boolean }) {
+function Bar({
+  label,
+  fen,
+  max,
+  count,
+  insured,
+  order,
+}: {
+  label: string;
+  fen: number;
+  max: number;
+  count: number;
+  insured?: boolean;
+  /** 第几条：错峰生长的延迟按它算 */
+  order?: number;
+}) {
   const pct = max > 0 ? Math.max(3, Math.round((fen / max) * 100)) : 0;
   return (
     <div className="fbar" data-fbar={label}>
@@ -59,7 +74,9 @@ function Bar({ label, fen, max, count, insured }: { label: string; fen: number; 
         </span>
       </span>
       <span className="fbar__track">
-        <span className="fbar__fill" style={{ width: pct + '%' }} />
+        {/* 宽度还是真实占比（无障碍和读屏读的是它）；入场那一下只动 transform，
+            从 0 弹性拉到 1 —— 样式表里 fbar-grow，key 随金额变，加完一笔会重新长 */}
+        <span className="fbar__fill" style={{ width: pct + '%', animationDelay: (order || 0) * 45 + 'ms' }} />
       </span>
     </div>
   );
@@ -146,7 +163,9 @@ export function FeeTab({
         <div className="feecard__top">
           <div>
             <div className="feecard__label">产检总花费</div>
-            <BigMoney fen={sum.total} />
+            {/* key 用金额：记完一笔 / 导入后总额变了，整块金额重新入场（浅 pop 一下），
+                数字本身不动文字、不滚动计数 —— 验收脚本和读屏读到的始终是最终值 */}
+            <BigMoney key={sum.total} fen={sum.total} />
           </div>
           {/* 两个按钮并排：「导入」是次要动作，但它对应的场景要一次性补几十笔，
               藏在哪一级菜单里都不合适，就放在「记一笔」旁边 */}
@@ -192,12 +211,12 @@ export function FeeTab({
         <div className="card mt3">
           <div className="sec-title">按月</div>
           <div className="fmonth">
-            {sum.byMonth.map(function (b) {
+            {sum.byMonth.map(function (b, i) {
               const h = maxMon > 0 ? Math.max(6, Math.round((b.total / maxMon) * 100)) : 0;
               return (
-                <span className="fmonth__col" key={b.key} title={b.key + ' ' + fmtMoney(b.total)}>
+                <span className="fmonth__col" key={b.key + ':' + b.total} title={b.key + ' ' + fmtMoney(b.total)}>
                   <span className="fmonth__barwrap">
-                    <span className="fmonth__bar" style={{ height: h + '%' }} />
+                    <span className="fmonth__bar" style={{ height: h + '%', animationDelay: i * 45 + 'ms' }} />
                   </span>
                   <span className="fmonth__val">{fmtYuan(b.total)}</span>
                   <span className="fmonth__key">{b.key.slice(5)} 月</span>
@@ -212,8 +231,17 @@ export function FeeTab({
       <div className="card mt3">
         <div className="sec-title">按类别</div>
         <div className="fbar-list">
-          {sum.byCategory.map(function (b) {
-            return <Bar key={b.key} label={b.key} fen={b.total} max={maxCat} count={b.count} />;
+          {sum.byCategory.map(function (b, i) {
+            return (
+              <Bar
+                key={b.key + ':' + b.total + ':' + b.count}
+                order={i}
+                label={b.key}
+                fen={b.total}
+                max={maxCat}
+                count={b.count}
+              />
+            );
           })}
         </div>
       </div>
@@ -221,8 +249,18 @@ export function FeeTab({
       <div className="card mt3">
         <div className="sec-title">按支付方式</div>
         <div className="fbar-list">
-          {sum.byPay.map(function (b) {
-            return <Bar key={b.key} label={b.key} fen={b.total} max={maxPay} count={b.count} insured={isInsured(b.key)} />;
+          {sum.byPay.map(function (b, i) {
+            return (
+              <Bar
+                key={b.key + ':' + b.total + ':' + b.count}
+                order={i}
+                label={b.key}
+                fen={b.total}
+                max={maxPay}
+                count={b.count}
+                insured={isInsured(b.key)}
+              />
+            );
           })}
         </div>
       </div>

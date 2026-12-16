@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { purgeEvent, purgeTrash, restoreEvent, useApp } from '../data/store';
 import { Disclaimer, Sheet, UndoBtn } from '../ui/components';
+import { HoldButton } from '../ui/hold-button';
 import { Icon } from '../ui/icons';
 import { SwipeRow } from '../ui/swipe-row';
 import { eventTitle } from '../lib/eventTitle';
@@ -15,8 +16,9 @@ import { fmtCN, hhmmOf, ymdOf } from '../lib/date';
  * `deletedAt`），所以这里要做的只是「把已经在库里的东西列出来」。
  *
  * 另一头是「永久删除」：软删攒着不清理，库会越来越大，而且真敏感的记录一直躺在里面。
- * 那是个不可逆动作，所以和撤销一样要点两下，而且只在回收站里给入口——不会有人
- * 在时间轴上一边记一边误触。
+ * 那是个不可逆动作，所以行内的「彻底删」和撤销一样要点两下（就在滑开的槽里，
+ * 不会有人在时间轴上一边记一边误触）；到底部「清空回收站」是**一锅端**，
+ * 两下连点太容易手滑，改成按住 0.8 秒蓄力确认（HoldButton，键盘/读屏仍走两下）。
  *
  * 故事收藏 / 已读不进列表（`TRASH_HIDDEN_TYPES`）：那是标记不是记录。
  */
@@ -32,7 +34,6 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
       return TRASH_HIDDEN_TYPES.indexOf(e.type) < 0;
     })
     .slice(0, MAX_ROWS);
-  const [askAll, setAskAll] = useState(false);
   const [cleared, setCleared] = useState(0);
   /* 哪一行正划开着（一次只开一行） */
   const [swiped, setSwiped] = useState<string | null>(null);
@@ -42,7 +43,6 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
       return e.id;
     });
     const n = await purgeTrash(ids);
-    setAskAll(false);
     setCleared(n);
   }
 
@@ -116,17 +116,17 @@ export function TrashSheet({ open, onClose }: { open: boolean; onClose: () => vo
           )}
         </div>
         {rows.length ? (
-          <button
-            className={'btn btn--block ' + (askAll ? 'btn--danger' : 'btn--ghost')}
-            type="button"
-            data-trash-clear="1"
-            onClick={function () {
-              if (askAll) void clearAll();
-              else setAskAll(true);
+          <HoldButton
+            attrs={{ 'data-trash-clear': '1' }}
+            label="清空回收站"
+            hint="按住 0.8 秒"
+            chargingText="继续按住…"
+            confirmText={'确认永久删除这 ' + rows.length + ' 条'}
+            holdMs={800}
+            onConfirm={function () {
+              void clearAll();
             }}
-          >
-            {askAll ? '确认永久删除这 ' + rows.length + ' 条' : '清空回收站'}
-          </button>
+          />
         ) : null}
         <div className="small muted">
           超过 {TRASH_DAYS} 天的记录不再列出，但它们仍留在库里用于多设备同步，不会被立刻抹掉。

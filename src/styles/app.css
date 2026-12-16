@@ -94,6 +94,19 @@ svg {
   }
 }
 
+/* 折叠面板刚展开的那一块：轻微下落淡入。高度不参与动画 ——
+   一动画高度，紧跟着点里面按钮的测试（和手快的拇指）就会点在还在长的半截上。 */
+@keyframes disclose-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* ---------- 顶栏 ---------- */
 
 .topbar {
@@ -437,6 +450,11 @@ svg {
   flex: none;
 }
 
+/* 进度环入场时从空环走到当前进度：只动 stroke-dashoffset，不碰布局 */
+.ring__arc {
+  transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .ring__inner {
   position: absolute;
   left: 0;
@@ -583,6 +601,57 @@ svg {
 
 .btnrow > * + * {
   margin-left: 10px;
+}
+
+/* ---------- 长按蓄力确认（回收站清空） ---------- */
+/* 参考 Stringers hold-to-confirm-fill-button：按住时填充条从左往右走满，松手归零。
+   进度由 JS 逐帧写 transform（不是 CSS animation）：标签页切走、开了减弱动态效果、
+   或者动画被中断，都不会让「按满」这件事永远等不到。这里只管长相和松手回弹。 */
+.holdbtn {
+  position: relative;
+  overflow: hidden;
+  /* 按住时手指不要带着弹层一起滚 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.holdbtn__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.3);
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  transition: transform 0.18s ease-out;
+}
+
+/* 蓄力过程中每帧都在改 transform，这时不能带过渡，否则填充永远追不上手指 */
+.holdbtn--charge .holdbtn__fill {
+  transition: none;
+}
+
+.holdbtn__label,
+.holdbtn__hint {
+  position: relative;
+}
+
+.holdbtn__hint {
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+/* 蓄力中 / 已就绪：从描边按钮变成危险色实心按钮，填充条才有白底可叠 */
+.holdbtn--charge,
+.holdbtn--armed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
 }
 
 /* ---------- 徽章 / 标签 ---------- */
@@ -1057,6 +1126,7 @@ a.row {
   max-width: 460px;
   margin: 0 auto;
   height: var(--tabbar-h);
+  position: relative;
 }
 
 .tab {
@@ -1085,16 +1155,31 @@ a.row {
   color: var(--primary);
 }
 
-.tab--on::after {
-  content: '';
+/* 活动指示块：原来每格自己画一条 ::after，切页时上一条凭空消失、下一条凭空出现。
+   现在整块是一根会滑的条（TabBar 按当前下标写 translateX），
+   宽度与总格数由 JS 按 NAV_ITEMS.length 算，不写死 20%。 */
+.tabbar__ind {
   position: absolute;
   top: 0;
-  left: 50%;
+  left: 0;
+  height: 3px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 0.32s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.18s ease;
+}
+
+.tabbar__ind-bar {
+  display: block;
   width: 18px;
   height: 3px;
-  margin-left: -9px;
   border-radius: 0 0 3px 3px;
   background: var(--primary);
+}
+
+/* 当前页不在底栏五格之内（分娩 / 新生儿 / 月子等子模块）时整块淡出，而不是停在某一格下面说谎 */
+.tabbar__ind--off {
+  opacity: 0;
 }
 
 /* ---------- 底部弹层 ---------- */
@@ -3428,6 +3513,21 @@ a.row {
   .stepper__d--up,
   .stepper__d--down {
     animation: none;
+  }
+
+  /* 底栏指示块直接落到当前格，不从上一格滑过去 */
+  .tabbar__ind {
+    transition: none;
+  }
+
+  /* 进度环直接显示最终比例（Ring 的 JS 只负责把值延后一帧，过渡全靠这条 CSS） */
+  .ring__arc {
+    transition: none;
+  }
+
+  /* 长按蓄力的填充条是进度不是装饰，仍然跟手；只去掉松手后的回弹过渡 */
+  .holdbtn__fill {
+    transition: none;
   }
 
   /* 侧滑操作行的弹簧由 JS 逐帧采样（swipe-row.tsx 里读同一个媒体查询直接落位），

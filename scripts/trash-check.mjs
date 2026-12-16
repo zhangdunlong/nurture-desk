@@ -7,7 +7,7 @@
  *    → 点恢复 → 回到时间轴原来的位置 → 回收站不再有它
  *    → 再删一条并「彻底删」（两段式）→ 刷新后仍然不在（真删，不是又打了一个标记）
  *    → 我的页也有入口 → 宫缩 / 胎动「最近记录」能就地撤销，撤销后也进回收站
- *    → 「清空回收站」也要点两下才动手
+ *    → 「清空回收站」要按住蓄力才动手（轻点、半途松手都不算）
  *    → 手机上不溢出、按钮不瘦、无脚本错误
  */
 import puppeteer from 'puppeteer-core';
@@ -407,27 +407,114 @@ try {
   const sheetText = await textOf('.sheet');
   check('说明写清了保留窗口', sheetText.indexOf('30 天') >= 0);
 
-  /* ---------- 5b. 清空回收站：也要点两下才动手 ---------- */
-  const clearBefore = await page.evaluate(function () {
+  /* ---------- 5b. 清空回收站：按住蓄力才动手，轻点 / 半途松手都不算 ---------- */
+  const holdInfo = await page.evaluate(function () {
     const b = document.querySelector('[data-trash-clear]');
-    return b ? String(b.innerText).trim() : '';
+    if (!b) return null;
+    b.scrollIntoView({ block: 'center' });
+    const r = b.getBoundingClientRect();
+    return {
+      text: String(b.innerText).replace(/\s+/g, ' ').trim(),
+      state: b.getAttribute('data-hold-state'),
+      h: r.height,
+    };
   });
-  check('回收站底部有「清空回收站」', clearBefore === '清空回收站', clearBefore);
+  await sleep(240);
+  check(
+    '回收站底部有「清空回收站」并提示按住',
+    !!holdInfo && holdInfo.text.indexOf('清空回收站') >= 0 && holdInfo.text.indexOf('按住') >= 0,
+    holdInfo && holdInfo.text
+  );
+  check('默认是未蓄力态', !!holdInfo && holdInfo.state === 'idle', holdInfo && holdInfo.state);
+  check('清空按钮点击区不小于 44', !!holdInfo && holdInfo.h >= 44, holdInfo && String(Math.round(holdInfo.h)));
+
+  async function clearGeom() {
+    return page.evaluate(function () {
+      const b = document.querySelector('[data-trash-clear]');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return {
+        state: b.getAttribute('data-hold-state'),
+        text: String(b.innerText).replace(/\s+/g, ' ').trim(),
+        x: r.left + r.width / 2,
+        y: r.top + r.height / 2,
+      };
+    });
+  }
+
+  // 1) 轻点一下（按下就松）：不进入就绪、不蓄力、一条不删
+  const g0 = await clearGeom();
+  await page.mouse.move(g0.x, g0.y);
+  await page.mouse.down();
+  await sleep(70);
+  await page.mouse.up();
+  await sleep(240);
+  const afterTap = await clearGeom();
+  check(
+    '轻点一下不蓄力也不动手',
+    afterTap && afterTap.state === 'idle' && (await trashRows()).length > 0,
+    (afterTap && afterTap.state) + ' / ' + (await trashRows()).length + ' 行'
+  );
+
+  // 2) 按住一半松手：中途看得到蓄力态和正在推进的填充条，松手回到 idle
+  await page.mouse.down();
+  await sleep(330);
+  const mid = await page.evaluate(function () {
+    const b = document.querySelector('[data-trash-clear]');
+    const f = b ? b.querySelector('.holdbtn__fill') : null;
+    return {
+      state: b ? b.getAttribute('data-hold-state') : '',
+      text: b ? String(b.innerText).replace(/\s+/g, ' ').trim() : '',
+      fill: f ? getComputedStyle(f).transform : '',
+    };
+  });
+  check('按住时进入蓄力态', mid.state === 'charging' && mid.text.indexOf('继续按住') >= 0, mid.state + ' / ' + mid.text.slice(0, 20));
+  check(
+    '蓄力时填充条在推进',
+    mid.fill !== '' && mid.fill !== 'none' && mid.fill !== 'matrix(0, 0, 0, 1, 0, 0)',
+    mid.fill
+  );
+  await page.mouse.up();
+  await sleep(240);
+  const afterHalf = await clearGeom();
+  check(
+    '没按满就松手会取消，一条不删',
+    afterHalf && afterHalf.state === 'idle' && (await trashRows()).length > 0,
+    (afterHalf && afterHalf.state) + ' / ' + (await trashRows()).length + ' 行'
+  );
+
+  // 3) 键盘 / 读屏没有「按住」：程序化点击一下只进入就绪态，失焦退回 idle
   await page.evaluate(function () {
     const b = document.querySelector('[data-trash-clear]');
     if (b) b.click();
   });
-  await sleep(340);
-  const clearAsk = await page.evaluate(function () {
-    const b = document.querySelector('[data-trash-clear]');
-    return b ? String(b.innerText).trim() : '';
-  });
-  const rowsStill = await trashRows();
+  await sleep(170);
+  const armed = await clearGeom();
   check(
-    '点一下只换成确认文案，没动手',
-    clearAsk.indexOf('确认永久删除') === 0 && rowsStill.length > 0,
-    clearAsk + ' / ' + rowsStill.length + ' 行'
+    '键盘/读屏第一下只进入就绪态',
+    armed && armed.state === 'armed' && armed.text.indexOf('确认永久删除') >= 0 && (await trashRows()).length > 0,
+    (armed && armed.state) + ' / ' + (armed && armed.text.slice(0, 24))
   );
+  await page.evaluate(function () {
+    const b = document.querySelector('[data-trash-clear]');
+    if (b) b.blur();
+  });
+  await sleep(170);
+  const afterBlur = await clearGeom();
+  check('失焦就取消就绪态', afterBlur && afterBlur.state === 'idle', afterBlur && afterBlur.state);
+
+  // 4) 真按住满 0.8 秒：不松手就已经触发清空
+  const g1 = await clearGeom();
+  await page.mouse.move(g1.x, g1.y);
+  await page.mouse.down();
+  await sleep(1150);
+  const rowsDuringHold = await trashRows();
+  await page.mouse.up();
+  await sleep(450);
+  const rowsAfterHold = await trashRows();
+  const sheetNow = await textOf('.sheet');
+  check('按住满 0.8 秒就触发清空', rowsDuringHold.length === 0, rowsDuringHold.length + ' 行');
+  check('清空后回收站显示空态', rowsAfterHold.length === 0 && sheetNow.indexOf('回收站空了') >= 0, sheetNow.slice(0, 40));
 
   /* ---------- 6. 版面 ---------- */
   const m = await page.evaluate(function () {

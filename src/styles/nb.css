@@ -517,6 +517,18 @@
   margin-left: 6px;
 }
 
+.nb-k-right > svg {
+  transition: transform 0.18s ease;
+}
+
+.nb-k--open .nb-k-right > svg {
+  transform: rotate(180deg);
+}
+
+.nb-k-more {
+  animation: disclose-in 0.18s ease-out;
+}
+
 /* 红线横幅与弹窗 */
 
 .redbanner {
@@ -742,6 +754,14 @@
   color: var(--text-3);
 }
 
+.care-step__head > svg {
+  transition: transform 0.18s ease;
+}
+
+.care-step--open .care-step__head > svg {
+  transform: rotate(90deg);
+}
+
 .care-step__no {
   flex: 0 0 auto;
   width: 26px;
@@ -788,6 +808,7 @@
 
 .care-step__detail {
   padding: 0 16px 16px 54px;
+  animation: disclose-in 0.18s ease-out;
 }
 
 .care-step__detail p {
@@ -966,4 +987,18 @@
 .care-guide__actions .btn--ghost {
   flex: 0 0 92px;
   margin-right: 10px;
+}
+
+/* ---------- 动效降级 ---------- */
+/* 放在文件末尾：nb.css 在 app.css 之后加载，app.css 的降级压不住本文件的规则 */
+@media (prefers-reduced-motion: reduce) {
+  .nb-k-right > svg,
+  .care-step__head > svg {
+    transition: none;
+  }
+
+  .nb-k-more,
+  .care-step__detail {
+    animation: none;
+  }
 }

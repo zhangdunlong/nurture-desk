@@ -379,6 +379,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-3);
+  transition: transform 0.18s ease;
 }
 
 .pp-item__more:active {
@@ -394,6 +395,8 @@
   font-size: 13px;
   line-height: 1.8;
   color: var(--text-2);
+  /* 展开那一块轻轻落下来（只动 opacity / transform，高度不参与动画） */
+  animation: disclose-in 0.18s ease-out;
 }
 
 .pp-epds {
@@ -544,6 +547,7 @@
   flex: 0 0 auto;
   margin-left: 4px;
   color: var(--text-3);
+  transition: transform 0.18s ease;
 }
 
 .ny-q--open .ny-q__more {
@@ -552,6 +556,7 @@
 
 .ny-q__body {
   padding: 0 14px 14px 44px;
+  animation: disclose-in 0.18s ease-out;
 }
 
 .ny-look,
@@ -690,4 +695,18 @@
   height: 5px;
   border-radius: 50%;
   background: var(--primary);
+}
+
+/* ---------- 动效降级 ---------- */
+/* 放在文件末尾：birth.css 在 app.css 之后加载，app.css 的降级压不住本文件的规则 */
+@media (prefers-reduced-motion: reduce) {
+  .pp-item__more,
+  .ny-q__more {
+    transition: none;
+  }
+
+  .pp-item__why,
+  .ny-q__body {
+    animation: none;
+  }
 }

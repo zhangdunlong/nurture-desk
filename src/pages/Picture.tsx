@@ -509,7 +509,7 @@ export function PictureDetail({ sid, go }: { sid: string; go: (path: string) => 
         {st.pages.map(function (p, i) {
           const on = playing === p.n;
           return (
-            <div className="pic-page" key={st.id + '-' + p.n}>
+            <div className={'pic-page' + (on ? ' pic-page--on' : '')} key={st.id + '-' + p.n}>
               <div className="pic-page__no">{i + 1}</div>
               <p className="pic-page__text">{p.text}</p>
               {p.audio ? (
@@ -521,7 +521,17 @@ export function PictureDetail({ sid, go }: { sid: string; go: (path: string) => 
                     play(p);
                   }}
                 >
-                  <Icon name={on ? 'close' : 'bell'} size={15} />
+                  {/* 播放中把铃铛换成三根跳动的音条（纯装饰，读屏读 aria-label）：
+                      一页念完才会回到「听」，不会出现动画停了声音还在放 */}
+                  {on ? (
+                    <span className="pic-play__bars" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ) : (
+                    <Icon name="bell" size={15} />
+                  )}
                   {on ? '停止' : '听'}
                 </button>
               ) : null}

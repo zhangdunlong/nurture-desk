@@ -1575,7 +1575,7 @@ export function NbKnow() {
         {NB_KNOWLEDGE.map(function (k) {
           const expanded = open === k.id;
           return (
-            <div className="card" key={k.id}>
+            <div className={'card' + (expanded ? ' nb-k--open' : '')} key={k.id}>
               <button className="nb-k-head" type="button" onClick={() => setOpen(expanded ? '' : k.id)}>
                 <span className="nb-k-title">{k.title}</span>
                 <span className="nb-k-right">
@@ -1587,7 +1587,7 @@ export function NbKnow() {
                 <p>{k.summary}</p>
               </div>
               {expanded && k.body ? (
-                <div className="kcard__body">
+                <div className="kcard__body nb-k-more">
                   {k.body.map(function (p, i) {
                     return <p key={i}>{p}</p>;
                   })}

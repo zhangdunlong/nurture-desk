@@ -73,7 +73,7 @@ VITE_API_LANES="https://direct.example.com#直连#direct,https://api.example.com
 改完代码先跑这几条，它们覆盖了「看起来正常、实际坏了」的典型场景：
 
 ```bash
-npm test              # 单元测试（554 项）
+npm test              # 单元测试（570 项）
 npm run build         # 类型检查 + 构建 + 注入重试加载器
 npm run lint:compat   # 目标环境是 Chromium 83（2020 年的 WebView），禁用更新的语法
 npm run check:security  # 起隔离实例，32 项安全断言
@@ -83,6 +83,7 @@ npm run check:sheet   # 底部弹层手势：跟手拖动、松手按速度判�
 npm run check:stepper # 数字步进器：起点、步长、边界、长按连发、键入仍可见（要先起 npm run dev）
 npm run check:swipe   # 侧滑操作行：关着点不到、跟手与橡皮筋、速度判定、一次只开一行、减弱动态效果（要先起 npm run dev）
 npm run check:toast   # 保存后的轻提示：位置、撤销是否真删、按住不消失（要先起 npm run dev）
+npm run check:motion  # 界面微交互：底栏指示块滑动、进度环落位、柱条生长、折叠展开、减弱动态效果（要先起 npm run dev）
 npm run check:privacy # 开源前自查：域名、令牌、本机路径、设备号
 npm run check:samples # 样本数据人工复核：把像真实记录的行挑出来给人确认
 ```

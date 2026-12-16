@@ -543,11 +543,23 @@ export function Ring({ progress, value, cap }: { progress: number; value: string
   const r = 38;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(1, progress)));
+  /* 第一帧先画成空环，下一帧再交给目标值：同一帧里起终点相同，浏览器不会插值，
+     过渡等于没写。减弱动态效果时样式表把 transition 去掉，直接落到目标值。 */
+  const [drawn, setDrawn] = useState(false);
+  useEffect(function () {
+    const id = window.requestAnimationFrame(function () {
+      setDrawn(true);
+    });
+    return function () {
+      window.cancelAnimationFrame(id);
+    };
+  }, []);
   return (
     <div className="ring" aria-label={'进度 ' + Math.round(progress * 100) + '%'}>
       <svg width="92" height="92" viewBox="0 0 92 92">
         <circle cx="46" cy="46" r={r} fill="none" stroke="rgba(180,71,43,.13)" strokeWidth="6" />
         <circle
+          className="ring__arc"
           cx="46"
           cy="46"
           r={r}
@@ -556,7 +568,7 @@ export function Ring({ progress, value, cap }: { progress: number; value: string
           strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={c}
-          strokeDashoffset={offset}
+          strokeDashoffset={drawn ? offset : c}
           transform="rotate(-90 46 46)"
         />
       </svg>
@@ -701,6 +713,12 @@ export function SubTabs({
 }
 
 export function TabBar({ current, onGo }: { current: string; onGo: (path: string) => void }) {
+  const idx = NAV_ITEMS.map(function (t) {
+    return t.key;
+  }).indexOf(current);
+  /* 整条底栏共用一根指示块：位置按「第几格」算，用百分比而不是像素，
+     这样桌面/窄屏、tabbar 限宽 460 时都不用重新量。 */
+  const pct = 100 / NAV_ITEMS.length;
   return (
     <nav className="tabbar" aria-label="主导航">
       <div className="tabbar__inner">
@@ -718,6 +736,13 @@ export function TabBar({ current, onGo }: { current: string; onGo: (path: string
             </button>
           );
         })}
+        <span
+          className={'tabbar__ind' + (idx < 0 ? ' tabbar__ind--off' : '')}
+          aria-hidden="true"
+          style={{ width: pct + '%', transform: 'translateX(' + (idx < 0 ? 0 : idx * 100) + '%)' }}
+        >
+          <span className="tabbar__ind-bar" />
+        </span>
       </div>
     </nav>
   );
