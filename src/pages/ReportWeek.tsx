@@ -49,6 +49,11 @@ export function ReportWeek({ go }: { go: (path: string) => void }) {
     [today]
   );
 
+  /* 周报的喂养/睡眠/尿便/体温/体重都按当前宝宝过滤；页内切宝宝不重建组件，
+     依赖里得带 activeId，否则切了还印着上一个孩子的数据。 */
+  const ab0 = activeBabyOf(s.profile);
+  const activeId = ab0 ? ab0.id : '';
+
   const data = useMemo(
     function () {
       const feeds = eventsOf('nb_feed');
@@ -135,7 +140,7 @@ export function ReportWeek({ go }: { go: (path: string) => void }) {
         };
       });
     },
-    [days]
+    [days, s.events, activeId]
   );
 
   const totals = data.reduce(

@@ -50,6 +50,11 @@ export function useNb() {
   /* 出生信息按「当前宝宝」取，不读 profile.nbBirth：
      双胎切到妹妹之后，日龄与体重下降必须按妹妹的出生时间和出生体重算。 */
   const birth = birthOf(s.profile);
+  /* 页内切换宝宝（顶部常驻切换条）不会重建组件：下面这些 useMemo 用 eventsOf() 按当前宝宝
+     过滤过，依赖只写 [s.events] 会留着上一个孩子的喂养/睡眠/尿便，切过去看着没变。
+     把当前宝宝 id 放进依赖，切换时这些缓存全部重算。 */
+  const activeBaby = activeBabyOf(s.profile);
+  const activeId = activeBaby ? activeBaby.id : '';
 
   const feeds = useMemo(function (): Rec<FeedLike>[] {
     return eventsOf('nb_feed').map(function (e) {
@@ -68,7 +73,7 @@ export function useNb() {
         cues: (p.cues as string[]) || [],
       };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const pumps = useMemo(function () {
     return eventsOf('nb_pump').map(function (e) {
@@ -81,14 +86,14 @@ export function useNb() {
         volumeMl: Number(p.volumeMl) || 0,
       };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const sleeps = useMemo(function (): Rec<SleepLike>[] {
     return eventsOf('nb_sleep').map(function (e) {
       const p = e.payload as Record<string, unknown>;
       return { id: e.id, at: e.at, endAt: e.endAt, kind: p.kind as string | undefined };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const diapers = useMemo(function (): Rec<DiaperLike>[] {
     return eventsOf('nb_diaper').map(function (e) {
@@ -101,21 +106,21 @@ export function useNb() {
         stoolColor: p.stoolColor as string | undefined,
       };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const weights = useMemo(function () {
     return eventsOf('nb_weight').map(function (e) {
       const p = e.payload as Record<string, unknown>;
       return { id: e.id, at: e.at, grams: Number(p.grams) || 0 };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const jaundices = useMemo(function (): Rec<JaundiceLike>[] {
     return eventsOf('nb_jaundice').map(function (e) {
       const p = e.payload as Record<string, unknown>;
       return { id: e.id, at: e.at, site: p.site as JaundiceSite, valueMgDl: p.valueMgDl as number | undefined };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const temps = useMemo(function (): Rec<TempLike>[] {
     return eventsOf('nb_temp')
@@ -126,25 +131,25 @@ export function useNb() {
       .filter(function (t) {
         return t.celsius > 0;
       });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const vitd = useMemo(function () {
     return eventsOf('nb_vitd').map(function (e) {
       return e.at.slice(0, 10);
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const vax = useMemo(function () {
     return eventsOf('nb_vax').map(function (e) {
       return String((e.payload as Record<string, unknown>).code || '');
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const checks = useMemo(function () {
     return eventsOf('nb_check').map(function (e) {
       return { id: e.id, at: e.at, payload: e.payload as Record<string, unknown> };
     });
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   const tasks = useMemo(function () {
     const map: Record<string, boolean> = {};
@@ -156,7 +161,7 @@ export function useNb() {
       map[String(p.itemId)] = Boolean(p.on);
     }
     return map;
-  }, [s.events]);
+  }, [s.events, activeId]);
 
   return { s: s, birth: birth, feeds: feeds, pumps: pumps, sleeps: sleeps, diapers: diapers, weights: weights, jaundices: jaundices, temps: temps, vitd: vitd, vax: vax, checks: checks, tasks: tasks };
 }

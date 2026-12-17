@@ -21,6 +21,7 @@
     "check:sleep": "node scripts/sleep-check.mjs",
     "check:report": "node scripts/report-check.mjs",
     "check:photo": "node scripts/photo-check.mjs",
+    "check:babybar": "node scripts/babybar-check.mjs",
     "check:baby": "node scripts/baby-check.mjs",
     "ship:cf": "node scripts/ship-cf.mjs",
     "check:cf": "node scripts/cf-link-check.mjs",

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { addEvent, birthOf, eventsOf, useApp } from '../data/store';
+import { activeBabyOf, addEvent, birthOf, eventsOf, useApp } from '../data/store';
 import { Disclaimer, GROWTH_TABS, SectionHead, Sheet, SourceChip, SubTabs, TopBar } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { LineChart } from '../ui/Chart';
@@ -301,6 +301,9 @@ export function GrowthToday({ go }: { go: (p: string) => void }) {
 
 function useMeasures(): Measure[] {
   const s = useApp();
+  /* 生长记录按当前宝宝过滤（事件页内切宝宝不重建组件）：依赖里必须带 activeId */
+  const ab = activeBabyOf(s.profile);
+  const activeId = ab ? ab.id : '';
   return useMemo(
     function () {
       const rows = eventsOf('growth_measure');
@@ -325,7 +328,7 @@ function useMeasures(): Measure[] {
         return map[d];
       });
     },
-    [s.events]
+    [s.events, activeId]
   );
 }
 
@@ -575,6 +578,8 @@ interface MileRecord {
 
 function useMile(): Record<number, MileRecord> {
   const s = useApp();
+  const ab = activeBabyOf(s.profile);
+  const activeId = ab ? ab.id : '';
   return useMemo(
     function () {
       const rows = eventsOf('growth_mile');
@@ -591,7 +596,7 @@ function useMile(): Record<number, MileRecord> {
       }
       return map;
     },
-    [s.events]
+    [s.events, activeId]
   );
 }
 
@@ -890,6 +895,8 @@ export function GrowthFood({ go }: { go: (p: string) => void }) {
 
 function useVacDone(): string[] {
   const s = useApp();
+  const ab = activeBabyOf(s.profile);
+  const activeId = ab ? ab.id : '';
   return useMemo(
     function () {
       const rows = eventsOf('vac_done');
@@ -902,7 +909,7 @@ function useVacDone(): string[] {
         return map[k];
       });
     },
-    [s.events]
+    [s.events, activeId]
   );
 }
 

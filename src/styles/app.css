@@ -167,6 +167,85 @@ svg {
   background: var(--sunken);
 }
 
+/* ---------- 多宝宝常驻切换条（2 个以上宝宝才出现，滚动时吸顶） ---------- */
+
+.babybar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  margin: 0 16px 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(58, 38, 30, 0.06);
+}
+.babybar__label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.babybar__label svg {
+  margin-right: 4px;
+}
+.babybar__list {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.babybar__list::-webkit-scrollbar {
+  display: none;
+}
+.babybar__chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  max-width: 140px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.babybar__chip + .babybar__chip {
+  margin-left: 6px;
+}
+.babybar__chip:active {
+  background: var(--sunken);
+}
+.babybar__chip--on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+.babybar__chip--on:active {
+  background: var(--primary-press);
+}
+.babybar__chip--on svg {
+  margin-left: 4px;
+}
+.babybar__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- 卡片 ---------- */
 
 .card {
