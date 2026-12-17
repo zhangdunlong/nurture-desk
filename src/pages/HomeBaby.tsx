@@ -10,38 +10,59 @@ import {
   lenLabel,
   scalePair,
 } from '../lib/babydev';
+import { fmtDot } from '../lib/date';
 import { Icon } from '../ui/icons';
 import { ItemArt } from '../ui/itemart';
-import { Sheet } from '../ui/components';
+import { Ring, Sheet } from '../ui/components';
 
 /**
- * 首页的「宝宝这一周」。
+ * 孕期首页首屏（2026-12-17 合并重设计）。
  *
- * 首页原来在孕期只有一张大卡（孕周 + 进度环）和三格数字，中间是空的 ——
- * 每周真正想看的那个信息，其实是「他现在多大、长成什么样了」。
+ * 原来是两张整宽卡上下堆叠：「孕期大卡（孕周 + 进度环 + CTA）」和「宝宝这一周」。
+ * 在 390 屏上它们占了 216 + 560 = 776px，首屏只来得及看半张宝宝卡，
+ * 三格数字被挤到 895px 以下；桌面上两张卡各自拉满 960px，比例条被拉成一条长横幅。
+ * 现在合成一张卡、上下两个区域（桌面左右两栏）：
  *
- * 三条设计决定：
+ *   今天（左/上）  孕周、阶段、预产期、倒计时、进度环、记录 CTA
+ *   这一周（右/下）物品类比、身长体重、比例条、本周变化、这周注意、前后周、全孕周
+ *
+ * 两条设计决定继续保留：
  *
  * 1. **物品类比放在标题位**，不是塞进正文。像「相当于一根胡萝卜」这种话，
  *    一眼看完就走人，藏在第三行没人会读。
- * 2. **两条比例条并排画**（宝宝 vs 物品）。只写「26cm」没有体感，
- *    两条尺子摆在一起，长度对比是眼睛直接看出来的，不需要换算。
- * 3. **「本周变化」与「这周注意」分两块，用不同底色**。前者是科普，后者是要做的事，
+ * 2. **「本周变化」与「这周注意」分两块，用不同底色**。前者是科普，后者是要做的事，
  *    混成一段就会被当成广告文案跳过去。
  *
  * 21 周换量法这件事在界面上必须显式说明（见 lenLabel 的副标与下面那条提示），
  * 否则用户会以为数据错了 —— 表里 20 周 16.4cm、21 周 26.7cm，差的不是一周的生长量。
  */
-export function BabyNow({
+export function PregnancyHero({
   weeks,
   dayInWeek,
   today,
+  trimester,
+  monthLabel,
+  edd,
+  remaining,
+  progress,
+  go,
 }: {
   /** 当前孕周（整数） */
   weeks: number;
   /** 本周第几天，0 表示刚满周 */
   dayInWeek: number;
   today: string;
+  /** 1 / 2 / 3 */
+  trimester: number;
+  /** 孕月胶囊文案，如「第 8 个月」 */
+  monthLabel: string;
+  /** 预产期 YYYY-MM-DD */
+  edd: string;
+  /** 距预产期天数，负数表示已过 */
+  remaining: number;
+  /** 0–1 */
+  progress: number;
+  go: (path: string) => void;
 }) {
   const [all, setAll] = useState(false);
   const cur = babyAt(weeks);
@@ -58,108 +79,145 @@ export function BabyNow({
   const dW = prev ? b.weightG - prev.weightG : null;
 
   return (
-    <div className="section babynow" data-babynow="1">
-      <div className="babynow__card">
-        <div className="babynow__head">
-          <span className="babynow__eyebrow">宝宝这一周{cur.overdue ? ' · 已过预产期' : ''}</span>
-          <span className="babynow__week">
-            孕 {b.week} 周
-            {dayInWeek > 0 ? ' ' + dayInWeek + ' 天' : ''}
-          </span>
-        </div>
-        {/* 物品类比独占一行、给足宽度：390 屏上这一行如果和右边的孕周胶囊挤在一起，
-            「大」字会掉到第二行单独站着，读起来像断句。
-            左边那幅插图是同一件事的另一半 ——「一根白萝卜」这六个字对没买过菜的人
-            不构成任何画面，一张小图就把「多大」说完了。 */}
-        <div className="babynow__hero">
-          <ItemArt art={b.art} size={58} />
-          <div className="babynow__title">
-            相当于<span className="babynow__item">{b.item}</span>那么大
+    <div className="babynow" data-babynow="1">
+      <div className="hero hero--preg">
+        {/* 今天：孕周 + 进度环 + 主行动 */}
+        <div className="preg__today">
+          <div className="hero__row">
+            <div className="preg__id">
+              <span className="hero__label">孕期 · 第 {trimester} 阶段</span>
+              <div className="hero__week">
+                <span className="hero__num">{weeks}</span>
+                <span className="hero__unit">周</span>
+                <span className="hero__day">{dayInWeek} 天</span>
+                <span className="hero__month">{monthLabel}</span>
+              </div>
+              <div className="hero__meta">
+                预产期 <strong>{fmtDot(edd)}</strong>
+                <span className="hero__meta-sep">·</span>
+                {/* 原来这里写「已孕 181 天」，与左边「25 周 6 天」是同一件事的两种单位；
+                    对孕晚期的人来说「还有多少天」才是每天要看的那一个数。 */}
+                <span className="hero__meta-item">
+                  {remaining >= 0 ? '还有 ' + remaining + ' 天' : '已过预产期 ' + -remaining + ' 天'}
+                </span>
+              </div>
+            </div>
+            <Ring progress={progress} value={Math.round(progress * 100) + '%'} cap="孕期进度" />
           </div>
-        </div>
-
-        <div className="babynow__stats">
-          <div className="bstat">
-            <span className="bstat__k">身长</span>
-            <span className="bstat__v" data-baby-len="1">
-              {fmtLen(b.lenCm)}
-            </span>
-            <span className="bstat__u">
-              {lenLabel(b.week)}
-              {dLen !== null ? ' · 比上周 +' + dLen + ' cm' : ''}
-            </span>
-          </div>
-          <div className="bstat">
-            <span className="bstat__k">体重</span>
-            <span className="bstat__v" data-baby-weight="1">
-              {fmtWeight(b.weightG)}
-            </span>
-            <span className="bstat__u">
-              {fmtJin(b.weightG)}
-              {dW !== null && dW > 0 ? ' · 比上周 +' + Math.round(dW) + ' g' : ''}
-            </span>
-          </div>
-        </div>
-
-        {/* 两条比例条：长度这种东西，文字说「26 厘米」不如并排比一次 */}
-        <div className="bbars" aria-hidden="true">
-          <div className="bbar">
-            <span className="bbar__k">宝宝</span>
-            <span className="bbar__track">
-              <span className="bbar__fill bbar__fill--baby" style={{ width: p.baby + '%' }} />
-            </span>
-            <span className="bbar__v">{fmtLen(b.lenCm)}</span>
-          </div>
-          <div className="bbar">
-            <span className="bbar__k">{b.item}</span>
-            <span className="bbar__track">
-              <span className="bbar__fill bbar__fill--obj" style={{ width: p.obj + '%' }} />
-            </span>
-            <span className="bbar__v">约 {fmtLen(b.objCm)}</span>
-          </div>
-        </div>
-
-        <div className="bblocks">
-          <div className="bblk">
-            <span className="bblk__k">
-              <Icon name="activity" size={14} /> 本周变化
-            </span>
-            <p className="bblk__p">{b.change}</p>
-          </div>
-          <div className="bblk bblk--tip">
-            <span className="bblk__k">
-              <Icon name="alert" size={14} /> 这周注意
-            </span>
-            <p className="bblk__p">{b.tip}</p>
-          </div>
-        </div>
-
-        {b.week === LEN_SWITCH_WEEK ? (
-          <div className="babynow__switch">
-            <Icon name="info" size={14} />
-            <span>
-              下周起，身长从「头臀长」改量「头到脚」，所以那时的数字会明显变大 —— 不是一周长了一大截，是换了把尺子。
-            </span>
-          </div>
-        ) : null}
-
-        <div className="babynow__around">
-          <span className="baround__item">
-            <span className="baround__k">上周</span>
-            {around.prev ? around.prev.item : '—'}
-          </span>
-          <span className="baround__item baround__item--on">
-            <span className="baround__k">现在</span>
-            {b.item}
-          </span>
-          <span className="baround__item">
-            <span className="baround__k">下周</span>
-            {around.next ? around.next.item : '已足月'}
-          </span>
-          <button className="baround__more" type="button" onClick={() => setAll(true)} data-baby-all="1">
-            全孕周
-            <Icon name="chevron" size={13} />
+          <button className="hero__cta" type="button" onClick={() => go('/log')}>
+            记录今天的身体信号
+            <Icon name="chevron" size={16} />
           </button>
+        </div>
+
+        {/* 这一周：宝宝现在多大、这周在发生什么 */}
+        <div className="preg__week">
+          <div className="babynow__head">
+            <span className="babynow__eyebrow">宝宝这一周{cur.overdue ? ' · 已过预产期' : ''}</span>
+            <span className="babynow__head-r">
+              <span className="babynow__week">
+                孕 {b.week} 周
+                {dayInWeek > 0 ? ' ' + dayInWeek + ' 天' : ''}
+              </span>
+              {/* 「全孕周」跟孕周胶囊放在一起：它看的是所有孕周，而不是某一周的前后对照 */}
+              <button className="baround__more" type="button" onClick={() => setAll(true)} data-baby-all="1">
+                全孕周
+                <Icon name="chevron" size={13} />
+              </button>
+            </span>
+          </div>
+
+          {/* 物品类比独占一行、给足宽度：左边那幅插图是同一件事的另一半 ——
+              「一根白萝卜」这六个字对没买过菜的人不构成任何画面，一张小图就把「多大」说完了。 */}
+          <div className="babynow__hero">
+            <ItemArt art={b.art} size={58} />
+            <div className="babynow__title">
+              相当于<span className="babynow__item">{b.item}</span>那么大
+            </div>
+          </div>
+
+          {/* 身长/体重 与 两条比例条：桌面上并排成两栏，窄屏下上下排 */}
+          <div className="preg__metrics">
+            <div className="babynow__stats">
+              <div className="bstat">
+                <span className="bstat__k">身长</span>
+                <span className="bstat__v" data-baby-len="1">
+                  {fmtLen(b.lenCm)}
+                </span>
+                <span className="bstat__u">
+                  {lenLabel(b.week)}
+                  {dLen !== null ? ' · 比上周 +' + dLen + ' cm' : ''}
+                </span>
+              </div>
+              <div className="bstat">
+                <span className="bstat__k">体重</span>
+                <span className="bstat__v" data-baby-weight="1">
+                  {fmtWeight(b.weightG)}
+                </span>
+                <span className="bstat__u">
+                  {fmtJin(b.weightG)}
+                  {dW !== null && dW > 0 ? ' · 比上周 +' + Math.round(dW) + ' g' : ''}
+                </span>
+              </div>
+            </div>
+
+            {/* 两条比例条：长度这种东西，文字说「26 厘米」不如并排比一次 */}
+            <div className="bbars" aria-hidden="true">
+              <div className="bbar">
+                <span className="bbar__k">宝宝</span>
+                <span className="bbar__track">
+                  <span className="bbar__fill bbar__fill--baby" style={{ width: p.baby + '%' }} />
+                </span>
+                <span className="bbar__v">{fmtLen(b.lenCm)}</span>
+              </div>
+              <div className="bbar">
+                <span className="bbar__k">{b.item}</span>
+                <span className="bbar__track">
+                  <span className="bbar__fill bbar__fill--obj" style={{ width: p.obj + '%' }} />
+                </span>
+                <span className="bbar__v">约 {fmtLen(b.objCm)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bblocks">
+            <div className="bblk">
+              <span className="bblk__k">
+                <Icon name="activity" size={14} /> 本周变化
+              </span>
+              <p className="bblk__p">{b.change}</p>
+            </div>
+            <div className="bblk bblk--tip">
+              <span className="bblk__k">
+                <Icon name="alert" size={14} /> 这周注意
+              </span>
+              <p className="bblk__p">{b.tip}</p>
+            </div>
+          </div>
+
+          {b.week === LEN_SWITCH_WEEK ? (
+            <div className="babynow__switch">
+              <Icon name="info" size={14} />
+              <span>
+                下周起，身长从「头臀长」改量「头到脚」，所以那时的数字会明显变大 —— 不是一周长了一大截，是换了把尺子。
+              </span>
+            </div>
+          ) : null}
+
+          <div className="babynow__around">
+            <span className="baround__item">
+              <span className="baround__k">上周</span>
+              {around.prev ? around.prev.item : '—'}
+            </span>
+            <span className="baround__item baround__item--on">
+              <span className="baround__k">现在</span>
+              {b.item}
+            </span>
+            <span className="baround__item">
+              <span className="baround__k">下周</span>
+              {around.next ? around.next.item : '已足月'}
+            </span>
+          </div>
         </div>
       </div>
 

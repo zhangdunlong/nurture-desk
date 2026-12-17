@@ -1,7 +1,7 @@
 import { useApp, birthOf, belongsToActiveBaby, doneNodeIds, recentFirstFor, recentIdsFor } from '../data/store';
 import { applyRecent, recentHomeKeys } from '../lib/layout/recent';
 import { Fragment, useEffect, useState } from 'react';
-import { BabyNow } from './HomeBaby';
+import { PregnancyHero } from './HomeBaby';
 import { getToken } from '../data/auth';
 import { daysSince, fetchNews, type NewsItem } from '../data/news';
 import { gestationOf, nextOf, roadmapOf } from '../lib/derive';
@@ -255,38 +255,20 @@ export function Home({ go }: { go: (path: string) => void }) {
       ) : ph.kind === 'infant' ? (
         <InfantHero ph={ph} stage={gSpan ? gSpan.span : ''} go={go} />
       ) : (
-        <div className="hero">
-          <div className="hero__row">
-            <div>
-              <span className="hero__label">孕期 · 第 {g.trimester} 阶段</span>
-              <div className="hero__week">
-                <span className="hero__num">{g.weeks}</span>
-                <span className="hero__unit">周</span>
-                <span className="hero__day">{g.dayInWeek} 天</span>
-                <span className="hero__month">{g.monthLabel}</span>
-              </div>
-              <div className="hero__meta">
-                预产期 <strong>{fmtDot(g.edd)}</strong>
-                <span className="hero__meta-sep">·</span>
-                {/* 原来这里写「已孕 181 天」，与左边「25 周 6 天」是同一件事的两种单位；
-                    对孕晚期的人来说「还有多少天」才是每天要看的那一个数。 */}
-                <span className="hero__meta-item">
-                  {g.remaining >= 0 ? '还有 ' + g.remaining + ' 天' : '已过预产期 ' + -g.remaining + ' 天'}
-                </span>
-              </div>
-            </div>
-            <Ring progress={g.progress} value={Math.round(g.progress * 100) + '%'} cap="孕期进度" />
-          </div>
-          <button className="hero__cta" type="button" onClick={() => go('/log')}>
-            记录今天的身体信号
-            <Icon name="chevron" size={16} />
-          </button>
-        </div>
+        /* 孕期首屏（2026-12-17 合并重设计）：孕周/进度环/预产期/CTA 与「宝宝这一周」
+           合成一张卡（桌面左右两栏、手机上下两区），不再上下堆两张整宽卡。 */
+        <PregnancyHero
+          weeks={g.weeks}
+          dayInWeek={g.dayInWeek}
+          today={s.today}
+          trimester={g.trimester}
+          monthLabel={g.monthLabel}
+          edd={g.edd}
+          remaining={g.remaining}
+          progress={g.progress}
+          go={go}
+        />
       )}
-
-      {/* 宝宝这一周：只在孕期出现。放在首屏卡下面、任务区上面 ——
-          这是孕期首页唯一「与今天无关但每天都想看」的一块信息。 */}
-      {ph.kind === 'pregnancy' ? <BabyNow weeks={g.weeks} dayInWeek={g.dayInWeek} today={s.today} /> : null}
 
       {/* 桌面端两列：左列「今天」，右列「其他入口」。
           移动端 .home-cols 是普通块级，阅读顺序与之前一致。 */}

@@ -1,31 +1,74 @@
 /* ===================================================================
-   首页 · 宝宝这一周
+   首页 · 孕期首屏（2026-12-17 合并重设计）
    ------------------------------------------------------------------
-   这一块的任务是「让孕期的首页不再空」：一张卡里同时给出
-   物品类比、身长体重、本周变化、这周注意，四件事各有各的位置，
-   不混在一段文字里。
+   原来「孕期大卡」和「宝宝这一周」是两张整宽卡上下叠：390 屏上合计 776px，
+   首屏看不全，三格数字被顶到第二屏；桌面两张卡各自拉满 960px，比例条长得像横幅。
+   现在是一张卡、两个区域：
+     今天   .preg__today   孕周 · 阶段 · 预产期 · 倒计时 · 进度环 · 记录 CTA
+     这一周 .preg__week    物品类比 · 身长体重 · 比例条 · 变化/注意 · 前后周 · 全孕周
+   手机上下排（虚线分隔），桌面左右两栏（320px + 1fr，虚线竖分隔）。
    =================================================================== */
 
-.babynow__card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+.hero--preg {
+  /* 顶部一条极淡的暖色，让「今天」那块先被看到，但不染色整张卡 */
+  background-image: linear-gradient(180deg, var(--primary-tint) 0%, rgba(255, 255, 255, 0) 38%);
   box-shadow: var(--shadow-1);
-  padding: 16px;
-  /* 顶部一条极淡的暖色，和首屏大卡呼应，但不抢它的位置 */
-  background-image: linear-gradient(180deg, var(--primary-tint) 0%, rgba(255, 255, 255, 0) 54%);
 }
+
+.preg__id {
+  min-width: 0;
+}
+
+/* 手机：今天区在上、这一周在下，虚线横分隔 */
+.preg__today {
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.preg__week {
+  min-width: 0;
+  padding-top: 10px;
+}
+
+/* 首屏主行动在合并卡里离上面的预产期行稍近一点，给下面留出宝宝区 */
+.hero--preg .hero__cta {
+  margin-top: 12px;
+}
+
+/* ---------- 宝宝这一周 ---------- */
 
 .babynow__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
 }
 
 .babynow__eyebrow {
+  display: inline-flex;
+  align-items: center;
   font-size: var(--fs-xs);
-  color: var(--text-3);
+  font-weight: 600;
+  color: var(--text-2);
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* 右侧一组：孕周胶囊 + 全孕周入口 */
+.babynow__head-r {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-left: 8px;
+}
+
+/* 一个小圆点把它和上面的「今天」区在视觉上分开 */
+.babynow__eyebrow::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 /* 标题行：左图右字。
@@ -86,7 +129,7 @@
 
 .babynow__stats {
   display: flex;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .bstat {
@@ -126,7 +169,7 @@
 /* ---------- 两条比例条 ---------- */
 
 .bbars {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .bbar {
@@ -190,7 +233,7 @@
 /* ---------- 本周变化 / 这周注意 ---------- */
 
 .bblocks {
-  margin-top: 14px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
 }
@@ -198,7 +241,7 @@
 .bblk {
   background: var(--info-bg);
   border-radius: 11px;
-  padding: 10px 12px;
+  padding: 9px 12px;
 }
 
 .bblk--tip {
@@ -206,7 +249,7 @@
 }
 
 .bblk + .bblk {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .bblk__k {
@@ -257,17 +300,17 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px dashed var(--line);
 }
 
 .baround__item {
   display: inline-flex;
   align-items: baseline;
-  margin-right: 8px;
+  margin-right: 5px;
   margin-bottom: 4px;
-  padding: 3px 8px;
+  padding: 3px 6px;
   border-radius: var(--r-chip);
   background: var(--sunken);
   font-size: 11px;
@@ -281,7 +324,7 @@
 }
 
 .baround__k {
-  margin-right: 4px;
+  margin-right: 3px;
   font-size: 10px;
   opacity: 0.75;
 }
@@ -289,9 +332,9 @@
 .baround__more {
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
-  min-height: 32px;
-  padding: 0 6px;
+  margin-left: 2px;
+  min-height: 30px;
+  padding: 0 2px;
   font-size: 11px;
   font-weight: 600;
   color: var(--primary);
@@ -372,7 +415,7 @@
   flex: 0 0 64px;
 }
 
-/* ---------- 桌面：比例条区域可以更宽，两块文字并排 ---------- */
+/* ---------- 平板/窄桌面（900–1179）：仍是上下两区，但两段文字并排 ---------- */
 
 @media (min-width: 900px) {
   .bblocks {
@@ -386,5 +429,55 @@
   .bblk + .bblk {
     margin-top: 0;
     margin-left: 10px;
+  }
+}
+
+/* ---------- 桌面（≥1180）：一张卡左右两栏 ----------
+   断点按右栏可用宽度反推：app-shell 左栏 236 + 间距 28 + 两侧 28 = 320，
+   hero 内容宽 ≈ 视口 − 368；右栏 = 内容宽 − 320 − 26，视口 1180 时约 466px，
+   够放「身长体重 | 比例条」两栏（再窄比例条就被挤没了）。 */
+
+@media (min-width: 1180px) {
+  .page--home .hero--preg {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    column-gap: 26px;
+    align-items: stretch;
+    padding: 22px 24px 20px;
+  }
+
+  /* 左栏「今天」：孕周 + 进度环 + CTA 整组垂直居中，不把留白全堆在按钮上面 */
+  .preg__today {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 26px 0 0;
+    border-bottom: 0;
+    border-right: 1px dashed var(--line);
+  }
+
+  .preg__today .hero__row {
+    margin-bottom: 16px;
+  }
+
+  .hero--preg .hero__cta {
+    margin-top: 0;
+  }
+
+  .preg__week {
+    padding-top: 0;
+  }
+
+  /* 右栏：身长体重与比例条并排成两栏，比例条不再拉成一整行 */
+  .preg__metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    column-gap: 22px;
+    align-items: center;
+  }
+
+  .preg__metrics .babynow__stats,
+  .preg__metrics .bbars {
+    margin-top: 12px;
   }
 }
