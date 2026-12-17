@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   resetLayout,
   setLayoutOrder,
@@ -32,8 +32,80 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   const s = useApp();
   const view = useLayout();
   const [scope, setScope] = useState<Scope>('user');
+  const [q, setQ] = useState('');
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
   const isOwner = Boolean(s.user && s.user.role === 'owner' && s.phase === 'user');
   const activeScope: Scope = isOwner ? scope : 'user';
+
+  // 关掉弹层就把搜索词清掉：下次打开不该还停在上次的筛选结果里
+  useEffect(
+    function () {
+      if (!open) setQ('');
+    },
+    [open]
+  );
+
+  const query = q.trim().toLowerCase();
+  const searching = query !== '';
+
+  function matches(m: LayoutModule, groupTitle: string): boolean {
+    if (!searching) return true;
+    const hay = (m.label + ' ' + (m.homeLabel || '') + ' ' + groupTitle).toLowerCase();
+    return hay.indexOf(query) >= 0;
+  }
+
+  function toggleFold(key: string) {
+    setFolded(function (prev) {
+      const next: Record<string, boolean> = { ...prev };
+      if (next[key]) delete next[key];
+      else next[key] = true;
+      return next;
+    });
+  }
+
+  function setAllFolded(fold: boolean) {
+    if (!fold) {
+      setFolded({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    LAYOUT_GROUPS.forEach(function (g) {
+      next[g.key] = true;
+    });
+    setFolded(next);
+  }
+
+  const groupItems: Record<string, LayoutModule[]> = {};
+  let hiddenCount = 0;
+  let matchCount = 0;
+  LAYOUT_GROUPS.forEach(function (g) {
+    const list = LAYOUT_MODULES.filter(function (m) {
+      return m.group === g.key && !m.locked;
+    });
+    groupItems[g.key] = list;
+    list.forEach(function (m) {
+      if (m.protected) return;
+      if (!view.show(m.id)) hiddenCount += 1;
+    });
+  });
+  const visibleGroups = LAYOUT_GROUPS.filter(function (g) {
+    const list = groupItems[g.key] || [];
+    if (!list.length) return false;
+    if (!searching) return true;
+    return list.some(function (m) {
+      return matches(m, g.title);
+    });
+  });
+  if (searching) {
+    visibleGroups.forEach(function (g) {
+      (groupItems[g.key] || []).forEach(function (m) {
+        if (matches(m, g.title)) matchCount += 1;
+      });
+    });
+  }
+  const anyFolded = LAYOUT_GROUPS.some(function (g) {
+    return Boolean(folded[g.key]) && (groupItems[g.key] || []).length > 0;
+  });
 
   function pickRole(k: RoleKey) {
     void setLayoutRole(k);
@@ -124,98 +196,175 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
           </div>
         )}
 
+        <div className="layout-set__tools" data-layout-tools="1">
+          <div className="layout-search">
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              className="layout-search__input"
+              placeholder="搜索入口，如「喂养」「故事」"
+              aria-label="搜索入口"
+              data-layout-search="1"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            {q ? (
+              <button
+                type="button"
+                className="layout-search__clear"
+                aria-label="清空搜索"
+                data-layout-search-clear="1"
+                onClick={() => setQ('')}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="btn btn--sm layout-set__fold"
+            data-layout-fold-all={anyFolded ? '1' : '0'}
+            disabled={searching}
+            onClick={() => setAllFolded(!anyFolded)}
+          >
+            {anyFolded ? '全部展开' : '全部收起'}
+          </button>
+        </div>
+
         <div className="layout-set__bar">
-          <span className="layout-set__count">
-            已隐藏 {LAYOUT_MODULES.filter(function (m) { return !m.locked && !m.protected && !view.show(m.id); }).length} 项
+          <span className="layout-set__count" data-layout-count={searching ? 'match' : 'hidden'}>
+            {searching ? '匹配 ' + matchCount + ' 项' : '已隐藏 ' + hiddenCount + ' 项'}
           </span>
           <button className="btn btn--sm" type="button" data-layout-reset={activeScope} onClick={doReset}>
             恢复默认
           </button>
         </div>
 
-        {LAYOUT_GROUPS.map(function (g) {
-          const all = LAYOUT_MODULES.filter(function (m) {
-            return m.group === g.key && !m.locked;
-          });
+        {visibleGroups.map(function (g) {
+          const all = groupItems[g.key] || [];
           if (!all.length) return null;
-          const configurable = view.arrange(
+          const configurableAll = view.arrange(
             all.filter(function (m) {
               return !m.protected;
             }),
             true
           );
-          const locked = all.filter(function (m) {
+          const lockedAll = all.filter(function (m) {
             return m.protected;
           });
+          const configurable = configurableAll.filter(function (m) {
+            return matches(m, g.title);
+          });
+          const locked = lockedAll.filter(function (m) {
+            return matches(m, g.title);
+          });
+          // 搜索时总是展开命中的分组；手动折叠只在非搜索态生效
+          const openGroup = searching || !folded[g.key];
+          const hiddenHere = configurableAll.filter(function (m) {
+            return !view.show(m.id);
+          }).length;
           return (
-            <div className="layout-group" key={g.key} data-layout-group={g.key}>
-              <div className="layout-group__title">{g.title}</div>
-              {configurable.map(function (m, i) {
-                const on = view.show(m.id);
-                return (
-                  <div
-                    className={'layout-row' + (on ? '' : ' layout-row--off')}
-                    key={m.id}
-                    data-layout-id={m.id}
-                    data-layout-on={on ? '1' : '0'}
-                  >
-                    <label className="layout-row__main">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        data-layout-toggle={m.id}
-                        onChange={(e) => toggle(m.id, e.target.checked)}
-                      />
-                      <span className="layout-row__text">
-                        <span className="layout-row__title">{m.label}</span>
-                        {m.homeLabel && m.homeLabel !== m.label ? (
-                          <span className="layout-row__sub">首页入口：{m.homeLabel}</span>
-                        ) : null}
-                      </span>
-                    </label>
-                    <span className="layout-row__acts">
-                      <button
-                        type="button"
-                        className="layout-row__btn"
-                        data-move="up"
-                        aria-label={'上移 ' + m.label}
-                        disabled={i === 0}
-                        onClick={() => move(configurable, m.id, -1)}
+            <div
+              className={'layout-group' + (openGroup ? '' : ' layout-group--folded')}
+              key={g.key}
+              data-layout-group={g.key}
+              data-layout-folded={openGroup ? '0' : '1'}
+            >
+              <button
+                type="button"
+                className="layout-group__head"
+                data-layout-group-toggle={g.key}
+                aria-expanded={openGroup}
+                aria-label={(openGroup ? '收起' : '展开') + g.title + '分组'}
+                onClick={() => {
+                  if (!searching) toggleFold(g.key);
+                }}
+              >
+                <span className="layout-group__title">{g.title}</span>
+                <span className="layout-group__meta">
+                  {configurableAll.length} 项{hiddenHere ? ' · 隐藏 ' + hiddenHere : ''}
+                </span>
+                <span className="layout-group__chev" aria-hidden="true">
+                  <Icon name="chevron" size={14} />
+                </span>
+              </button>
+              {openGroup ? (
+                <div className="layout-group__body">
+                  {configurable.map(function (m) {
+                    const on = view.show(m.id);
+                    const pos = configurableAll.indexOf(m);
+                    return (
+                      <div
+                        className={'layout-row' + (on ? '' : ' layout-row--off')}
+                        key={m.id}
+                        data-layout-id={m.id}
+                        data-layout-on={on ? '1' : '0'}
                       >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="layout-row__btn"
-                        data-move="down"
-                        aria-label={'下移 ' + m.label}
-                        disabled={i === configurable.length - 1}
-                        onClick={() => move(configurable, m.id, 1)}
-                      >
-                        ↓
-                      </button>
-                    </span>
-                  </div>
-                );
-              })}
-              {locked.map(function (m) {
-                return (
-                  <div className="layout-row layout-row--locked" key={m.id} data-layout-id={m.id}>
-                    <span className="layout-row__main">
-                      <span className="layout-row__text">
-                        <span className="layout-row__title">{m.label}</span>
-                        {m.homeLabel && m.homeLabel !== m.label ? (
-                          <span className="layout-row__sub">首页入口：{m.homeLabel}</span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span className="badge badge--muted">固定</span>
-                  </div>
-                );
-              })}
+                        <label className="layout-row__main">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            data-layout-toggle={m.id}
+                            onChange={(e) => toggle(m.id, e.target.checked)}
+                          />
+                          <span className="layout-row__text">
+                            <span className="layout-row__title">{m.label}</span>
+                            {m.homeLabel && m.homeLabel !== m.label ? (
+                              <span className="layout-row__sub">首页入口：{m.homeLabel}</span>
+                            ) : null}
+                          </span>
+                        </label>
+                        <span className="layout-row__acts">
+                          <button
+                            type="button"
+                            className="layout-row__btn"
+                            data-move="up"
+                            aria-label={'上移 ' + m.label}
+                            disabled={pos === 0}
+                            onClick={() => move(configurableAll, m.id, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="layout-row__btn"
+                            data-move="down"
+                            aria-label={'下移 ' + m.label}
+                            disabled={pos === configurableAll.length - 1}
+                            onClick={() => move(configurableAll, m.id, 1)}
+                          >
+                            ↓
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {locked.map(function (m) {
+                    return (
+                      <div className="layout-row layout-row--locked" key={m.id} data-layout-id={m.id}>
+                        <span className="layout-row__main">
+                          <span className="layout-row__text">
+                            <span className="layout-row__title">{m.label}</span>
+                            {m.homeLabel && m.homeLabel !== m.label ? (
+                              <span className="layout-row__sub">首页入口：{m.homeLabel}</span>
+                            ) : null}
+                          </span>
+                        </span>
+                        <span className="badge badge--muted">固定</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           );
         })}
+
+        {searching && matchCount === 0 ? (
+          <div className="layout-empty" data-layout-empty="1">
+            没有找到和「{q.trim()}」有关的入口，换个词试试，或清空搜索。
+          </div>
+        ) : null}
 
         <div className="note">
           <Icon name="info" />

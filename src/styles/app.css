@@ -3635,6 +3635,69 @@ a.row {
 .layout-set__scope {
   margin-top: 4px;
 }
+.layout-set__tools {
+  display: flex;
+  align-items: center;
+  margin: 10px 0 2px;
+}
+.layout-search {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-3);
+}
+.layout-search:focus-within {
+  border-color: var(--primary);
+}
+.layout-search svg {
+  flex: 0 0 auto;
+  margin-right: 6px;
+}
+.layout-search__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+}
+.layout-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+.layout-search__clear {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.layout-set__fold {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.layout-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
 .layout-set__bar {
   display: flex;
   align-items: center;
@@ -3649,13 +3712,52 @@ a.row {
   margin-right: 10px;
 }
 .layout-group {
-  margin-top: 12px;
+  margin-top: 8px;
+}
+.layout-group__head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.layout-group__head:active {
+  background: var(--sunken);
 }
 .layout-group__title {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-3);
-  margin: 0 0 4px 2px;
+}
+.layout-group__meta {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--text-3);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.layout-group__chev {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  transform: rotate(90deg);
+  transition: transform 0.22s ease;
+}
+.layout-group--folded .layout-group__chev {
+  transform: rotate(0deg);
+}
+.layout-group__chev svg {
+  display: block;
+}
+.layout-group__body {
+  padding-bottom: 4px;
 }
 .layout-row {
   display: flex;

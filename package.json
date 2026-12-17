@@ -48,6 +48,7 @@
     "check:toast": "node scripts/toast-check.mjs",
     "check:motion": "node scripts/motion-check.mjs",
     "check:layout": "node scripts/layout-check.mjs",
+    "check:layout-search": "node scripts/layout-search-check.mjs",
     "check:layout-api": "node scripts/layout-api-check.mjs",
     "check:role": "node scripts/role-check.mjs",
     "check:role-api": "node scripts/role-api-check.mjs"
