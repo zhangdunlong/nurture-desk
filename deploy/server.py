@@ -737,6 +737,16 @@ def is_host(users_doc, name):
     return rec.get("role") == "owner" and user_hid(users_doc, name) == ""
 
 
+def is_viewer(users_doc, name):
+    """只读成员：能看同一份数据，不能写记录/照片/触发抓取。
+
+    由家庭发起人在「双亲协作 › 家庭成员」里切换；服务端每个写入口都自己挡，
+    不依赖前端是否把按钮藏起来（旧标签页、直接发请求都绕不过）。
+    """
+    rec = (users_doc.get("users") or {}).get(name) or {}
+    return rec.get("role") == "viewer"
+
+
 def read_sessions():
     d = _read_json(SESS_FILE, {"sessions": {}})
     if not isinstance(d.get("sessions"), dict):
@@ -1546,6 +1556,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/household/rename":
             self._do_rename_household()
+
+        if path == "/api/household/member-role":
+            self._do_member_role()
             return
         if path == "/api/auth/profile":
             self._do_update_profile()
@@ -1692,6 +1705,9 @@ class Handler(BaseHTTPRequestHandler):
         if not name:
             self._json(401, {"ok": False, "error": "unauthorized"})
             return
+        if is_viewer(read_users(), name):
+            self._json(403, {"ok": False, "error": "只读成员只能查看，不能传照片"})
+            return
         try:
             d = self._body(photostore.MAX_B64 * 2)
         except Exception:
@@ -1716,6 +1732,9 @@ class Handler(BaseHTTPRequestHandler):
         name = current_user(self)
         if not name:
             self._json(401, {"ok": False, "error": "unauthorized"})
+            return
+        if is_viewer(read_users(), name):
+            self._json(403, {"ok": False, "error": "只读成员只能查看，不能删照片"})
             return
         try:
             d = self._body(64 * 1024)
@@ -1819,6 +1838,9 @@ class Handler(BaseHTTPRequestHandler):
         name = current_user(self)
         if not name:
             self._json(401, {"ok": False, "error": "unauthorized"})
+            return
+        if is_viewer(read_users(), name):
+            self._json(403, {"ok": False, "error": "只读成员只能查看，不能触发抓取"})
             return
         if not os.path.isfile(STORY_SRC):
             self._json(500, {"ok": False, "error": "抓取脚本不在 %s" % STORY_SRC})
@@ -2027,6 +2049,45 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self._json(400, {"ok": False, "error": "改密码失败，稍后再试"})
 
+    def _do_member_role(self):
+        """发起人把同一家的成员切成「只读」或「成员」。
+
+        只允许 member ↔ viewer；发起人自己与别家的账号都不能动。
+        只读成员能读同一份档案/记录/照片，但写入口（记录、照片、抓取）服务端一律 403。
+        """
+        name = current_user(self)
+        if not name:
+            self._json(401, {"ok": False, "error": "unauthorized"})
+            return
+        users = read_users()
+        me = users["users"].get(name) or {}
+        if me.get("role") != "owner":
+            self._json(403, {"ok": False, "error": "只有家庭发起人能设置成员权限"})
+            return
+        try:
+            d = self._body(8 * 1024)
+        except Exception:
+            self._json(400, {"ok": False, "error": "请求格式不对"})
+            return
+        target = str(d.get("username", "")).strip()
+        role = str(d.get("role", "")).strip().lower()
+        if role not in ("member", "viewer"):
+            self._json(400, {"ok": False, "error": "角色只能是 member 或 viewer"})
+            return
+        if not target or target == name:
+            self._json(400, {"ok": False, "error": "不能改自己的权限"})
+            return
+        rec = users["users"].get(target)
+        if not rec or str(rec.get("hid") or "") != user_hid(users, name):
+            self._json(404, {"ok": False, "error": "这个账号不在你家里"})
+            return
+        if rec.get("role") == "owner":
+            self._json(403, {"ok": False, "error": "不能改发起人的权限"})
+            return
+        rec["role"] = role
+        write_users(users)
+        self._json(200, {"ok": True, "user": public_user(target, rec)})
+
     def _do_rename_household(self):
         """改家里显示的名字。只有发起人能改 —— 这名字是两个人共用的。"""
         name = current_user(self)
@@ -2198,6 +2259,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "error": "一次最多提交 %d 条记录" % MAX_EVENTS_PER_POST})
                 return
             users = read_users()
+            if is_viewer(users, name):
+                self._json(403, {"ok": False, "error": "只读成员只能查看，不能修改记录"})
+                return
             hid = user_hid(users, name)
             params = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
             replace = params.get("mode", [""])[0] == "replace"

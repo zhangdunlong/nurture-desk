@@ -55,6 +55,13 @@
   white-space: nowrap;
 }
 
+/* 只读成员提示条：和游客条同一套骨架，换成暖色，避免被当成「没登录」 */
+.guestbar--viewer {
+  background: var(--accent-soft, var(--info-bg));
+  border-color: rgba(198, 122, 82, 0.28);
+  color: var(--primary);
+}
+
 /* ---------- 被挡下的提示：浮在底部导航之上 ---------- */
 
 .gate {

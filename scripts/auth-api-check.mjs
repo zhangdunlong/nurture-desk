@@ -117,7 +117,7 @@ check('未登录读 /api/state 返回 401', s0.status === 401, String(s0.status)
 // 2. 首次注册免邀请码
 const reg = await api('/api/auth/register', {
   method: 'POST',
-  body: { username: 'mama', password: 'abc123', displayName: '妈妈', device: 'phone' },
+  body: { username: 'mama', password: 'Auth#2026x', displayName: '妈妈', device: 'phone' },
 });
 check('首次注册成功', reg.status === 200 && reg.json.ok === true, JSON.stringify(reg.json));
 const T1 = reg.json.token;
@@ -127,7 +127,7 @@ const code = reg.json.household.code;
 
 // 3. 密码不入库：users.json 里不能出现明文
 // （由调用方在 shell 里 grep 校验，这里只确认接口不回显密码）
-check('接口不回显密码', JSON.stringify(reg.json).indexOf('abc123') < 0);
+check('接口不回显密码', JSON.stringify(reg.json).indexOf('Auth#2026x') < 0);
 
 // 4. 带 token 才能读写
 const st1 = await api('/api/auth/status', { token: T1 });
@@ -160,13 +160,13 @@ const RC2 = rcUnused[1].code;
 
 const bad = await api('/api/auth/register', {
   method: 'POST',
-  body: { username: 'baba', password: 'abc123', invite: code, regCode: 'ZZZZZZZZ' },
+  body: { username: 'baba', password: 'Auth#2026x', invite: code, regCode: 'ZZZZZZZZ' },
 });
 check('错注册码注册被拒（403）', bad.status === 403, String(bad.status));
 
 const badInvite = await api('/api/auth/register', {
   method: 'POST',
-  body: { username: 'baba0', password: 'abc123', invite: 'AAAAAA', regCode: RC2 },
+  body: { username: 'baba0', password: 'Auth#2026x', invite: 'AAAAAA', regCode: RC2 },
 });
 check('错家庭码注册被拒（403）', badInvite.status === 403, String(badInvite.status));
 
@@ -174,7 +174,7 @@ const reg2 = await api('/api/auth/register', {
   method: 'POST',
   body: {
     username: 'baba',
-    password: 'abc123',
+    password: 'Auth#2026x',
     displayName: '爸爸',
     invite: code,
     regCode: RC1,
@@ -229,7 +229,7 @@ const badpw = await api('/api/auth/login', { method: 'POST', body: { username: '
 check('错密码返回 401', badpw.status === 401, String(badpw.status));
 
 // 11. 同一账号可多设备登录（手机 + 平板各一个 token）
-const login2 = await api('/api/auth/login', { method: 'POST', body: { username: 'mama', password: 'abc123', device: 'pad' } });
+const login2 = await api('/api/auth/login', { method: 'POST', body: { username: 'mama', password: 'Auth#2026x', device: 'pad' } });
 check('同一账号可再次登录（多设备）', login2.status === 200 && login2.json.token !== T1, String(login2.status));
 const s6 = await api('/api/state', { token: login2.json.token });
 check('新设备同样能读数据', s6.status === 200 && s6.json.events.length === 2);
@@ -260,13 +260,13 @@ const NEWC = mkNew.json.code;
 
 const mixed = await api('/api/auth/register', {
   method: 'POST',
-  body: { username: 'friend0', password: 'abc123', regCode: NEWC, invite: curCode },
+  body: { username: 'friend0', password: 'Auth#2026x', regCode: NEWC, invite: curCode },
 });
 check('新家名额不接受家庭码（403）', mixed.status === 403, String(mixed.status));
 
 const fr = await api('/api/auth/register', {
   method: 'POST',
-  body: { username: 'friend', password: 'abc123', displayName: '朋友', regCode: NEWC },
+  body: { username: 'friend', password: 'Auth#2026x', displayName: '朋友', regCode: NEWC },
 });
 check('新家名额免家庭码注册成功', fr.status === 200 && fr.json.ok === true, JSON.stringify(fr.json));
 check('新家注册人成为发起人', fr.json.user && fr.json.user.role === 'owner', JSON.stringify(fr.json.user));
@@ -313,7 +313,7 @@ const f2 = await api('/api/auth/register', {
   method: 'POST',
   body: {
     username: 'friend2',
-    password: 'abc123',
+    password: 'Auth#2026x',
     regCode: ffam.json.code,
     invite: fhh1.json.household.code,
   },
@@ -354,16 +354,16 @@ check('多余字段被忽略、自己的称呼仍正常返回', pnOther.status =
 // 密码：旧密码错 → 403；太短 → 400；成功后新密码能登录、旧密码不能、别的会话被踢
 const pwBad = await api('/api/auth/password', { method: 'POST', token: T2, body: { oldPassword: 'nope', newPassword: 'newpw123' } });
 check('旧密码不对被拒（403）', pwBad.status === 403, String(pwBad.status));
-const pwShort = await api('/api/auth/password', { method: 'POST', token: T2, body: { oldPassword: 'abc123', newPassword: '123' } });
+const pwShort = await api('/api/auth/password', { method: 'POST', token: T2, body: { oldPassword: 'Auth#2026x', newPassword: '123' } });
 check('新密码太短被拒（400）', pwShort.status === 400, String(pwShort.status));
 
-const padLogin = await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: 'abc123', device: 'pad2' } });
+const padLogin = await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: 'Auth#2026x', device: 'pad2' } });
 const T2b = padLogin.json.token;
-const pwOk = await api('/api/auth/password', { method: 'POST', token: T2, body: { oldPassword: 'abc123', newPassword: 'newpw123' } });
+const pwOk = await api('/api/auth/password', { method: 'POST', token: T2, body: { oldPassword: 'Auth#2026x', newPassword: 'newpw123' } });
 check('改密码成功', pwOk.status === 200 && pwOk.json.ok === true, JSON.stringify(pwOk.json));
 check('别的设备的会话被踢掉（401）', (await api('/api/state', { token: T2b })).status === 401);
 check('当前这台还登着（200）', (await api('/api/state', { token: T2 })).status === 200);
-check('旧密码不能再登录（401）', (await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: 'abc123' } })).status === 401);
+check('旧密码不能再登录（401）', (await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: 'Auth#2026x' } })).status === 401);
 const relogin = await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: 'newpw123' } });
 check('新密码能登录', relogin.status === 200 && Boolean(relogin.json.token), String(relogin.status));
 

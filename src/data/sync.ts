@@ -64,7 +64,7 @@ export async function pushRemote(
   events: Ev[],
   replace = false,
   ui?: UiDoc
-): Promise<{ ok: boolean; total?: number; added?: number; updated?: number; unauthorized?: boolean }> {
+): Promise<{ ok: boolean; total?: number; added?: number; updated?: number; unauthorized?: boolean; status?: number }> {
   if (!remoteAvailable()) return { ok: false };
   const path = API + (replace ? '?mode=replace' : '');
   const url = apiUrl(path);
@@ -80,7 +80,7 @@ export async function pushRemote(
       if (onUnauthorized) onUnauthorized();
       return { ok: false, unauthorized: true };
     }
-    if (!resp.ok) return { ok: false };
+    if (!resp.ok) return { ok: false, status: resp.status };
     const d = await resp.json();
     return { ok: Boolean(d.ok), total: d.total, added: d.added, updated: d.updated };
   } catch {

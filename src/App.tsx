@@ -25,7 +25,7 @@ import { Coop } from './pages/Coop';
 import { News } from './pages/News';
 import { StoryAll, StoryDetail, StoryMine, StoryToday } from './pages/Story';
 import { Tour } from './pages/Tour';
-import { GuestBar, WriteGate } from './ui/guest';
+import { GuestBar, ReadOnlyBar, WriteGate } from './ui/guest';
 import { PictureDetail, PictureList } from './pages/Picture';
 import { Setup } from './pages/Setup';
 import { hasProfile } from './data/seed';
@@ -239,6 +239,7 @@ function AppInner() {
       <Sidebar current={tab} path={path} onGo={go} />
       <main className="app">
         <GuestBar go={go} />
+        <ReadOnlyBar />
         {s.ready ? page : <Pulling pulling={s.pulling} hasLocal={hasProfile(s.profile)} />}
         <TabBar current={tab} onGo={go} />
         {/* 提示条放在 .app 里：fixed 定位要避开 .page 的入场动画（它带 transform，

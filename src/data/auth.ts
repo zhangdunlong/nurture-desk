@@ -18,7 +18,7 @@ import { apiUrl, demoteLane, laneOf, timeoutSignal } from './api';
 export type AuthUser = {
   username: string;
   displayName: string;
-  role: 'owner' | 'member';
+  role: 'owner' | 'member' | 'viewer';
   createdAt: string;
   lastSeenAt: string;
 };
@@ -339,7 +339,23 @@ export async function setRegCodeQuota(
 
 /** 角色/成员的展示口径 */export function roleLabel(role: string): string {
   if (role === 'owner') return '发起人';
+  if (role === 'viewer') return '只读成员';
   return '成员';
+}
+
+/** 发起人把同一家的成员切成只读（viewer）或普通成员（member） */
+export async function setMemberRole(
+  username: string,
+  role: 'member' | 'viewer',
+): Promise<{ ok: boolean; error: string; user: AuthUser | null }> {
+  const r = await call<{ user?: AuthUser; error?: string }>('/api/household/member-role', {
+    method: 'POST',
+    body: { username: username, role: role },
+  });
+  if (!r.ok || !r.data || !r.data.user) {
+    return { ok: false, error: r.error || '没改成，稍后再试', user: null };
+  }
+  return { ok: true, error: '', user: r.data.user };
 }
 
 /**

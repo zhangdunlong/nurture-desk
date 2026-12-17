@@ -213,7 +213,13 @@ export function makeId(): string {
  *  - loading：还没问完服务端，谁都不许写，避免「先写进本机、登进另一个家」的串账。
  */
 export function canWrite(): boolean {
+  if (state.phase === 'user' && state.user && state.user.role === 'viewer') return false;
   return state.phase === 'user' || state.phase === 'local';
+}
+
+/** 只读成员：能看同一份数据，写入口由数据层统一挡下（服务端也挡） */
+export function isViewer(): boolean {
+  return Boolean(state.phase === 'user' && state.user && state.user.role === 'viewer');
 }
 
 /**
@@ -243,6 +249,7 @@ let pushTimer: number | null = null;
 function schedulePush(): void {
   if (!remoteAvailable()) return;
   if (!getToken()) return; // 未登录不推；登录后由 loadData 统一补推
+  if (isViewer()) return; // 只读成员只落本机；服务端 /api/state 也会 403
   if (pushTimer !== null) window.clearTimeout(pushTimer);
   pushTimer = window.setTimeout(function () {
     pushTimer = null;
@@ -250,7 +257,11 @@ function schedulePush(): void {
       if (r.ok) {
         state = { ...state, storage: 'synced', lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
         emit();
+        return;
       }
+      /* 开着页面时被发起人改成只读：服务端开始 403。立刻刷新账号状态，
+         让界面切到只读提示条，后面的写入口由数据层挡下。 */
+      if (r.status === 403) void refreshHousehold();
     });
   }, 600);
 }
@@ -275,6 +286,13 @@ export async function initStore(): Promise<void> {
     state = { ...state, phase: 'anon', user: null, ready: false, syncing: false };
     emit();
   });
+
+  // 从后台切回前台：顺手核对一次账号状态（发起人可能刚把成员改成只读/改回成员）
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && state.phase === 'user') void refreshHousehold();
+    });
+  }
 
   /* 链路校正放后台：先按上次成功的那条把第一屏发出去，探到更快的
      再静默切过去。「我的」页会显示当前走的是哪条。 */
@@ -454,6 +472,7 @@ export function switchLane(base: string): void {
  *    失败也不提示——服务端每 6 小时自己会跑一轮，这次没成下次补上。
  */
 function scheduleCloudSync(): void {
+  if (isViewer()) return; // 只读成员不传照片、不触发归档/云盘同步
   /* 照片也走这条后台线：登录后先把「这台设备还没传上去的」补传、
      再把清单拉回本地——不然刚换的手机打开产检节点是空相册，
      而照片其实一直在服务端。同样不 await：传图比记录慢得多。 */
@@ -660,7 +679,8 @@ export async function syncNow(): Promise<void> {
       // 忽略
     }
   }
-  await pushRemote(state.profile, pushableEvents(), false, state.ui);
+  /* 只读成员只拉不推：上面的合并已经把远端最新拿到本地，推也只会 403 */
+  if (!isViewer()) await pushRemote(state.profile, pushableEvents(), false, state.ui);
   state = {
     ...state,
     syncing: false,
@@ -703,12 +723,22 @@ async function commitUi(next: UiDoc): Promise<void> {
   } catch {
     // 本机写不进去就留在内存里，联网后照常随推送上报
   }
+  /* 只读成员只落本机（schedulePush 会跳过），改回成员后自然接着推 */
   schedulePush();
+}
+
+/**
+ * 界面布局属于「这台设备怎么摆」，只读成员也可以调自己的显隐/排序（只落本机，
+ * 不会推成记录）；但家里共享布局仍只允许发起人写（layoutScopeAllowed 再拦一次）。
+ */
+function blockLayoutWrite(what: string): boolean {
+  if (isViewer()) return false;
+  return blockWrite(what);
 }
 
 /** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序，否则模板看不出效果 */
 export async function setLayoutRole(role: RoleKey): Promise<void> {
-  if (blockWrite('切换界面模板')) return;
+  if (blockLayoutWrite('切换界面模板')) return;
   const key = layoutUserKey();
   const now = new Date().toISOString();
   const nextUser = {
@@ -726,7 +756,7 @@ export async function setLayoutVisible(
   visible: boolean,
   scope: LayoutScope = 'user'
 ): Promise<void> {
-  if (blockWrite('调整界面入口')) return;
+  if (blockLayoutWrite('调整界面入口')) return;
   if (!layoutScopeAllowed(scope)) return;
   const now = new Date().toISOString();
   if (scope === 'family') {
@@ -753,7 +783,7 @@ export async function setLayoutVisible(
 
 /** 整组重排：ids 是这一组调整后的完整顺序，按 0,10,20… 写成 order */
 export async function setLayoutOrder(ids: string[], scope: LayoutScope = 'user'): Promise<void> {
-  if (blockWrite('调整入口顺序')) return;
+  if (blockLayoutWrite('调整入口顺序')) return;
   if (!layoutScopeAllowed(scope)) return;
   const now = new Date().toISOString();
   if (scope === 'family') {
@@ -784,7 +814,7 @@ export async function setLayoutOrder(ids: string[], scope: LayoutScope = 'user')
 
 /** 恢复默认：个人范围连角色模板一并回到「通用」；家庭范围只清家庭覆盖 */
 export async function resetLayout(scope: LayoutScope = 'user'): Promise<void> {
-  if (blockWrite('恢复默认布局')) return;
+  if (blockLayoutWrite('恢复默认布局')) return;
   if (!layoutScopeAllowed(scope)) return;
   const now = new Date().toISOString();
   const by = state.user ? state.user.username : undefined;

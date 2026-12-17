@@ -7,8 +7,9 @@ import {
   useApp,
   useOfflineMode,
 } from '../data/store';
-import { fetchHousehold, roleLabel, EVENT_LABEL, rotateInvite, fetchRegCodes, createRegCode, setRegCodeQuota, REG_CODE_MAX_USES, saveHouseholdName, type Household, type RegCode } from '../data/auth';
+import { fetchHousehold, roleLabel, setMemberRole, EVENT_LABEL, rotateInvite, fetchRegCodes, createRegCode, setRegCodeQuota, REG_CODE_MAX_USES, saveHouseholdName, type Household, type RegCode } from '../data/auth';
 import { SectionHead, Sheet, Disclaimer } from '../ui/components';
+import { toast } from '../ui/toast';
 import { Icon } from '../ui/icons';
 import { fmtDot } from '../lib/date';
 import { buildInviteUrl } from '../lib/invite';
@@ -397,6 +398,21 @@ export function Coop() {
     setEditHh(true);
   }
 
+  /** 发起人切换成员权限：成员 ⇄ 只读（只读能看全部记录/知识，写入口被服务端挡住） */
+  async function toggleMemberRole(m: { username: string; displayName: string; role: string }) {
+    if (!isOwner || m.role === 'owner') return;
+    const next: 'member' | 'viewer' = m.role === 'viewer' ? 'member' : 'viewer';
+    const r = await setMemberRole(m.username, next);
+    if (!r.ok) {
+      toast(r.error || '没改成，稍后再试');
+      return;
+    }
+    await refreshHousehold();
+    const h = await fetchHousehold();
+    if (h) setHh(h);
+    toast(next === 'viewer' ? '已把「' + m.displayName + '」设为只读' : '已把「' + m.displayName + '」改回成员');
+  }
+
   async function saveHhName() {
     const v = hhNameDraft.trim();
     if (!v) {
@@ -693,8 +709,19 @@ export function Coop() {
                       @{m.username} · 加入于 {fmtDot(m.createdAt.slice(0, 10))}
                     </span>
                   </span>
-                  <span className="row__trail">
+                  <span className="row__trail coop__member-acts">
                     <span className={'badge badge--' + (m.role === 'owner' ? 'ok' : 'muted')}>{roleLabel(m.role)}</span>
+                    {isOwner && m.role !== 'owner' ? (
+                      <button
+                        className="btn btn--sm coop__member-role"
+                        type="button"
+                        data-member-role={m.username}
+                        data-member-role-next={m.role === 'viewer' ? 'member' : 'viewer'}
+                        onClick={() => void toggleMemberRole(m)}
+                      >
+                        {m.role === 'viewer' ? '改回成员' : '设为只读'}
+                      </button>
+                    ) : null}
                   </span>
                 </div>
               );

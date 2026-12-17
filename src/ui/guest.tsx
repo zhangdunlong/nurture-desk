@@ -41,6 +41,28 @@ export function GuestBar({ go }: { go: (path: string) => void }) {
 }
 
 /**
+ * 只读成员（viewer）的常驻说明条：能看同一份数据，写操作会被数据层挡下。
+ * 和 GuestBar / WriteGate 分开三块，各说各的状态，避免「游客态」文案串到已登录账号上。
+ */
+export function ReadOnlyBar() {
+  const s = useApp();
+  if (!(s.phase === 'user' && s.user && s.user.role === 'viewer')) return null;
+  return (
+    <div className="guestbar guestbar--viewer" data-readonly-bar="1">
+      <span className="guestbar__icon">
+        <Icon name="lock" size={16} />
+      </span>
+      <span className="guestbar__text">
+        <strong>只读成员</strong>
+        <span className="guestbar__sub">
+          {s.user.displayName || s.user.username} 可查看全部记录与知识；要新增或修改，请让发起人在「双亲协作 › 家庭成员」里改回成员。
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
  * 被挡下时的提示条：说清楚「哪件事没做成」和「怎么才能做」。
  *
  * 计时用 5.2 秒而不是 3 秒：这句话有三十多个字，手机上读完要两三秒，
@@ -48,6 +70,7 @@ export function GuestBar({ go }: { go: (path: string) => void }) {
  */
 export function WriteGate({ go }: { go: (path: string) => void }) {
   const s = useApp();
+  const viewer = Boolean(s.phase === 'user' && s.user && s.user.role === 'viewer');
   const [tick, setTick] = useState(0);
   const [what, setWhat] = useState('');
 
@@ -67,6 +90,19 @@ export function WriteGate({ go }: { go: (path: string) => void }) {
   );
 
   if (!tick || !what) return null;
+
+  if (viewer) {
+    return (
+      <div className="gate" role="status" aria-live="polite" data-blocked={what} data-viewer-gate="1">
+        <span className="gate__icon">
+          <Icon name="lock" size={17} />
+        </span>
+        <span className="gate__text">
+          「{what}」没做成：当前账号是只读成员，只能查看，不能新增或修改。
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="gate" role="status" aria-live="polite" data-blocked={what}>

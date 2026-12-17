@@ -336,6 +336,19 @@
   font-weight: 500;
 }
 
+/* 家庭成员行右侧：角色徽章 + 发起人的「设为只读 / 改回成员」 */
+.coop__member-acts {
+  display: flex;
+  align-items: center;
+}
+
+.coop__member-role {
+  min-height: 36px;
+  padding: 0 10px;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
 /* 邀请码：六个格子分开显示，方便念给对方听 */
 .coop__code {
   display: flex;
