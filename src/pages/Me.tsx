@@ -10,6 +10,9 @@ import {
 } from '../data/archive';
 import type { CloudStatus } from '../data/archive';
 import { Disclaimer, SectionHead, Sheet } from '../ui/components';
+import { LayoutSheet } from '../ui/layout-sheet';
+import { useLayout } from '../ui/layout-hook';
+import { LAYOUT_MODULES, ROLE_TEMPLATES } from '../lib/layout/core';
 import { BabySheet, NameSheet, PasswordSheet, ProfileSheet } from '../ui/edit-sheets';
 import { roleLabel } from '../data/auth';
 import { PreviewCard } from '../ui/preview';
@@ -39,6 +42,11 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const [editProfile, setEditProfile] = useState(false);
   const [editName, setEditName] = useState(false);
   const [editPw, setEditPw] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const layout = useLayout();
+  const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
+    return !m.locked && !m.protected && !layout.show(m.id);
+  }).length;
   /** 宝宝档案：baby 为空 = 新建，有值 = 改这个宝宝 */
   const [babyOpen, setBabyOpen] = useState(false);
   const [editBaby, setEditBaby] = useState<BabyInfo | null>(null);
@@ -322,6 +330,30 @@ export function Me({ go }: { go?: (p: string) => void }) {
           )}
         </div>
       ) : null}
+
+      <div className="section" data-layout-section="1">
+        <SectionHead
+          title="工作台与界面"
+          sub={s.user && s.user.role === 'owner' ? '角色模板 · 入口显隐与排序 · 可设家庭布局' : '角色模板 · 入口显隐与排序'}
+        />
+        <div className="card card--flush">
+          <button className="row" type="button" data-layout-open="1" onClick={() => setLayoutOpen(true)}>
+            <span className="row__icon">
+              <Icon name="edit" size={18} />
+            </span>
+            <span className="row__body">
+              <span className="row__title">界面与入口</span>
+              <span className="row__sub">
+                当前模板：{ROLE_TEMPLATES[layout.role].label}
+                {hiddenByLayout ? ' · 已隐藏 ' + hiddenByLayout + ' 项' : ' · 全部入口可见'}
+              </span>
+            </span>
+            <span className="row__trail">
+              <Icon name="chevron" size={16} />
+            </span>
+          </button>
+        </div>
+      </div>
 
       <div className="section">
         <SectionHead title="关于这个产品" sub="想推荐给朋友，把这一页发过去" />
@@ -664,6 +696,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
       {editProfile ? <ProfileSheet onClose={() => setEditProfile(false)} /> : null}
       {editName ? <NameSheet onClose={() => setEditName(false)} /> : null}
       {editPw ? <PasswordSheet onClose={() => setEditPw(false)} /> : null}
+      <LayoutSheet open={layoutOpen} onClose={() => setLayoutOpen(false)} />
       {babyOpen ? <BabySheet baby={editBaby} onClose={() => setBabyOpen(false)} /> : null}
       <TrashSheet open={trash} onClose={() => setTrash(false)} />
 

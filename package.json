@@ -46,7 +46,9 @@
     "check:stepper": "node scripts/stepper-check.mjs",
     "check:swipe": "node scripts/swipe-check.mjs",
     "check:toast": "node scripts/toast-check.mjs",
-    "check:motion": "node scripts/motion-check.mjs"
+    "check:motion": "node scripts/motion-check.mjs",
+    "check:layout": "node scripts/layout-check.mjs",
+    "check:layout-api": "node scripts/layout-api-check.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

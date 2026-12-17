@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from './icons';
 // 循环引用（components ⇄ preview）是安全的：两边都只在渲染期调用函数声明，模块初始化期不互相取值
 import { PreviewChip } from './preview';
@@ -8,6 +8,7 @@ import { fmtDot, todayYMD } from '../lib/date';
 import { copyToClipboard } from '../lib/clipboard';
 import { useApp } from '../data/store';
 import { roleLabel } from '../data/auth';
+import { useLayout } from './layout-hook';
 
 export const DISCLAIMER = '本工具仅作记录与科普参考，不构成医疗建议；任何异常请以来院面诊为准。';
 
@@ -673,6 +674,24 @@ const SIDE_EXTRA = [
 ];
 
 /**
+ * 侧栏分组顺序：分组名与 core.ts 的 LAYOUT_GROUPS 一致，顺序固定；
+ * 组内各项按用户的显隐/排序配置过滤（默认全部可见、原顺序）。
+ * 「工作台」固定 5 项，不参与配置。
+ */
+const SIDE_GROUPS: { title: string; items: { key: string; label: string; icon: string; path: string }[]; fixed?: boolean }[] = [
+  { title: '工作台', items: NAV_ITEMS, fixed: true },
+  { title: '分娩与产褥', items: BIRTH_TABS },
+  { title: '新生儿', items: NB_TABS },
+  { title: '月子', items: MEAL_TABS },
+  { title: '婴儿成长', items: GROWTH_TABS },
+  { title: '准备与采购', items: PICK_TABS },
+  { title: '故事 · 睡前', items: STORY_TABS },
+  { title: '取名 · 民俗', items: NAME_TABS },
+  { title: '账号与协作', items: COOP_TABS },
+  { title: '参考与支持', items: SIDE_EXTRA },
+];
+
+/**
  * 模块内子导航。移动端隐藏侧边栏，子页之间必须有一条可切换的条，
  * 否则从「今日」进入「喂养」后无法回到同模块其他页（只能靠浏览器后退）。
  *
@@ -764,6 +783,7 @@ export function Sidebar({
   /* 高亮判断只看基路径：深链会带查询串（/metrics?node=nt），
      拿整串去比会让侧栏在深链页上一条都不亮。 */
   const basePath = path.split('?')[0];
+  const view = useLayout();
   return (
     <aside className="sidebar" aria-label="侧边导航">
       <div className="sidebar__brand">
@@ -774,195 +794,33 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="sidebar__group">工作台</div>
-      <nav className="sidebar__nav">
-        {NAV_ITEMS.map(function (t) {
-          const on = current === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">分娩与产褥</div>
-      <nav className="sidebar__nav">
-        {BIRTH_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">新生儿</div>
-      <nav className="sidebar__nav">
-        {NB_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">月子</div>
-      <nav className="sidebar__nav">
-        {MEAL_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">婴儿成长</div>
-      <nav className="sidebar__nav">
-        {GROWTH_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">准备与采购</div>
-      <nav className="sidebar__nav">
-        {PICK_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">故事 · 睡前</div>
-      <nav className="sidebar__nav">
-        {STORY_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">取名 · 民俗</div>
-      <nav className="sidebar__nav">
-        {NAME_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">账号与协作</div>
-      <nav className="sidebar__nav">
-        {COOP_TABS.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar__group">参考与支持</div>
-      <nav className="sidebar__nav">
-        {SIDE_EXTRA.map(function (t) {
-          const on = basePath === t.path;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-              onClick={() => onGo(t.path)}
-              aria-current={on ? 'page' : undefined}
-            >
-              <Icon name={t.icon} size={19} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {SIDE_GROUPS.map(function (g) {
+        // 工作台（底栏 5 项）固定；其余分组按当前用户的显隐/排序过滤
+        const items = g.fixed ? g.items : view.arrange(g.items);
+        if (!items.length) return null;
+        return (
+          <Fragment key={g.title}>
+            <div className="sidebar__group">{g.title}</div>
+            <nav className="sidebar__nav">
+              {items.map(function (t) {
+                const on = g.fixed ? current === t.key : basePath === t.path;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
+                    onClick={() => onGo(t.path)}
+                    aria-current={on ? 'page' : undefined}
+                  >
+                    <Icon name={t.icon} size={19} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </Fragment>
+        );
+      })}
 
       <div className="sidebar__foot">
         <div className="sidebar__foot-title">

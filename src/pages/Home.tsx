@@ -9,6 +9,8 @@ import { stateLabel } from '../lib/schedule';
 import { Disclaimer, EvidenceBadge, Ring, SectionHead, SourceChip, StateBadge, todayLabel } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { PreviewChip } from '../ui/preview';
+import { AllEntriesSheet } from '../ui/layout-sheet';
+import { useLayout } from '../ui/layout-hook';
 import { KNOWLEDGE } from '../knowledge/items';
 import { flagsOf } from '../lib/redflags';
 import { STAGE_SPANS, ageLabel, pickStage } from '../lib/growth/core';
@@ -189,6 +191,39 @@ export function Home({ go }: { go: (path: string) => void }) {
   /* 阶段判定只在这里做一次，后面的首屏、指标块、下一步、快捷记录都从 ph 取，
      避免「某一块还是孕期、某一块已经产后」这种拼接错位。 */
   const ph = homePhase({ bornAt: bornReal, edd: g.edd, today: s.today, previewDate: s.previewDate });
+
+  /* 入口网格：按当前角色/显隐配置过滤排序（默认全部可见、阶段只调整先后）。
+     每个入口 key 与 LAYOUT_MODULES 的 id 对齐，配置页里开关的就是这些。 */
+  const layout = useLayout();
+  const [allOpen, setAllOpen] = useState(false);
+  const allEntries = [
+    {
+      key: 'birth',
+      title: '分娩与产褥',
+      icon: 'heart',
+      path: '/birth',
+      sub: ph.kind === 'pregnancy' ? '入院信号 · 记录' : '恶露 · 伤口 · 体温',
+    },
+    { key: 'birth-nanny', title: '请月嫂', icon: 'user', path: '/birth/nanny', sub: '12 道面试题 · 红旗' },
+    { key: 'birth-checkup', title: '42 天复查', icon: 'calendarCheck', path: '/birth/checkup', sub: '妈妈 12 · 宝宝 11' },
+    { key: 'nb', title: '新生儿喂养', icon: 'baby', path: '/nb', sub: '喂养 · 黄疸 · 尿便' },
+    { key: 'growth', title: '婴儿成长', icon: 'activity', path: '/growth', sub: gSub },
+    { key: 'meal', title: '月子餐', icon: 'clock', path: '/meal', sub: '42 天六餐 · 采购' },
+    { key: 'pick', title: '选品清单', icon: 'file', path: '/pick', sub: '必需项 · 安全标准 · 别买' },
+    { key: 'name', title: '八字取名', icon: 'moon', path: '/name', sub: '四柱排盘 · 取字' },
+    { key: 'coop', title: '双亲协作', icon: 'users', path: '/coop', sub: s.user ? '已登录 · 共用记录' : '邀请码 · 仅本机' },
+    {
+      key: 'story',
+      title: '睡前故事',
+      icon: 'book',
+      path: '/story',
+      sub: '胎教到 6 岁 · 今天 3 篇 · 另有长篇',
+      wide: true,
+      badge: '每天换',
+    },
+  ];
+  const entries = layout.arrangeHome(allEntries);
+  const hiddenEntries = allEntries.length - entries.length;
 
   return (
     <div className="page page--home">
@@ -523,102 +558,32 @@ export function Home({ go }: { go: (path: string) => void }) {
       <div className="section">
         <SectionHead title="更多功能" sub="按当前阶段可进" />
         <div className="entries">
-          <button className="entry" type="button" onClick={() => go('/birth')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="heart" size={18} />
-              </span>
-              <span className="entry__title">分娩与产褥</span>
-            </span>
-            <span className="entry__sub">
-                {ph.kind === 'pregnancy' ? '入院信号 · 记录' : '恶露 · 伤口 · 体温'}
-              </span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/birth/nanny')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="user" size={18} />
-              </span>
-              <span className="entry__title">请月嫂</span>
-            </span>
-            <span className="entry__sub">12 道面试题 · 红旗</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/birth/checkup')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="calendarCheck" size={18} />
-              </span>
-              <span className="entry__title">42 天复查</span>
-            </span>
-            <span className="entry__sub">妈妈 12 · 宝宝 11</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/nb')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="baby" size={18} />
-              </span>
-              <span className="entry__title">新生儿喂养</span>
-            </span>
-            <span className="entry__sub">喂养 · 黄疸 · 尿便</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/growth')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="activity" size={18} />
-              </span>
-              <span className="entry__title">婴儿成长</span>
-            </span>
-            <span className="entry__sub">{gSub}</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/meal')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="clock" size={18} />
-              </span>
-              <span className="entry__title">月子餐</span>
-            </span>
-            <span className="entry__sub">42 天六餐 · 采购</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/pick')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="file" size={18} />
-              </span>
-              <span className="entry__title">选品清单</span>
-            </span>
-            <span className="entry__sub">必需项 · 安全标准 · 别买</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/name')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="moon" size={18} />
-              </span>
-              <span className="entry__title">八字取名</span>
-            </span>
-            <span className="entry__sub">四柱排盘 · 取字</span>
-          </button>
-          <button className="entry" type="button" onClick={() => go('/coop')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="users" size={18} />
-              </span>
-              <span className="entry__title">双亲协作</span>
-            </span>
-            <span className="entry__sub">{s.user ? '已登录 · 共用记录' : '邀请码 · 仅本机'}</span>
-          </button>
-          {/* 故事独占一行：它是这个站里唯一「不为完成任务、只是陪孩子」的入口。
-              挤在两列网格里会被读成又一个待办；9 格奇数也会在右下留个洞。 */}
-          <button className="entry entry--wide" type="button" onClick={() => go('/story')}>
-            <span className="entry__head">
-              <span className="entry__icon">
-                <Icon name="book" size={18} />
-              </span>
-              <span className="entry__title">睡前故事</span>
-              <span className="entry__badge">每天换</span>
-            </span>
-            <span className="entry__sub">胎教到 6 岁 · 今天 3 篇 · 另有长篇</span>
-          </button>
+          {entries.map(function (e) {
+            return (
+              <button
+                key={e.key}
+                className={'entry' + (e.wide ? ' entry--wide' : '')}
+                type="button"
+                data-entry={e.key}
+                onClick={() => go(e.path)}
+              >
+                <span className="entry__head">
+                  <span className="entry__icon">
+                    <Icon name={e.icon} size={18} />
+                  </span>
+                  <span className="entry__title">{e.title}</span>
+                  {e.badge ? <span className="entry__badge">{e.badge}</span> : null}
+                </span>
+                <span className="entry__sub">{e.sub}</span>
+              </button>
+            );
+          })}
         </div>
+        {hiddenEntries > 0 ? (
+          <button className="btn btn--block mt2" type="button" data-all-entries="1" onClick={() => setAllOpen(true)}>
+            全部功能（还有 {hiddenEntries} 个入口已收起）
+          </button>
+        ) : null}
       </div>
 
       {/* 知识区 */}
@@ -670,6 +635,7 @@ export function Home({ go }: { go: (path: string) => void }) {
       </div>
 
       <Disclaimer />
+      <AllEntriesSheet open={allOpen} onClose={() => setAllOpen(false)} go={go} />
     </div>
   );
 }

@@ -3612,3 +3612,166 @@ a.row {
   /* 侧滑操作行的弹簧由 JS 逐帧采样（swipe-row.tsx 里读同一个媒体查询直接落位），
      不在这段 CSS 里，所以这里没有它的规则。 */
 }
+
+/* ---------- 界面与入口配置（角色模板 / 显隐 / 排序） ---------- */
+.layout-set__block {
+  margin-bottom: 14px;
+}
+.layout-set__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.layout-set__desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+  margin: 6px 0;
+}
+.layout-set__roles {
+  margin-top: 8px;
+}
+.layout-set__scope {
+  margin-top: 4px;
+}
+.layout-set__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.layout-set__count {
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-right: 10px;
+}
+.layout-group {
+  margin-top: 12px;
+}
+.layout-group__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin: 0 0 4px 2px;
+}
+.layout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.layout-row:last-child {
+  border-bottom: none;
+}
+.layout-row--off .layout-row__title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.layout-row__main {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  margin-right: 8px;
+  cursor: pointer;
+}
+.layout-row--locked .layout-row__main {
+  cursor: default;
+}
+.layout-row__main input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0 9px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+.layout-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.layout-row__title {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.35;
+}
+.layout-row__sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.35;
+}
+.layout-row__acts {
+  display: flex;
+  flex: 0 0 auto;
+}
+.layout-row__acts .layout-row__btn + .layout-row__btn {
+  margin-left: 6px;
+}
+.layout-row__btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.layout-row__btn:active:not(:disabled) {
+  background: var(--sunken);
+}
+.layout-row__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.layout-all__group {
+  margin-bottom: 14px;
+}
+.layout-all__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin: 0 0 6px 2px;
+}
+.layout-all__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.layout-all__item {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.layout-all__item svg {
+  flex: 0 0 auto;
+  margin-right: 6px;
+}
+.layout-all__item:active {
+  background: var(--sunken);
+}
+.layout-all__item--off {
+  border-style: dashed;
+  color: var(--text-3);
+}
+.layout-all__tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+

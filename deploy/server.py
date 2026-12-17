@@ -105,8 +105,25 @@ INDEX = "index.html"
 
 STATE_LOCK = threading.Lock()
 AUTH_LOCK = threading.Lock()
+EMPTY_UI = {"family": {"overrides": {}, "updatedAt": ""}, "users": {}}
 EMPTY_STATE = {"format": "nurture-desk-state", "schemaVersion": 1,
-               "profile": None, "events": [], "updatedAt": ""}
+               "profile": None, "events": [], "ui": EMPTY_UI, "updatedAt": ""}
+
+# 界面入口白名单：必须与前端 src/lib/layout/core.ts 的 LAYOUT_MODULES 同口径。
+# 只存「可配置」的入口（底栏 5 个固定 + 红线/依据/来源/协作 受保护，不接受覆盖）。
+LAYOUT_IDS = frozenset((
+    "birth", "birth-log", "birth-checkup", "birth-nanny", "birth-signals",
+    "nb", "nb-feed", "nb-sleep", "nb-diaper", "nb-growth", "nb-care",
+    "nb-check", "nb-shift", "nb-plan", "nb-know",
+    "meal", "meal-plan", "meal-list",
+    "growth", "growth-chart", "growth-mile", "growth-food", "growth-vac", "growth-know",
+    "pick",
+    "story", "story-all", "story-mine", "story-picture",
+    "name",
+    "tour", "metrics", "news",
+))
+LAYOUT_ROLES = frozenset(("", "general", "mom", "partner", "grandparent", "nanny"))
+LAYOUT_MAX_OVERRIDES = 200
 
 # 写入配额。前端一次只推增量（几条到几十条），5000 已经覆盖「批量导入整年账单」
 # 这种极端用法；再往上就没有正当理由了 —— 一个登录用户拿 8MB 的 JSON
@@ -343,7 +360,97 @@ def read_state(hid=""):
     d = _read_json(state_path(hid), EMPTY_STATE)
     if not isinstance(d.get("events"), list):
         return dict(EMPTY_STATE)
+    if not isinstance(d.get("ui"), dict):
+        # 老 state.json 没有 ui：读的时候补一个空的，不改写文件
+        d = dict(d)
+        d["ui"] = {"family": {"overrides": {}, "updatedAt": ""}, "users": {}}
     return d
+
+
+def _clean_layout_overrides(raw):
+    """只收已知入口的 visible(bool) / order(数值)，其余键与非法值统统丢弃。"""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        if len(out) >= LAYOUT_MAX_OVERRIDES:
+            break
+        if not isinstance(k, str) or k not in LAYOUT_IDS or not isinstance(v, dict):
+            continue
+        item = {}
+        if isinstance(v.get("visible"), bool):
+            item["visible"] = v["visible"]
+        o = v.get("order")
+        if isinstance(o, (int, float)) and not isinstance(o, bool):
+            if o == o and abs(o) < 1e9:
+                item["order"] = max(0, min(9999, int(round(o))))
+        if item:
+            out[k] = item
+    return out
+
+
+def _clean_layout_scope(raw, with_role=False):
+    """规整一个范围的覆盖；不是 dict 返回 None（不覆盖已有值）。"""
+    if not isinstance(raw, dict):
+        return None
+    out = {
+        "overrides": _clean_layout_overrides(raw.get("overrides")),
+        "updatedAt": str(raw.get("updatedAt") or "")[:64],
+    }
+    if with_role:
+        r = raw.get("role", "")
+        out["role"] = r if isinstance(r, str) and r in LAYOUT_ROLES else ""
+    if isinstance(raw.get("by"), str) and raw.get("by"):
+        out["by"] = raw["by"][:64]
+    return out
+
+
+def _merge_ui(current_raw, incoming_raw, name, is_owner, stamp):
+    """界面布局合并：家庭布局（仅发起人写）与每用户覆盖（只认自己的）各自按 updatedAt 取新。
+
+    为什么分两段而不是整块覆盖：发起人改了家庭布局、成员同时在改自己的显隐，
+    两边推送的是同一份 ui 文档；整块覆盖会让后推的人把对方那半边冲掉。
+    成员推送里的 family 段一律忽略，其他用户的条目也一律忽略（越权防护）。
+    """
+    cur = current_raw if isinstance(current_raw, dict) else {}
+    cur_family_raw = cur.get("family") if isinstance(cur.get("family"), dict) else {}
+    cur_family = _clean_layout_scope(cur_family_raw) or {"overrides": {}, "updatedAt": ""}
+    cur_users_raw = cur.get("users") if isinstance(cur.get("users"), dict) else {}
+    users = {}
+    for uname, uval in cur_users_raw.items():
+        if not isinstance(uname, str) or not uname or len(uname) > 64:
+            continue
+        sc = _clean_layout_scope(uval, with_role=True)
+        if sc is not None:
+            users[uname] = sc
+    inc = incoming_raw if isinstance(incoming_raw, dict) else {}
+
+    family = cur_family
+    inc_family = inc.get("family")
+    if is_owner and isinstance(inc_family, dict):
+        nf = _clean_layout_scope(inc_family)
+        if nf is not None:
+            if not nf["updatedAt"]:
+                nf["updatedAt"] = stamp
+            cur_ts = str(cur_family.get("updatedAt") or "")
+            if (not cur_family_raw
+                    or nf["updatedAt"] > cur_ts
+                    or (nf["updatedAt"] == cur_ts and (nf["overrides"] or not cur_family.get("overrides")))):
+                nf["by"] = name
+                family = nf
+
+    inc_users = inc.get("users")
+    if isinstance(inc_users, dict) and isinstance(inc_users.get(name), dict):
+        nm = _clean_layout_scope(inc_users[name], with_role=True)
+        if nm is not None:
+            if not nm["updatedAt"]:
+                nm["updatedAt"] = stamp
+            old = users.get(name)
+            if old is None or nm["updatedAt"] > str(old.get("updatedAt") or ""):
+                nm["by"] = name
+                users[name] = nm
+
+    return {"family": family, "users": users}
 
 
 def write_state(d, hid=""):
@@ -2129,10 +2236,19 @@ class Handler(BaseHTTPRequestHandler):
             old_profile = current.get("profile")
             new_profile = incoming.get("profile")
             profile = self._pick_profile(old_profile, new_profile)
+            # 界面布局：家庭布局只有发起人能写；每用户覆盖只认调用者自己的条目
+            ui = _merge_ui(
+                current.get("ui"),
+                incoming.get("ui"),
+                name,
+                users["users"][name].get("role") == "owner",
+                stamp,
+            )
 
             merged = dict(current)
             merged["format"] = "nurture-desk-state"
             merged["schemaVersion"] = 1
+            merged["ui"] = ui
             merged["profile"] = profile
             if len(by_id) > MAX_EVENTS_TOTAL:
                 self._json(413, {"ok": False,

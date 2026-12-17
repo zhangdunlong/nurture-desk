@@ -6,12 +6,15 @@
 import type { Ev, Profile } from './db';
 import { authHeader } from './auth';
 import { apiUrl, demoteLane, laneOf } from './api';
+import type { UiDoc } from '../lib/layout/core';
 
 export interface RemoteState {
   format: string;
   schemaVersion: number;
   profile: Profile | null;
   events: Ev[];
+  /** 界面布局：家庭布局 + 每用户覆盖（老服务端没有这个字段） */
+  ui?: UiDoc | null;
   updatedAt: string;
 }
 
@@ -59,16 +62,19 @@ export async function pullRemote(): Promise<RemoteState | null> {
 export async function pushRemote(
   profile: Profile,
   events: Ev[],
-  replace = false
+  replace = false,
+  ui?: UiDoc
 ): Promise<{ ok: boolean; total?: number; added?: number; updated?: number; unauthorized?: boolean }> {
   if (!remoteAvailable()) return { ok: false };
   const path = API + (replace ? '?mode=replace' : '');
   const url = apiUrl(path);
   try {
+    const body: Record<string, unknown> = { profile: profile, events: events };
+    if (ui) body.ui = ui;
     const resp = await fetch(url, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeader()),
-      body: JSON.stringify({ profile: profile, events: events }),
+      body: JSON.stringify(body),
     });
     if (resp.status === 401) {
       if (onUnauthorized) onUnauthorized();

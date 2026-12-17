@@ -6,6 +6,17 @@ import { defaultProfile, hasProfile } from './seed';
 import { favIds, toldOf, STORY_FAV, STORY_TOLD, type Told } from '../lib/story/marks';
 import { feeOfEvent, type FeeRec } from '../lib/fee';
 import { mergeEvents, pullRemote, pushRemote, remoteAvailable, setUnauthorizedHandler } from './sync';
+import {
+  adoptLocalUi,
+  cleanUi,
+  emptyUi,
+  hasUi,
+  mergeUi,
+  uiStamp,
+  type LayoutOverride,
+  type RoleKey,
+  type UiDoc,
+} from '../lib/layout/core';
 import { initApi, lanes, useLane } from './api';
 import { addTombstone, removeTombstone, splitTrash } from '../lib/trash';
 import {
@@ -85,6 +96,11 @@ export interface AppState {
    * pulling 是「本机已经读了，还在等服务端那份」。前者只能等，后者可以让人先进入。
    */
   pulling: boolean;
+  /**
+   * 界面入口布局：家庭布局（发起人）+ 每用户覆盖（角色模板/显隐/排序）。
+   * 本机 IndexedDB kv 存一份，登录后随 /api/state 与云端按 updatedAt 合并。
+   */
+  ui: UiDoc;
 }
 
 
@@ -122,6 +138,7 @@ let state: AppState = {
   blocked: 0,
   blockedWhat: '',
   pulling: false,
+  ui: emptyUi(),
 };
 
 /**
@@ -229,7 +246,7 @@ function schedulePush(): void {
   if (pushTimer !== null) window.clearTimeout(pushTimer);
   pushTimer = window.setTimeout(function () {
     pushTimer = null;
-    void pushRemote(state.profile, pushableEvents()).then(function (r) {
+    void pushRemote(state.profile, pushableEvents(), false, state.ui).then(function (r) {
       if (r.ok) {
         state = { ...state, storage: 'synced', lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
         emit();
@@ -321,21 +338,30 @@ export async function initStore(): Promise<void> {
 async function loadData(withRemote: boolean): Promise<void> {
   let localEvents: Ev[] = [];
   let saved: Profile | null = null;
+  let savedUi: UiDoc = emptyUi();
   let localOk = true;
   try {
     const rows = await readAll<{ key: string; value: Profile }>('profile');
     saved = rows.length ? rows[0].value : null;
     localEvents = await readAll<Ev>('events');
+    const kvRows = await readAll<{ key: string; value: UiDoc }>('kv');
+    for (let i = 0; i < kvRows.length; i++) {
+      if (kvRows[i] && kvRows[i].key === 'ui') savedUi = cleanUi(kvRows[i].value);
+    }
   } catch (err) {
     localOk = false;
     if (err instanceof Error) console.warn('本地存储不可用，已切内存模式：' + err.message);
   }
 
   const remote = withRemote ? await pullRemote() : null;
-  if (remote && (remote.events.length || remote.profile)) {
-    // 服务端有数据：事件按 id 合并，档案按修改时间取新
+  const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
+  if (remote && (remote.events.length || remote.profile || (remoteUi && hasUi(remoteUi)))) {
+    // 服务端有数据：事件按 id 合并，档案按修改时间取新，界面布局按范围各自取新
     const merged = mergeEvents(localEvents, remote.events);
     const profile = pickProfile(saved, remote.profile);
+    let ui = remoteUi ? mergeUi(savedUi, remoteUi) : savedUi;
+    const adopted = state.user ? adoptLocalUi(ui, state.user.username) : { ui: ui, changed: false };
+    ui = adopted.ui;
     // 合并结果里既有活着的也有墓碑：分开存，墓碑只进回收站，不进 events
     const split = splitTrash(merged.events);
     state = {
@@ -343,6 +369,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       profile: profile,
       events: split.events,
       trash: split.trash,
+      ui: ui,
       ready: true,
       storage: 'synced',
       lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
@@ -350,6 +377,7 @@ async function loadData(withRemote: boolean): Promise<void> {
     try {
       await write('profile', { key: 'main', value: profile });
       await writeMany(merged.events);
+      await write('kv', { key: 'ui', value: ui });
     } catch {
       // 本地写失败不影响远端数据
     }
@@ -357,19 +385,51 @@ async function loadData(withRemote: boolean): Promise<void> {
     // 服务端还没有档案（首次登录）：只回推「已经建好的」本机档案。
     // 空档案不回推——避免把一台还没建档的设备状态覆盖到别人的档案上。
     const pushable = hasProfile(profile) || hasProfile(saved);
-    if (pushable && (!remote.profile || profileStamp(profile) > profileStamp(remote.profile))) schedulePush();
+    const uiLocalNewer = remoteUi
+      ? uiStamp(savedUi) > uiStamp(remoteUi)
+      : hasUi(savedUi);
+    if (
+      (pushable && (!remote.profile || profileStamp(profile) > profileStamp(remote.profile))) ||
+      uiLocalNewer ||
+      adopted.changed
+    ) {
+      schedulePush();
+    }
     return;
   }
 
   // 远端为空（或没登录）：沿用本机档案；没有就保持空档案，由「建档」页来填
   const split = splitTrash(localEvents);
+  const adopted0 = state.user ? adoptLocalUi(savedUi, state.user.username) : { ui: savedUi, changed: false };
   if (saved) {
-    state = { ...state, profile: saved, events: split.events, trash: split.trash, ready: true, storage: localOk ? 'idb' : 'memory' };
+    state = {
+      ...state,
+      profile: saved,
+      events: split.events,
+      trash: split.trash,
+      ui: adopted0.ui,
+      ready: true,
+      storage: localOk ? 'idb' : 'memory',
+    };
   } else {
-    state = { ...state, events: split.events, trash: split.trash, ready: true, storage: localOk ? 'idb' : 'memory' };
+    state = {
+      ...state,
+      events: split.events,
+      trash: split.trash,
+      ui: adopted0.ui,
+      ready: true,
+      storage: localOk ? 'idb' : 'memory',
+    };
+  }
+  if (adopted0.changed) {
+    try {
+      await write('kv', { key: 'ui', value: adopted0.ui });
+    } catch {
+      // 本机写不了就留在内存里，下一次改动会再写
+    }
   }
   emit();
-  if (withRemote && hasProfile(state.profile)) schedulePush();
+  if (withRemote && (hasProfile(state.profile) || hasUi(state.ui))) schedulePush();
 }
 
 /**
@@ -578,25 +638,29 @@ export async function syncNow(): Promise<void> {
   state = { ...state, syncing: true };
   emit();
   const remote = await pullRemote();
-  if (remote && (remote.events.length || remote.profile)) {
+  const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
+  if (remote && (remote.events.length || remote.profile || (remoteUi && hasUi(remoteUi)))) {
     // 本地参与合并的必须是「活着的 + 墓碑」：只拿活着的去比，
     // 远端那条旧的活记录会因为本地没有对手而胜出，删掉的又回来了
     const merged = mergeEvents(pushableEvents(), remote.events);
     const split = splitTrash(merged.events);
+    const ui = remoteUi ? mergeUi(state.ui, remoteUi) : state.ui;
     state = {
       ...state,
       events: split.events,
       trash: split.trash,
       profile: pickProfile(state.profile, remote.profile),
+      ui: ui,
     };
     try {
       await writeMany(merged.events);
       await write('profile', { key: 'main', value: state.profile });
+      await write('kv', { key: 'ui', value: ui });
     } catch {
       // 忽略
     }
   }
-  await pushRemote(state.profile, pushableEvents());
+  await pushRemote(state.profile, pushableEvents(), false, state.ui);
   state = {
     ...state,
     syncing: false,
@@ -615,6 +679,127 @@ export async function updateProfile(patch: Partial<Profile>): Promise<void> {
   emit();
   if (state.storage === 'idb') await write('profile', { key: 'main', value: next });
   schedulePush();
+}
+
+/* ---------------- 界面布局配置（阶段默认 → 角色模板 → 家庭 → 个人） ---------------- */
+
+type LayoutScope = 'user' | 'family';
+
+function layoutUserKey(): string {
+  return state.user ? state.user.username : '_local';
+}
+
+function layoutScopeAllowed(scope: LayoutScope): boolean {
+  if (scope === 'family') return Boolean(state.user && state.user.role === 'owner' && state.phase === 'user');
+  return true;
+}
+
+async function commitUi(next: UiDoc): Promise<void> {
+  const clean = cleanUi(next);
+  state = { ...state, ui: clean };
+  emit();
+  try {
+    await write('kv', { key: 'ui', value: clean });
+  } catch {
+    // 本机写不进去就留在内存里，联网后照常随推送上报
+  }
+  schedulePush();
+}
+
+/** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序，否则模板看不出效果 */
+export async function setLayoutRole(role: RoleKey): Promise<void> {
+  if (blockWrite('切换界面模板')) return;
+  const key = layoutUserKey();
+  const now = new Date().toISOString();
+  const nextUser = {
+    role: role,
+    overrides: {},
+    updatedAt: now,
+    by: state.user ? state.user.username : undefined,
+  };
+  await commitUi({ ...state.ui, users: { ...state.ui.users, [key]: nextUser } });
+}
+
+/** 单个入口显隐。scope=family 仅家庭发起人可用（改的是全家默认，个人仍可再覆盖） */
+export async function setLayoutVisible(
+  id: string,
+  visible: boolean,
+  scope: LayoutScope = 'user'
+): Promise<void> {
+  if (blockWrite('调整界面入口')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const now = new Date().toISOString();
+  if (scope === 'family') {
+    const overrides: Record<string, LayoutOverride> = { ...state.ui.family.overrides };
+    overrides[id] = { ...(overrides[id] || {}), visible: visible };
+    await commitUi({
+      ...state.ui,
+      family: { overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+    });
+    return;
+  }
+  const key = layoutUserKey();
+  const cur = state.ui.users[key] || { role: 'general' as RoleKey, overrides: {}, updatedAt: '' };
+  const overrides: Record<string, LayoutOverride> = { ...cur.overrides };
+  overrides[id] = { ...(overrides[id] || {}), visible: visible };
+  await commitUi({
+    ...state.ui,
+    users: {
+      ...state.ui.users,
+      [key]: { ...cur, overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+    },
+  });
+}
+
+/** 整组重排：ids 是这一组调整后的完整顺序，按 0,10,20… 写成 order */
+export async function setLayoutOrder(ids: string[], scope: LayoutScope = 'user'): Promise<void> {
+  if (blockWrite('调整入口顺序')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const now = new Date().toISOString();
+  if (scope === 'family') {
+    const overrides: Record<string, LayoutOverride> = { ...state.ui.family.overrides };
+    for (let i = 0; i < ids.length; i++) {
+      overrides[ids[i]] = { ...(overrides[ids[i]] || {}), order: i * 10 };
+    }
+    await commitUi({
+      ...state.ui,
+      family: { overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+    });
+    return;
+  }
+  const key = layoutUserKey();
+  const cur = state.ui.users[key] || { role: 'general' as RoleKey, overrides: {}, updatedAt: '' };
+  const overrides: Record<string, LayoutOverride> = { ...cur.overrides };
+  for (let i = 0; i < ids.length; i++) {
+    overrides[ids[i]] = { ...(overrides[ids[i]] || {}), order: i * 10 };
+  }
+  await commitUi({
+    ...state.ui,
+    users: {
+      ...state.ui.users,
+      [key]: { ...cur, overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+    },
+  });
+}
+
+/** 恢复默认：个人范围连角色模板一并回到「通用」；家庭范围只清家庭覆盖 */
+export async function resetLayout(scope: LayoutScope = 'user'): Promise<void> {
+  if (blockWrite('恢复默认布局')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  if (scope === 'family') {
+    await commitUi({ ...state.ui, family: { overrides: {}, updatedAt: now, by: by } });
+    return;
+  }
+  const key = layoutUserKey();
+  await commitUi({
+    ...state.ui,
+    users: {
+      ...state.ui.users,
+      [key]: { role: 'general', overrides: {}, updatedAt: now, by: by },
+    },
+  });
 }
 
 /** 档案修改时间戳；旧数据无该字段时视为最早 */
@@ -860,7 +1045,7 @@ async function purgeIds(ids: string[]): Promise<number> {
   /* 3. 必须推一次。墓碑在本地已经没了，服务端却还留着那条——
         别的设备下次一拉，这个「已经彻底删掉」的记录就又回来了。 */
   if (getToken() && remoteAvailable()) {
-    await pushRemote(state.profile, pushableEvents(), true);
+    await pushRemote(state.profile, pushableEvents(), true, state.ui);
   }
   return first.length;
 }
@@ -1397,7 +1582,7 @@ export async function wipeAll(): Promise<void> {
     // 本地写失败不影响内存状态
   }
   emit();
-  if (getToken()) await pushRemote(keep, [], true); // 全量替换服务端事件，档案照旧
+  if (getToken()) await pushRemote(keep, [], true, state.ui); // 全量替换服务端事件，档案照旧
   state = {
     ...state,
     storage: remoteAvailable() && getToken() ? 'synced' : state.storage,
