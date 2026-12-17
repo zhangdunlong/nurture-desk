@@ -76,7 +76,7 @@ function Bar({
       <span className="fbar__track">
         {/* 宽度还是真实占比（无障碍和读屏读的是它）；入场那一下只动 transform，
             从 0 弹性拉到 1 —— 样式表里 fbar-grow，key 随金额变，加完一笔会重新长 */}
-        <span className="fbar__fill" style={{ width: pct + '%', animationDelay: (order || 0) * 45 + 'ms' }} />
+        <span className="fbar__fill" style={{ width: pct + '%', animationDelay: (order || 0) * 80 + 'ms' }} />
       </span>
     </div>
   );
@@ -216,7 +216,7 @@ export function FeeTab({
               return (
                 <span className="fmonth__col" key={b.key + ':' + b.total} title={b.key + ' ' + fmtMoney(b.total)}>
                   <span className="fmonth__barwrap">
-                    <span className="fmonth__bar" style={{ height: h + '%', animationDelay: i * 45 + 'ms' }} />
+                    <span className="fmonth__bar" style={{ height: h + '%', animationDelay: i * 70 + 'ms' }} />
                   </span>
                   <span className="fmonth__val">{fmtYuan(b.total)}</span>
                   <span className="fmonth__key">{b.key.slice(5)} 月</span>

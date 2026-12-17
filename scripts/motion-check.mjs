@@ -3,7 +3,7 @@
  * 交互与动效验收：把这一轮补的几处「有动作」的地方逐条量一遍（真 Chrome）。
  *
  * 覆盖：
- *   1. 底栏活动指示块：一根会滑的条，从首页滑到「记录」落在第二格；旧的静态 ::after 已撤掉
+ *   1. 底栏活动指示块：一根会滑的条，从首页滑到「记录」落在第二格；当前格图标切页弹一下；旧的静态 ::after 已撤掉
  *   2. 首页进度环：入场有 stroke-dashoffset 过渡，落点和 aria 上的百分比一致
  *   3. 花费页：柱条从 0 弹性长出（错峰）、按月柱从底部长上来、总额变值时 pop 一下
  *   4. 折叠展开：复查 / 护理步骤 / 新生儿依据 点开后内容有入场动画、箭头有过渡并转向
@@ -183,6 +183,20 @@ try {
     };
   });
   check('点「记录」后指示块滑到第 2 格', ind1.hash.indexOf('/log') >= 0 && ind1.page && ind1.same, ind1.hash + ' / ' + ind1.transform);
+
+  /* 光一根 3px 的条滑过去不够显眼：当前格图标同时弹一下，整页也重新入场 */
+  const pop = await page.evaluate(function () {
+    const svg = document.querySelector('.tabbar .tab--on svg');
+    const pg = document.querySelector('.page');
+    return {
+      anim: svg ? getComputedStyle(svg).animationName : '',
+      dur: svg ? getComputedStyle(svg).animationDuration : '',
+      pageAnim: pg ? getComputedStyle(pg).animationName : '',
+      pageDur: pg ? getComputedStyle(pg).animationDuration : '',
+    };
+  });
+  check('当前格图标切换时弹一下', pop.anim === 'tab-pop' && !noneZero(pop.dur), pop.anim + ' ' + pop.dur);
+  check('换页整页入场过渡保持可见节奏', pop.pageAnim === 'fade-up' && parseFloat(pop.pageDur) >= 0.26, pop.pageAnim + ' ' + pop.pageDur);
 
   /* ============ 2. 首页进度环 ============ */
   await open('/');

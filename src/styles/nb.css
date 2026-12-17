@@ -518,7 +518,7 @@
 }
 
 .nb-k-right > svg {
-  transition: transform 0.18s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 0.85, 0.36, 1);
 }
 
 .nb-k--open .nb-k-right > svg {
@@ -526,7 +526,7 @@
 }
 
 .nb-k-more {
-  animation: disclose-in 0.18s ease-out;
+  animation: disclose-in 0.24s ease-out;
 }
 
 /* 红线横幅与弹窗 */
@@ -755,7 +755,7 @@
 }
 
 .care-step__head > svg {
-  transition: transform 0.18s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 0.85, 0.36, 1);
 }
 
 .care-step--open .care-step__head > svg {
@@ -808,7 +808,7 @@
 
 .care-step__detail {
   padding: 0 16px 16px 54px;
-  animation: disclose-in 0.18s ease-out;
+  animation: disclose-in 0.24s ease-out;
 }
 
 .care-step__detail p {

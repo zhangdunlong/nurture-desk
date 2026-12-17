@@ -33,15 +33,19 @@
   line-height: 1.1;
   /* 总额变了（记一笔 / 导入 / 改金额）会换 key 重新挂载，浅 pop 一下。
      只动 transform / opacity，不滚数字：读出来的值始终是最终值。 */
-  animation: money-pop 0.34s cubic-bezier(0.22, 1.2, 0.36, 1);
+  animation: money-pop 0.46s cubic-bezier(0.22, 1.2, 0.36, 1);
 }
 
 @keyframes money-pop {
-  from {
-    opacity: 0.55;
-    transform: translateY(4px) scale(0.96);
+  0% {
+    opacity: 0.35;
+    transform: translateY(6px) scale(0.9);
   }
-  to {
+  58% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.045);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
@@ -190,7 +194,7 @@
   /* 入场从 0 弹性拉到真实宽度（宽度本身写在内联里，有最小 3%）；
      数据一变 key 就换，条会重新长一次，错峰延迟由 Bar 的 order 给 */
   transform-origin: left center;
-  animation: fbar-grow 0.55s cubic-bezier(0.22, 1.1, 0.36, 1) both;
+  animation: fbar-grow 0.68s cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }
 
 @keyframes fbar-grow {
@@ -235,7 +239,7 @@
   background: linear-gradient(180deg, var(--accent) 0%, rgba(180, 71, 43, 0.55) 100%);
   /* 高度写在内联里，入场只从底部长上来；key 随金额变，新增月份会再长一次 */
   transform-origin: center bottom;
-  animation: fmonth-grow 0.5s cubic-bezier(0.22, 1.1, 0.36, 1) both;
+  animation: fmonth-grow 0.62s cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }
 
 @keyframes fmonth-grow {
