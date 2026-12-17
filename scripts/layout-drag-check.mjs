@@ -112,6 +112,14 @@ async function rowOrder(group) {
   });
 }
 
+async function homeEntries() {
+  return page.$$eval('.entry[data-entry]', function (els) {
+    return els.map(function (e) {
+      return e.getAttribute('data-entry');
+    });
+  });
+}
+
 async function toastText() {
   return page.evaluate(function () {
     const t = document.querySelector('.toast');
@@ -235,6 +243,21 @@ async function dragTouch(from, toY) {
 }
 
 try {
+  /* 先记下未调分组时首页的阶段默认序：调了分组后首页要跟随，恢复默认后要回到它 */
+  await open('/');
+  const homeDefault = await homeEntries();
+  const STAGES = [
+    ['birth', 'birth-checkup', 'birth-nanny', 'meal', 'pick', 'name', 'nb', 'growth', 'coop', 'story'],
+    ['birth', 'meal', 'birth-checkup', 'birth-nanny', 'nb', 'pick', 'story', 'growth', 'coop', 'name'],
+    ['nb', 'growth', 'story', 'pick', 'meal', 'coop', 'birth', 'birth-checkup', 'birth-nanny', 'name'],
+  ];
+  check(
+    '未调分组时首页仍是阶段默认序（不被默认分组序改写）',
+    STAGES.some(function (s) {
+      return s.join(',') === homeDefault.join(',');
+    }),
+    homeDefault.join(',')
+  );
   await open('/me');
   await openLayoutSheet();
 
@@ -360,6 +383,21 @@ try {
   check('桌面侧栏分组顺序跟随配置（工作台固定最前）', side.join('/') === expectSide.join('/'), side.join('/'));
   await page.screenshot({ path: OUT + 'layout-drag-sidebar.png', fullPage: false });
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+  /* ---------- 7b. 手机端可见效果：首页「更多功能」跟随大分类顺序 ---------- */
+  await open('/');
+  const homeGrouped = await homeEntries();
+  check(
+    '调过大分类后：手机端首页「更多功能」跟随大分类顺序（新生儿排最前）',
+    homeGrouped.join(',') === 'nb,birth,birth-checkup,birth-nanny,meal,growth,pick,story,name,coop',
+    homeGrouped.join(',')
+  );
+  const allBtnText = await page.evaluate(function () {
+    const b = document.querySelector('[data-all-entries]');
+    return b ? String(b.innerText).replace(/\s+/g, ' ').trim() : '';
+  });
+  check('首页始终有「全部功能」入口（默认无已收起时也显示）', allBtnText === '全部功能', allBtnText);
+  await page.screenshot({ path: OUT + 'layout-drag-home.png', fullPage: false });
 
   /* ---------- 8. 「全部功能」分组顺序也跟随 ---------- */
   await open('/me');
@@ -531,6 +569,10 @@ try {
   const gFinal = await groupOrder();
   check('刷新后恢复默认的分组顺序保持默认', gFinal.join(',') === DEFAULT_GROUPS.join(','), gFinal.join(','));
   await closeSheet();
+
+  await open('/');
+  const homeReset = await homeEntries();
+  check('恢复默认后首页回到阶段默认序', homeReset.join(',') === homeDefault.join(','), homeReset.join(','));
 
   check('无脚本错误', errors.length === 0, errors.slice(0, 2).join(' / '));
 } catch (e) {

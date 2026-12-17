@@ -6,6 +6,7 @@ import {
   ROLE_TEMPLATES,
   STAGE_HOME_ORDER,
   adoptLocalUi,
+  arrangeByGroup,
   cleanUi,
   emptyUi,
   hasUi,
@@ -300,6 +301,36 @@ describe('layout 大分类（分组）顺序', function () {
     expect(moved.homeOrder).toEqual(base.homeOrder);
     expect(moved.groupOrder[0]).toBe('work');
     expect(moved.groupOrder[1]).toBe('extra');
+  });
+
+  it('groupsCustom：只有显式调过组序（个人或家庭）才让首页跟随大分类；arrangeByGroup 同组保持阶段序', function () {
+    const HOME_KEYS = ['birth', 'birth-checkup', 'birth-nanny', 'meal', 'pick', 'name', 'nb', 'growth', 'coop', 'story'];
+    const items = HOME_KEYS.map(function (k) {
+      return { key: k };
+    });
+    const def = resolveView({ stage: 'pregnancy', ui: emptyUi() });
+    expect(def.groupsCustom).toBe(false);
+    expect(def.arrangeHome(items).map(function (x) { return x.key; })).toEqual(HOME_KEYS);
+    expect(arrangeByGroup(def.arrangeHome(items), def.groupOrder).length).toBe(10);
+
+    const fam = resolveView({
+      stage: 'pregnancy',
+      ui: { family: { overrides: {}, groups: ['nb', 'birth', 'extra', 'meal', 'growth', 'pick', 'story', 'name', 'coop'], updatedAt: 't' }, users: {} },
+      username: 'u1',
+    });
+    expect(fam.groupsCustom).toBe(true);
+    expect(arrangeByGroup(fam.arrangeHome(items), fam.groupOrder).map(function (x) { return x.key; })).toEqual([
+      'nb',
+      'birth',
+      'birth-checkup',
+      'birth-nanny',
+      'meal',
+      'growth',
+      'pick',
+      'story',
+      'name',
+      'coop',
+    ]);
   });
 });
 

@@ -486,6 +486,31 @@ export interface ResolvedLayout {
   homeOrder: Record<string, number>;
   /** 大分类的最终顺序：工作台固定最前，其余 9 组按个人 > 家庭 > 默认 */
   groupOrder: LayoutGroup[];
+  /** 是否有人显式调过大分类顺序（个人或家庭）。为 false 时首页仍按阶段默认序 */
+  groupsCustom: boolean;
+}
+
+/**
+ * 按下标/大分类顺序给入口列表做稳定排序（同组保持原先后）。
+ * 手机端没有侧栏，调了大分类顺序后要靠首页「更多功能」跟着变才看得到效果。
+ */
+export function arrangeByGroup<T extends { key?: string; id?: string }>(items: T[], groupOrder: LayoutGroup[]): T[] {
+  const rank: Record<string, number> = {};
+  groupOrder.forEach(function (g, i) {
+    rank[g] = i;
+  });
+  return items
+    .map(function (it, i) {
+      const m = moduleOf(it.key || it.id || '');
+      const r = m && rank[m.group] !== undefined ? rank[m.group] : groupOrder.length;
+      return { it: it, i: i, r: r };
+    })
+    .sort(function (a, b) {
+      return a.r === b.r ? a.i - b.i : a.r - b.r;
+    })
+    .map(function (x) {
+      return x.it;
+    });
 }
 
 /** 解析最终生效的显隐与排序：个人 > 家庭 > 角色模板 > 阶段默认 */
@@ -497,6 +522,7 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
   const role = cleanRole(user.role || 'general');
   const tpl = ROLE_TEMPLATES[role] || ROLE_TEMPLATES.general;
   const groupOrder: LayoutGroup[] = (['work'] as LayoutGroup[]).concat(user.groups || family.groups || REORDER_GROUPS);
+  const groupsCustom = Boolean(user.groups || family.groups);
 
   const roleHidden: Record<string, boolean> = {};
   tpl.hidden.forEach(function (id) {
@@ -577,7 +603,7 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
       homeOrder[id] = slots[i];
     });
   }
-  return { stage: input.stage, role: role, visible: visible, order: order, homeOrder: homeOrder, groupOrder: groupOrder };
+  return { stage: input.stage, role: role, visible: visible, order: order, homeOrder: homeOrder, groupOrder: groupOrder, groupsCustom: groupsCustom };
 }
 
 export interface LayoutView extends ResolvedLayout {
@@ -625,6 +651,7 @@ export function makeView(r: ResolvedLayout): LayoutView {
     order: r.order,
     homeOrder: r.homeOrder,
     groupOrder: r.groupOrder,
+    groupsCustom: r.groupsCustom,
     show: function (id: string) {
       if (r.visible[id] === undefined) return true;
       return r.visible[id] !== false;

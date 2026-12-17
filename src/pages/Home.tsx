@@ -12,6 +12,7 @@ import { Icon } from '../ui/icons';
 import { PreviewChip } from '../ui/preview';
 import { AllEntriesSheet } from '../ui/layout-sheet';
 import { useLayout } from '../ui/layout-hook';
+import { arrangeByGroup } from '../lib/layout/core';
 import { KNOWLEDGE } from '../knowledge/items';
 import { flagsOf } from '../lib/redflags';
 import { STAGE_SPANS, ageLabel, pickStage } from '../lib/growth/core';
@@ -224,12 +225,11 @@ export function Home({ go }: { go: (path: string) => void }) {
     },
   ];
   /* 最近使用优先（个人开关）：最近打开过的入口（含子页归到所属首页格）排到前面，
-     没用过的保持阶段/模板/手动顺序。默认关闭，家人各记各的。 */
-  const entries = applyRecent(
-    layout.arrangeHome(allEntries),
-    recentHomeKeys(recentIdsFor(s)),
-    recentFirstFor(s)
-  );
+     没用过的保持阶段/模板/手动顺序。默认关闭，家人各记各的。
+     调过大分类顺序后（手机端没侧栏），首页网格跟着大分类的先后重排（同组仍按阶段序）。 */
+  const arrangedHome = layout.arrangeHome(allEntries);
+  const baseEntries = layout.groupsCustom ? arrangeByGroup(arrangedHome, layout.groupOrder) : arrangedHome;
+  const entries = applyRecent(baseEntries, recentHomeKeys(recentIdsFor(s)), recentFirstFor(s));
   const hiddenEntries = allEntries.length - entries.length;
 
   return (
@@ -586,11 +586,16 @@ export function Home({ go }: { go: (path: string) => void }) {
             );
           })}
         </div>
-        {hiddenEntries > 0 ? (
-          <button className="btn btn--block mt2" type="button" data-all-entries="1" onClick={() => setAllOpen(true)}>
-            全部功能（还有 {hiddenEntries} 个入口已收起）
-          </button>
-        ) : null}
+        {/* 全部功能：手机端没有侧栏，这里是唯一能按大分类看全部入口的入口，
+            所以始终显示（有入口被收起时顺带报数）。 */}
+        <button
+          className={'btn btn--block mt2' + (hiddenEntries > 0 ? '' : ' btn--ghost')}
+          type="button"
+          data-all-entries="1"
+          onClick={() => setAllOpen(true)}
+        >
+          {hiddenEntries > 0 ? '全部功能（还有 ' + hiddenEntries + ' 个入口已收起）' : '全部功能'}
+        </button>
       </div>
 
       {/* 知识区 */}
