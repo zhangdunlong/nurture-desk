@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { signIn, signUp, useApp, useOfflineMode } from '../data/store';
+import { signIn, signUp, brandFor, useApp, useOfflineMode } from '../data/store';
 import { clearInvite, takeInvite } from '../lib/invite';
 import { Icon } from '../ui/icons';
 import { DISCLAIMER } from '../ui/components';
+import { BrandMark, BrandName } from '../ui/brand';
 
 /**
  * 登录门禁页：没登录就看不到任何孕期数据。
@@ -91,9 +92,9 @@ export function Login({ go }: { go?: (p: string) => void }) {
     <div className="login">
       <div className="login__card">
         <div className="login__brand">
-          <div className="login__mark">育</div>
+          <BrandMark scope={brandFor(s)} className="login__mark" />
           <div>
-            <div className="login__name">暖橙育儿台</div>
+            <BrandName scope={brandFor(s)} className="login__name" />
             <div className="login__tag">孕期 · 0–3 岁 · 双亲共用一份记录</div>
           </div>
         </div>

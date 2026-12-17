@@ -41,6 +41,17 @@ import {
   type ThemeDoc,
   type ThemeScope,
 } from '../lib/theme/core';
+import {
+  adoptLocalBrand,
+  brandScopeOf,
+  brandUserKey,
+  cleanBrand,
+  cleanBrandScope,
+  emptyBrand,
+  isDefaultBrand,
+  type BrandDoc,
+  type BrandScope,
+} from '../lib/brand/core';
 import { initApi, lanes, useLane } from './api';
 import { addTombstone, removeTombstone, splitTrash } from '../lib/trash';
 import {
@@ -135,6 +146,11 @@ export interface AppState {
    * 只存本机 kv（key=theme），不推云端、不进家庭布局——理由见 lib/theme/core.ts 文件头。
    */
   theme: ThemeDoc;
+  /**
+   * 名称与图标（侧栏/登录页/标题的「暖橙育儿台」自定义）：每个账号在这台设备上一套。
+   * 只存本机 kv（key=brand），不推云端——理由同 theme，见 lib/brand/core.ts 文件头。
+   */
+  brand: BrandDoc;
 }
 
 
@@ -175,6 +191,7 @@ let state: AppState = {
   ui: emptyUi(),
   recent: emptyRecent(),
   theme: emptyTheme(),
+  brand: emptyBrand(),
 };
 
 /**
@@ -395,6 +412,7 @@ async function loadData(withRemote: boolean): Promise<void> {
   let savedUi: UiDoc = emptyUi();
   let savedRecent: RecentDoc = emptyRecent();
   let savedTheme: ThemeDoc = emptyTheme();
+  let savedBrand: BrandDoc = emptyBrand();
   let localOk = true;
   try {
     const rows = await readAll<{ key: string; value: Profile }>('profile');
@@ -406,6 +424,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       if (kvRows[i].key === 'ui') savedUi = cleanUi(kvRows[i].value);
       else if (kvRows[i].key === 'recent') savedRecent = cleanRecent(kvRows[i].value);
       else if (kvRows[i].key === 'theme') savedTheme = cleanTheme(kvRows[i].value);
+      else if (kvRows[i].key === 'brand') savedBrand = cleanBrand(kvRows[i].value);
     }
   } catch (err) {
     localOk = false;
@@ -427,6 +446,9 @@ async function loadData(withRemote: boolean): Promise<void> {
     const adoptedTheme = state.user
       ? adoptLocalTheme(savedTheme, state.user.username)
       : { doc: savedTheme, changed: false };
+    const adoptedBrand = state.user
+      ? adoptLocalBrand(savedBrand, state.user.username)
+      : { doc: savedBrand, changed: false };
     // 合并结果里既有活着的也有墓碑：分开存，墓碑只进回收站，不进 events
     const split = splitTrash(merged.events);
     state = {
@@ -437,6 +459,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       ui: ui,
       recent: adoptedRecent.doc,
       theme: adoptedTheme.doc,
+      brand: adoptedBrand.doc,
       ready: true,
       storage: 'synced',
       lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
@@ -447,6 +470,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       await write('kv', { key: 'ui', value: ui });
       if (adoptedRecent.changed) await write('kv', { key: 'recent', value: adoptedRecent.doc });
       if (adoptedTheme.changed) await write('kv', { key: 'theme', value: adoptedTheme.doc });
+      if (adoptedBrand.changed) await write('kv', { key: 'brand', value: adoptedBrand.doc });
     } catch {
       // 本地写失败不影响远端数据
     }
@@ -476,6 +500,9 @@ async function loadData(withRemote: boolean): Promise<void> {
   const adoptedTheme0 = state.user
     ? adoptLocalTheme(savedTheme, state.user.username)
     : { doc: savedTheme, changed: false };
+  const adoptedBrand0 = state.user
+    ? adoptLocalBrand(savedBrand, state.user.username)
+    : { doc: savedBrand, changed: false };
   if (saved) {
     state = {
       ...state,
@@ -485,6 +512,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       ui: adopted0.ui,
       recent: adoptedRecent0.doc,
       theme: adoptedTheme0.doc,
+      brand: adoptedBrand0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
@@ -496,15 +524,17 @@ async function loadData(withRemote: boolean): Promise<void> {
       ui: adopted0.ui,
       recent: adoptedRecent0.doc,
       theme: adoptedTheme0.doc,
+      brand: adoptedBrand0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
   }
-  if (adopted0.changed || adoptedRecent0.changed || adoptedTheme0.changed) {
+  if (adopted0.changed || adoptedRecent0.changed || adoptedTheme0.changed || adoptedBrand0.changed) {
     try {
       if (adopted0.changed) await write('kv', { key: 'ui', value: adopted0.ui });
       if (adoptedRecent0.changed) await write('kv', { key: 'recent', value: adoptedRecent0.doc });
       if (adoptedTheme0.changed) await write('kv', { key: 'theme', value: adoptedTheme0.doc });
+      if (adoptedBrand0.changed) await write('kv', { key: 'brand', value: adoptedBrand0.doc });
     } catch {
       // 本机写不了就留在内存里，下一次改动会再写
     }
@@ -1021,6 +1051,56 @@ export async function resetTheme(): Promise<boolean> {
   const users: Record<string, ThemeScope> = { ...state.theme.users };
   delete users[key];
   await commitTheme({ users: users });
+  return true;
+}
+
+/* ---------------- 名称与图标（按账号记在本机，不推云端） ---------------- */
+
+function currentBrandKey(): string {
+  return brandUserKey(state.user ? state.user.username : '');
+}
+
+/** 当前账号在这台设备上的名称与图标设置；没有条目时返回空对象（= 默认「暖橙育儿台」+「育」） */
+export function brandFor(s: AppState): BrandScope {
+  const key = brandUserKey(s.user ? s.user.username : '');
+  return brandScopeOf(s.brand, key);
+}
+
+async function commitBrand(next: BrandDoc): Promise<void> {
+  const clean = cleanBrand(next);
+  state = { ...state, brand: clean };
+  emit();
+  try {
+    await write('kv', { key: 'brand', value: clean });
+  } catch {
+    // 本机写不进去就先留在内存里
+  }
+}
+
+/**
+ * 改当前账号的名称与图标：只传要改的字段。
+ * 只读成员也能改自己的（只落本机、不推送），与主题 / 界面布局同一口径（blockLayoutWrite）。
+ */
+export async function setBrand(patch: Partial<BrandScope>): Promise<boolean> {
+  if (blockLayoutWrite('调整名称与图标')) return false;
+  const key = currentBrandKey();
+  const cur = brandScopeOf(state.brand, key);
+  const next = cleanBrandScope({ ...cur, ...patch });
+  const users: Record<string, BrandScope> = { ...state.brand.users };
+  if (isDefaultBrand(next)) delete users[key];
+  else users[key] = next;
+  await commitBrand({ users: users });
+  return true;
+}
+
+/** 恢复默认名称与图标：删掉当前账号的整套设置（名称与图标一起清） */
+export async function resetBrand(): Promise<boolean> {
+  if (blockLayoutWrite('恢复默认名称与图标')) return false;
+  const key = currentBrandKey();
+  if (!state.brand.users[key]) return true;
+  const users: Record<string, BrandScope> = { ...state.brand.users };
+  delete users[key];
+  await commitBrand({ users: users });
   return true;
 }
 

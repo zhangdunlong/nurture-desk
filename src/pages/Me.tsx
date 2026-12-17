@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   activeBabyOf,
+  brandFor,
   exportBackup,
   importBackup,
   setActiveBaby,
@@ -22,6 +23,8 @@ import type { CloudStatus } from '../data/archive';
 import { Disclaimer, SectionHead, Sheet } from '../ui/components';
 import { LayoutSheet } from '../ui/layout-sheet';
 import { ThemeSheet } from '../ui/theme-sheet';
+import { BrandSheet } from '../ui/brand-sheet';
+import { brandSummary } from '../lib/brand/core';
 import { themeSummary } from '../lib/theme/core';
 import { useLayout } from '../ui/layout-hook';
 import { LAYOUT_MODULES, ROLE_TEMPLATES } from '../lib/layout/core';
@@ -56,6 +59,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const [editPw, setEditPw] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [brandOpen, setBrandOpen] = useState(false);
   const layout = useLayout();
   const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
     return !m.locked && !m.protected && !layout.show(m.id);
@@ -373,6 +377,20 @@ export function Me({ go }: { go?: (p: string) => void }) {
               <span className="row__title">主题与背景</span>
               <span className="row__sub" data-theme-summary="1">
                 {themeSummary(themeFor(s))}
+              </span>
+            </span>
+            <span className="row__trail">
+              <Icon name="chevron" size={16} />
+            </span>
+          </button>
+          <button className="row row--sep" type="button" data-brand-open="1" onClick={() => setBrandOpen(true)}>
+            <span className="row__icon">
+              <Icon name="image" size={18} />
+            </span>
+            <span className="row__body">
+              <span className="row__title">名称与图标</span>
+              <span className="row__sub" data-brand-summary="1">
+                {brandSummary(brandFor(s))}
               </span>
             </span>
             <span className="row__trail">
@@ -725,6 +743,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
       {editPw ? <PasswordSheet onClose={() => setEditPw(false)} /> : null}
       <LayoutSheet open={layoutOpen} onClose={() => setLayoutOpen(false)} />
       <ThemeSheet open={themeOpen} onClose={() => setThemeOpen(false)} />
+      <BrandSheet open={brandOpen} onClose={() => setBrandOpen(false)} />
       {babyOpen ? <BabySheet baby={editBaby} onClose={() => setBabyOpen(false)} /> : null}
       <TrashSheet open={trash} onClose={() => setTrash(false)} />
 

@@ -1,6 +1,7 @@
-import { useApp, useOfflineMode } from '../data/store';
+import { brandFor, useApp, useOfflineMode } from '../data/store';
 import { hasProfile } from '../data/seed';
 import { Icon } from '../ui/icons';
+import { BrandMark, BrandName } from '../ui/brand';
 import { REPO_URL, repoShort } from '../lib/repo';
 
 /**
@@ -119,8 +120,8 @@ export function Tour({ go }: { go: (p: string) => void }) {
   return (
     <div className="page page--tour">
       <div className="tour-hero">
-        <div className="tour-hero__mark">育</div>
-        <div className="tour-hero__title">暖橙育儿台</div>
+        <BrandMark scope={brandFor(s)} className="tour-hero__mark" />
+        <BrandName scope={brandFor(s)} className="tour-hero__title" />
         <div className="tour-hero__lead">从产检到宝宝第一年，该记的都在一处。</div>
         <div className="tour-hero__sub">
           孕期时间轴、产检数值、报告单、花费账；产后月子餐与交底；新生儿喂养与红线；婴儿生长与辅食。

@@ -370,3 +370,244 @@ html[data-theme-img='1'] body::before {
 .theme-reset {
   margin-top: 20px;
 }
+
+/* ---------- 名称与图标（品牌自定义） ----------
+   侧栏 / 登录页 / 介绍页 / 建档页 / 首屏骨架的「育」字块可换成自定义方形图片：
+   容器负责圆角与 overflow:hidden，img 铺满裁切（object-fit:cover，方形图不拉伸）。 */
+.sidebar__brand-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar__name {
+  line-height: 1.25;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.sidebar__mark,
+.login__mark,
+.tour-hero__mark,
+.boot__mark {
+  overflow: hidden;
+}
+
+.brand-mark__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 首屏静态骨架（index.html 内联 .boot__mark）：有自定义图标时 content 已清空，用背景图铺满 */
+.boot__mark--img {
+  color: transparent;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+/* ---- 名称与图标设置弹层 ---- */
+.brand-set {
+  padding-bottom: 4px;
+}
+
+.brand-set__cap {
+  margin: 0 0 6px 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.brand-preview {
+  padding: 14px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.brand-preview__row {
+  display: flex;
+  align-items: center;
+}
+
+.brand-preview__mark {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: 10px;
+  border-radius: 13px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* 登录页 / 介绍页的图标块是渐变底（与 account.css / tour.css 的 .login__mark / .tour-hero__mark 一致） */
+.brand-preview__mark--login {
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--primary));
+  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.2);
+}
+
+.brand-preview__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.brand-preview__name {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.brand-preview__tag {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.brand-preview__sub {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.brand-set__block {
+  margin-top: 18px;
+}
+
+.brand-set__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.brand-set__title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.brand-set__now {
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  text-align: right;
+}
+
+.brand-name__row {
+  display: flex;
+  align-items: center;
+}
+
+.brand-name__input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  margin: 0 8px 0 0;
+}
+
+.brand-name__apply {
+  flex: none;
+  margin-left: 0;
+}
+
+.brand-set .field__help {
+  display: block;
+  margin-top: 6px;
+}
+
+.brand-set .small.fbad {
+  display: block;
+  margin-top: 6px;
+}
+
+.brand-icon {
+  display: flex;
+  align-items: center;
+}
+
+.brand-icon__thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  margin-right: 12px;
+  border-radius: 18px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 28px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.brand-icon__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.brand-icon__acts {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.brand-icon__acts .btn {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.brand-icon__acts .brand-icon__remove {
+  margin-top: 6px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 选图按钮：真实的 file input 透明铺满整个按钮，点哪都触发选择 */
+.brand-pick {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.brand-pick--busy {
+  opacity: 0.6;
+}
+
+.brand-pick__text {
+  margin-left: 6px;
+}
+
+.brand-file {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+
+.brand-file:disabled {
+  cursor: default;
+}
+
+.brand-reset {
+  margin-top: 20px;
+}

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { signOut, updateProfile, useApp } from '../data/store';
+import { brandFor, signOut, updateProfile, useApp } from '../data/store';
 import { addDays, diffDays, fmtDot, isYMD, todayYMD } from '../lib/date';
 import { Icon } from '../ui/icons';
 import { DISCLAIMER } from '../ui/components';
+import { BrandMark } from '../ui/brand';
 
 /**
  * 建档页：登录后的第一件事，自己填预产期。
@@ -72,7 +73,7 @@ export function Setup() {
     <div className="login setup">
       <div className="login__card">
         <div className="login__brand">
-          <div className="login__mark">育</div>
+          <BrandMark scope={brandFor(s)} className="login__mark" />
           <div>
             <div className="login__name">先建一份档案</div>
             <div className="login__tag">填一次，之后所有页面都按这个日期推算</div>

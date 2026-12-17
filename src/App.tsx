@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { initStore, markRecent, retryPull, skipWaiting, themeFor, useApp } from './data/store';
+import { brandFor, initStore, markRecent, retryPull, skipWaiting, themeFor, useApp } from './data/store';
 import { applyTheme } from './lib/theme/apply';
+import { applyBrand, readBrandCache } from './lib/brand/apply';
+import { BrandMark } from './ui/brand';
 import { moduleIdOfPath } from './lib/layout/recent';
 import { Sidebar, TabBar } from './ui/components';
 import { Home } from './pages/Home';
@@ -137,6 +139,7 @@ function AppInner() {
   const [path, setPath] = useState(currentPath());
   const s = useApp();
   const theme = themeFor(s);
+  const brand = brandFor(s);
 
   /* 主题与背景：store 就绪后按当前账号写回 DOM（背景色/主色 CSS 变量、背景图层、meta theme-color）。
      ready 之前不写 —— 否则 main.tsx 用缓存预涂的主题会在本机主题读出来之前被冲成默认。 */
@@ -146,6 +149,16 @@ function AppInner() {
       applyTheme(theme);
     },
     [s.ready, theme]
+  );
+
+  /* 名称与图标：store 就绪后按当前账号写回 DOM（document.title、首屏骨架、localStorage 镜像）。
+     与主题一样 ready 之前不写。 */
+  useEffect(
+    function () {
+      if (!s.ready) return;
+      applyBrand(brand);
+    },
+    [s.ready, brand]
   );
 
   useEffect(() => {
@@ -238,9 +251,10 @@ function AppInner() {
 
   // 登录门禁：没登录就一条数据都不渲染，避免「先闪一下再挡」的观感
   if (s.phase === 'loading') {
+    /* 骨架里的品牌块也读上次镜像：main.tsx 预涂完，React 接管时不能又闪回「育 / 暖橙育儿台」 */
     return (
       <div className="boot">
-        <div className="boot__mark">育</div>
+        <BrandMark scope={readBrandCache()} className="boot__mark" />
         <div className="boot__text">正在连接数据服务…</div>
       </div>
     );

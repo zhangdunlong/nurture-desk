@@ -6,7 +6,8 @@ import { accessOf, citeText, getSource, linkLabel } from '../knowledge/sources';
 import type { Evidence } from '../knowledge/items';
 import { fmtDot, todayYMD } from '../lib/date';
 import { copyToClipboard } from '../lib/clipboard';
-import { useApp, recentFirstFor, recentIdsFor } from '../data/store';
+import { brandFor, useApp, recentFirstFor, recentIdsFor } from '../data/store';
+import { BrandMark, BrandName } from './brand';
 import { applyRecent } from '../lib/layout/recent';
 import { LAYOUT_GROUPS, type LayoutGroup } from '../lib/layout/core';
 import { roleLabel } from '../data/auth';
@@ -797,9 +798,9 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label="侧边导航">
       <div className="sidebar__brand">
-        <div className="sidebar__mark">育</div>
-        <div>
-          <div className="sidebar__name">暖橙育儿台</div>
+        <BrandMark scope={brandFor(app)} className="sidebar__mark" />
+        <div className="sidebar__brand-text">
+          <BrandName scope={brandFor(app)} className="sidebar__name" />
           <div className="sidebar__tag">孕期 · 0–3 岁</div>
         </div>
       </div>

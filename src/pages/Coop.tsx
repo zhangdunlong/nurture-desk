@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   backToLogin,
+  brandFor,
   refreshHousehold,
   signOut,
   syncNow,
@@ -13,6 +14,7 @@ import { toast } from '../ui/toast';
 import { Icon } from '../ui/icons';
 import { fmtDot } from '../lib/date';
 import { buildInviteUrl } from '../lib/invite';
+import { resolveBrand } from '../lib/brand/core';
 import { copyToClipboard } from '../lib/clipboard';
 
 type ShareKind = 'family' | 'new';
@@ -46,6 +48,8 @@ const PRIMARY_HOST: string =
  */
 export function Coop() {
   const s = useApp();
+  /* 分享文案与系统分享标题跟随「名称与图标」里改过的品牌名（没改就是「暖橙育儿台」） */
+  const brandName = resolveBrand(brandFor(s)).name;
   const [hh, setHh] = useState<Household | null>(s.household);
   const [msg, setMsg] = useState('');
   const [rotating, setRotating] = useState(false);
@@ -201,12 +205,12 @@ export function Coop() {
     const heads =
       kind === 'family'
         ? [
-            '我在用「暖橙育儿台」记孕期和宝宝的事，邀请你加入我们家一起记。',
+            '我在用「' + brandName + '」记孕期和宝宝的事，邀请你加入我们家一起记。',
             '',
             '记录都存在我家里那台手机上，换设备用同一个账号登录会自动同步，不用导出导入。',
           ]
         : [
-            '送你一个「暖橙育儿台」的名额，可以自己开一个家，记孕期和宝宝的事。',
+            '送你一个「' + brandName + '」的名额，可以自己开一个家，记孕期和宝宝的事。',
             '',
             '记录都存在家里那台手机上（我这边看不到你家的内容），换设备用同一个账号登录会自动同步。',
           ];
@@ -309,7 +313,7 @@ export function Coop() {
     const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string }) => Promise<void> };
     if (typeof nav.share === 'function') {
       try {
-        await nav.share({ title: '暖橙育儿台', text: text });
+        await nav.share({ title: brandName, text: text });
         setShareMsg('已发送到系统分享');
         return;
       } catch {
