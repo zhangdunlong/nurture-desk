@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EVENT_LABEL, eventLabel, eventTitle } from './eventTitle';
+import { PICK_ITEMS } from '../knowledge/picks';
 
 /**
  * 这些类型都是从各页 `addEvent(...)` 里 grep 出来的实存类型。
@@ -37,6 +38,7 @@ const REAL_TYPES = [
   'growth_mile',
   'vac_done',
   'pick',
+  'pick_custom',
   'nanny_scope',
   'nanny_asked',
   'story_fav',
@@ -117,5 +119,23 @@ describe('事件的显示名', () => {
   it('只有类型名 + 备注的类型也带得出备注', function () {
     expect(eventTitle({ type: 'growth_mile', payload: {}, note: '发育标志自查' })).toBe('发育里程碑：发育标志自查');
     expect(eventTitle({ type: 'meal_plan', payload: {} })).toBe('月子餐计划');
+  });
+
+  it('选品勾选写出条目名，记了价格再带金额', function () {
+    const it = PICK_ITEMS.filter(function (x) {
+      return x.need === 'must';
+    })[0];
+    expect(eventTitle({ type: 'pick', payload: { itemId: it.id } })).toBe('已备：' + it.name);
+    expect(eventTitle({ type: 'pick', payload: { itemId: it.id, priceFen: 12850 } })).toBe('已备：' + it.name + ' ¥128.50');
+    expect(eventTitle({ type: 'pick', payload: { itemId: 'nope' } })).toBe('选品清单');
+    expect(eventTitle({ type: 'pick', payload: {} })).toBe('选品清单');
+  });
+
+  it('自选采购写出名字、买没买、记了价就带金额', function () {
+    expect(eventTitle({ type: 'pick_custom', payload: { name: '出院帽子', bought: true, priceFen: 4590 } })).toBe(
+      '出院帽子 · 已买 ¥45.90'
+    );
+    expect(eventTitle({ type: 'pick_custom', payload: { name: '出院帽子', bought: false } })).toBe('出院帽子 · 待买');
+    expect(eventTitle({ type: 'pick_custom', payload: {} })).toBe('自选采购 · 待买');
   });
 });

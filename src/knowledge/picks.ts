@@ -6,7 +6,8 @@
  *    能站得住的是「这个东西必须满足哪条安全要求」「哪些东西根本不用买」，
  *    这两件事都能落到强制标准与公开目录上。
  *  - 所以每条只写三样：建议数量、选购时要看的硬指标、什么情况下别买；
- *    不写价格、不写品牌，避免把「参考」卖成「结论」。
+ *    不写参考价、不写品牌推荐，避免把「参考」卖成「结论」。
+ *    买完后的实付金额由用户自己记在清单里（见 lib/pick/buy.ts），只存进自己的记录。
  *
  * `need` 三档的含义：
  *  - must：没有会明显影响住院或头一个月的照护；
@@ -955,6 +956,14 @@ export function pickStats(doneIds: string[]): PickStats {
     if (has) st.done += 1;
   });
   return st;
+}
+
+/** 按 id 查条目名：时间轴 / 回收站里把一次勾选写成人看得懂的名字 */
+export function pickItemName(id: string): string {
+  const hit = PICK_ITEMS.filter(function (it) {
+    return it.id === id;
+  })[0];
+  return hit ? hit.name : '';
 }
 
 /** 页面上「还差哪几件必需」用得上：先按时间顺序排，入院项在最前 */

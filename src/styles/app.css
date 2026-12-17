@@ -2813,6 +2813,47 @@ a.row {
   font-weight: 700;
 }
 
+/* 已记花费汇总：只汇总用户自己记的实付，不是平台参考价 */
+.pickstat__spend {
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.pickstat__spend b {
+  margin: 0 2px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickstat__spend-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pickstat__spend--empty {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pickstat__acts {
+  margin-top: 12px;
+}
+
+.pick__add {
+  min-height: 46px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-btn);
+  font-size: var(--fs-sm);
+}
+
+.pick__add svg {
+  margin-right: 4px;
+}
+
 .pickstat__bar {
   margin-top: 12px;
   height: 8px;
@@ -2911,6 +2952,15 @@ a.row {
   color: var(--text-3);
 }
 
+/* 自选采购段：用主色标题和站方条目区分开 */
+.pick__cat--custom {
+  color: var(--primary);
+}
+
+.pick__cat--custom .pick__cat-n {
+  color: var(--primary);
+}
+
 .pick__head {
   display: flex;
   align-items: center;
@@ -2955,6 +3005,37 @@ a.row {
   font-size: var(--fs-sm);
   color: var(--text-2);
   line-height: 1.6;
+}
+
+.pick__buynote {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.55;
+}
+
+/* 已备后出现的价格按钮：没记价时是虚线「记价格」，记了就显示实付金额 */
+.pick__price {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-left: 6px;
+  padding: 0 10px;
+  border-radius: var(--r-chip);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pick__price--on {
+  border-style: solid;
+  border-color: rgba(180, 71, 43, 0.28);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .pick__avoid {
@@ -3008,8 +3089,8 @@ a.row {
   margin-left: 8px;
 }
 
-.pick__toggle {
-  margin-left: auto;
+.pick__toggle,
+.pick__edit {
   min-height: 36px;
   padding: 0 12px;
   border-radius: var(--r-chip);
@@ -3018,6 +3099,19 @@ a.row {
   color: var(--text-2);
   font-size: var(--fs-xs);
   font-weight: 600;
+}
+
+.pick__toggle {
+  margin-left: auto;
+}
+
+.pick__edit {
+  margin-left: auto;
+}
+
+/* 自选条目有两个按钮：编辑推出到右侧，勾选紧跟其后，中间留 8px */
+.pick__edit + .pick__toggle {
+  margin-left: 8px;
 }
 
 .pick__toggle--on {

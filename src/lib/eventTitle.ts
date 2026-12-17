@@ -11,6 +11,8 @@
  */
 import { fmtMoney } from './fee';
 import { nodeName } from './schedule';
+import { cleanText, readPrice } from './pick/buy';
+import { pickItemName } from '../knowledge/picks';
 
 export const EVENT_LABEL: Record<string, string> = {
   todo: '待办',
@@ -23,6 +25,7 @@ export const EVENT_LABEL: Record<string, string> = {
   check_fee: '产检花费',
 
   pick: '选品清单',
+  pick_custom: '自选采购',
   pp_bag: '待产包',
   pp_check: '产后自查',
   nanny_scope: '月嫂分工',
@@ -163,6 +166,23 @@ export function eventTitle(e: {
     const min = num(p.min);
     const kind = p.kind === 'night' ? '夜间睡眠' : '小睡';
     return min === null || min <= 0 ? kind : kind + ' ' + min + ' 分钟';
+  }
+
+  /* 选品清单：勾中「哪一件」写出来，记了实付金额再带上金额；
+     没记价的旧记录退回类型名，不猜。 */
+  if (e.type === 'pick') {
+    const name = pickItemName(str(p.itemId));
+    const fen = readPrice(p.priceFen);
+    const head = name ? '已备：' + name : '选品清单';
+    return fen === null ? head : head + ' ' + fmtMoney(fen);
+  }
+
+  /* 自选条目：名字 + 待买/已买 + 记了价就带金额 */
+  if (e.type === 'pick_custom') {
+    const name = cleanText(p.name, 24) || '自选采购';
+    const head = name + (p.bought === true ? ' · 已买' : ' · 待买');
+    const fen = readPrice(p.priceFen);
+    return fen === null ? head : head + ' ' + fmtMoney(fen);
   }
 
   const label = eventLabel(e.type);
