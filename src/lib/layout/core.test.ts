@@ -14,6 +14,7 @@ import {
   mergeUi,
   resolveView,
   uiStamp,
+  type LayoutGroup,
   type StageKey,
   type UiDoc,
 } from './core';
@@ -205,6 +206,100 @@ describe('layout 三层优先级', function () {
     expect(shown.length).toBeLessThan(all.length);
     expect(shown.map(function (x) { return x.key; }).indexOf('birth')).toBe(-1);
     expect(all.map(function (x) { return x.key; }).indexOf('birth')).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('layout 大分类（分组）顺序', function () {
+  const ORDER: LayoutGroup[] = ['birth', 'nb', 'meal', 'growth', 'pick', 'story', 'name', 'coop', 'extra'];
+
+  it('默认：工作台固定最前，其余 9 组按目录顺序', function () {
+    const v = resolveView({ stage: 'pregnancy', ui: emptyUi() });
+    expect(v.groupOrder).toEqual(['work'].concat(ORDER));
+  });
+
+  it('个人组序生效，非法项/工作台/重复项被清洗，缺失的补回末尾', function () {
+    const cleaned = cleanUi({
+      family: { overrides: {}, updatedAt: '' },
+      users: {
+        u1: {
+          role: 'general',
+          overrides: {},
+          groups: ['nb', 'work', 'nb', 'bogus', 12, 'meal'],
+          updatedAt: 't',
+        },
+      },
+    });
+    const expectGroups = ['nb', 'meal', 'birth', 'growth', 'pick', 'story', 'name', 'coop', 'extra'];
+    expect(cleaned.users.u1.groups).toEqual(expectGroups);
+    const v = resolveView({
+      stage: 'pregnancy',
+      ui: {
+        family: { overrides: {}, updatedAt: '' },
+        users: { u1: { role: 'general', overrides: {}, groups: ['nb', 'work', 'nb', 'bogus', 12, 'meal'], updatedAt: 't' } },
+      },
+      username: 'u1',
+    });
+    expect(v.groupOrder).toEqual(['work'].concat(expectGroups));
+    expect(v.groupOrder.length).toBe(10);
+  });
+
+  it('优先级：个人 > 家庭 > 默认；个人显式改回默认也能压住家庭自定义', function () {
+    const famGroups: LayoutGroup[] = ['extra', 'story', 'nb', 'birth', 'meal', 'growth', 'pick', 'name', 'coop'];
+    const famOnly: UiDoc = {
+      family: { overrides: {}, groups: famGroups, updatedAt: 't2' },
+      users: { u1: { role: 'general', overrides: {}, updatedAt: 't1' } },
+    };
+    expect(resolveView({ stage: 'infant', ui: famOnly, username: 'u1' }).groupOrder).toEqual(['work'].concat(famGroups));
+    const both: UiDoc = {
+      family: famOnly.family,
+      users: { u1: { role: 'general', overrides: {}, groups: ORDER, updatedAt: 't3' } },
+    };
+    expect(resolveView({ stage: 'infant', ui: both, username: 'u1' }).groupOrder).toEqual(['work'].concat(ORDER));
+  });
+
+  it('hasUi / mergeUi 识别并保留只有分组顺序的覆盖（各自按 updatedAt 取新）', function () {
+    const g: LayoutGroup[] = ['story', 'birth', 'nb', 'meal', 'growth', 'pick', 'name', 'coop', 'extra'];
+    const newer: UiDoc = {
+      family: { overrides: {}, updatedAt: '' },
+      users: { u1: { role: 'general', overrides: {}, groups: g, updatedAt: '2026-12-17T05:00:00.000Z' } },
+    };
+    expect(hasUi(newer)).toBe(true);
+    const m = mergeUi(emptyUi(), newer);
+    expect(m.users.u1.groups).toEqual(g);
+    const older: UiDoc = {
+      family: { overrides: {}, updatedAt: '' },
+      users: { u1: { role: 'general', overrides: {}, groups: ORDER, updatedAt: '2026-12-17T04:00:00.000Z' } },
+    };
+    expect(mergeUi(older, newer).users.u1.groups).toEqual(g);
+    const famOnly: UiDoc = {
+      family: { overrides: {}, groups: g, updatedAt: '2026-12-17T05:00:00.000Z' },
+      users: {},
+    };
+    expect(hasUi(famOnly)).toBe(true);
+    expect(mergeUi(emptyUi(), famOnly).family.groups).toEqual(g);
+  });
+
+  it('分组顺序不影响组内入口顺序（组内换位仍按原语义）', function () {
+    const base = resolveView({ stage: 'pregnancy', ui: emptyUi() });
+    const moved = resolveView({
+      stage: 'pregnancy',
+      ui: {
+        family: { overrides: {}, updatedAt: '' },
+        users: {
+          u1: {
+            role: 'general',
+            overrides: {},
+            groups: ['extra', 'story', 'name', 'coop', 'pick', 'growth', 'meal', 'nb', 'birth'],
+            updatedAt: 't',
+          },
+        },
+      },
+      username: 'u1',
+    });
+    expect(moved.order).toEqual(base.order);
+    expect(moved.homeOrder).toEqual(base.homeOrder);
+    expect(moved.groupOrder[0]).toBe('work');
+    expect(moved.groupOrder[1]).toBe('extra');
   });
 });
 

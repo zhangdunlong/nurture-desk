@@ -41,12 +41,15 @@ export interface LayoutOverride {
 export interface LayoutUserScope {
   role?: RoleKey;
   overrides: Record<string, LayoutOverride>;
+  /** 可拖动大分类的新顺序（9 组完整排列；缺省或与默认一致时不存） */
+  groups?: LayoutGroup[];
   updatedAt: string;
   by?: string;
 }
 
 export interface LayoutFamilyScope {
   overrides: Record<string, LayoutOverride>;
+  groups?: LayoutGroup[];
   updatedAt: string;
   by?: string;
 }
@@ -155,6 +158,38 @@ export const LAYOUT_MODULES: LayoutModule[] = [
   { id: 'sources', label: '权威来源', path: '/sources', icon: 'shield', group: 'extra', protected: true },
   { id: 'redflags', label: '全站红线', path: '/redflags', icon: 'alert', group: 'extra', protected: true },
 ];
+
+/**
+ * 可拖动的大分类：工作台（底栏 5 项）固定排最前，其余 9 组可调整先后。
+ * 默认顺序与 LAYOUT_GROUPS 保持一致。
+ */
+export const REORDER_GROUPS: LayoutGroup[] = LAYOUT_GROUPS.map(function (g) {
+  return g.key;
+}).filter(function (k) {
+  return k !== 'work';
+});
+
+/**
+ * 把任意输入收敛成 9 组完整排列；未知/重复/工作台丢弃，缺的按默认序补在末尾。
+ * 没有可识别项时返回 undefined（不落库）；只要写过组序（哪怕是默认序）就保留完整排列，
+ * 这样「个人显式改回默认」才能压住家庭布局里的自定义组序。
+ */
+export function cleanGroups(raw: unknown): LayoutGroup[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: LayoutGroup[] = [];
+  for (let i = 0; i < raw.length && out.length < REORDER_GROUPS.length; i++) {
+    const k = raw[i];
+    if (typeof k !== 'string') continue;
+    if (REORDER_GROUPS.indexOf(k as LayoutGroup) < 0) continue;
+    if (out.indexOf(k as LayoutGroup) >= 0) continue;
+    out.push(k as LayoutGroup);
+  }
+  if (!out.length) return undefined;
+  for (let i = 0; i < REORDER_GROUPS.length; i++) {
+    if (out.indexOf(REORDER_GROUPS[i]) < 0) out.push(REORDER_GROUPS[i]);
+  }
+  return out;
+}
 
 export const ROLE_KEYS: RoleKey[] = ['general', 'mom', 'partner', 'grandparent', 'nanny'];
 
@@ -317,6 +352,8 @@ function cleanFamily(raw: unknown): LayoutFamilyScope {
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
   };
   if (typeof r.by === 'string' && r.by) out.by = r.by.slice(0, 64);
+  const groups = cleanGroups(r.groups);
+  if (groups) out.groups = groups;
   return out;
 }
 
@@ -329,6 +366,8 @@ function cleanUserScope(raw: unknown): LayoutUserScope {
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
   };
   if (typeof r.by === 'string' && r.by) out.by = r.by.slice(0, 64);
+  const groups = cleanGroups(r.groups);
+  if (groups) out.groups = groups;
   return out;
 }
 
@@ -360,6 +399,14 @@ function hasOverrides(scope: { overrides?: Record<string, unknown> } | null | un
   return Boolean(scope && scope.overrides && Object.keys(scope.overrides).length);
 }
 
+function hasGroups(scope: { groups?: unknown[] } | null | undefined): boolean {
+  return Boolean(scope && scope.groups && scope.groups.length);
+}
+
+function hasScopeContent(scope: { overrides?: Record<string, unknown>; groups?: unknown[] } | null | undefined): boolean {
+  return hasOverrides(scope) || hasGroups(scope);
+}
+
 /** 同一用户/家庭范围取新：时间戳相同则保留有内容的那份，都有内容以远端为准 */
 function pickScope<T extends { updatedAt: string }>(local: T | undefined, remote: T | undefined, contentOf: (x: T) => boolean): T | undefined {
   if (!local) return remote;
@@ -377,7 +424,7 @@ export function mergeUi(localRaw: unknown, remoteRaw: unknown): UiDoc {
   const local = cleanUi(localRaw);
   const remote = cleanUi(remoteRaw);
   const out = emptyUi();
-  const fam = pickScope(local.family, remote.family, hasOverrides);
+  const fam = pickScope(local.family, remote.family, hasScopeContent);
   out.family = fam ? fam : { overrides: {}, updatedAt: '' };
   const names: Record<string, boolean> = {};
   Object.keys(local.users).forEach(function (n) { names[n] = true; });
@@ -386,7 +433,7 @@ export function mergeUi(localRaw: unknown, remoteRaw: unknown): UiDoc {
     const a = local.users[n];
     const b = remote.users[n];
     const picked = pickScope(a, b, function (x) {
-      return Boolean(x.role && x.role !== 'general') || hasOverrides(x);
+      return Boolean(x.role && x.role !== 'general') || hasScopeContent(x);
     });
     if (picked) out.users[n] = picked;
   });
@@ -406,10 +453,10 @@ export function uiStamp(ui: UiDoc | null | undefined): string {
 
 export function hasUi(ui: UiDoc | null | undefined): boolean {
   if (!ui) return false;
-  if (hasOverrides(ui.family)) return true;
+  if (hasScopeContent(ui.family)) return true;
   return Object.keys(ui.users).some(function (n) {
     const u = ui.users[n];
-    return Boolean((u.role && u.role !== 'general') || hasOverrides(u));
+    return Boolean((u.role && u.role !== 'general') || hasScopeContent(u));
   });
 }
 
@@ -437,6 +484,8 @@ export interface ResolvedLayout {
   order: Record<string, number>;
   /** 首页「更多功能」的最终顺序（默认按阶段序） */
   homeOrder: Record<string, number>;
+  /** 大分类的最终顺序：工作台固定最前，其余 9 组按个人 > 家庭 > 默认 */
+  groupOrder: LayoutGroup[];
 }
 
 /** 解析最终生效的显隐与排序：个人 > 家庭 > 角色模板 > 阶段默认 */
@@ -447,6 +496,7 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
   const family = ui.family;
   const role = cleanRole(user.role || 'general');
   const tpl = ROLE_TEMPLATES[role] || ROLE_TEMPLATES.general;
+  const groupOrder: LayoutGroup[] = (['work'] as LayoutGroup[]).concat(user.groups || family.groups || REORDER_GROUPS);
 
   const roleHidden: Record<string, boolean> = {};
   tpl.hidden.forEach(function (id) {
@@ -527,7 +577,7 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
       homeOrder[id] = slots[i];
     });
   }
-  return { stage: input.stage, role: role, visible: visible, order: order, homeOrder: homeOrder };
+  return { stage: input.stage, role: role, visible: visible, order: order, homeOrder: homeOrder, groupOrder: groupOrder };
 }
 
 export interface LayoutView extends ResolvedLayout {
@@ -574,6 +624,7 @@ export function makeView(r: ResolvedLayout): LayoutView {
     visible: r.visible,
     order: r.order,
     homeOrder: r.homeOrder,
+    groupOrder: r.groupOrder,
     show: function (id: string) {
       if (r.visible[id] === undefined) return true;
       return r.visible[id] !== false;

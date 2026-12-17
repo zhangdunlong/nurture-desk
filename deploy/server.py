@@ -123,7 +123,13 @@ LAYOUT_IDS = frozenset((
     "tour", "metrics", "news",
 ))
 LAYOUT_ROLES = frozenset(("", "general", "mom", "partner", "grandparent", "nanny"))
+# 大分类（分组）顺序白名单：必须与前端 core.ts 的 REORDER_GROUPS 同口径。
+# 工作台（底栏 5 项）固定最前，不进白名单；可拖动的 9 组按任意排列保存。
+LAYOUT_GROUPS = frozenset((
+    "birth", "nb", "meal", "growth", "pick", "story", "name", "coop", "extra",
+))
 LAYOUT_MAX_OVERRIDES = 200
+LAYOUT_MAX_GROUPS = 9
 
 # 写入配额。前端一次只推增量（几条到几十条），5000 已经覆盖「批量导入整年账单」
 # 这种极端用法；再往上就没有正当理由了 —— 一个登录用户拿 8MB 的 JSON
@@ -389,6 +395,19 @@ def _clean_layout_overrides(raw):
     return out
 
 
+def _clean_layout_groups(raw):
+    """分组顺序：只收白名单里的 9 个大分类，去重、保序、最多 9 个；其它一律丢弃。"""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for k in raw:
+        if len(out) >= LAYOUT_MAX_GROUPS:
+            break
+        if isinstance(k, str) and k in LAYOUT_GROUPS and k not in out:
+            out.append(k)
+    return out
+
+
 def _clean_layout_scope(raw, with_role=False):
     """规整一个范围的覆盖；不是 dict 返回 None（不覆盖已有值）。"""
     if not isinstance(raw, dict):
@@ -397,6 +416,9 @@ def _clean_layout_scope(raw, with_role=False):
         "overrides": _clean_layout_overrides(raw.get("overrides")),
         "updatedAt": str(raw.get("updatedAt") or "")[:64],
     }
+    groups = _clean_layout_groups(raw.get("groups"))
+    if groups:
+        out["groups"] = groups
     if with_role:
         r = raw.get("role", "")
         out["role"] = r if isinstance(r, str) and r in LAYOUT_ROLES else ""
@@ -433,9 +455,11 @@ def _merge_ui(current_raw, incoming_raw, name, is_owner, stamp):
             if not nf["updatedAt"]:
                 nf["updatedAt"] = stamp
             cur_ts = str(cur_family.get("updatedAt") or "")
+            inc_has = bool(nf["overrides"] or nf.get("groups"))
+            cur_has = bool(cur_family.get("overrides") or cur_family.get("groups"))
             if (not cur_family_raw
                     or nf["updatedAt"] > cur_ts
-                    or (nf["updatedAt"] == cur_ts and (nf["overrides"] or not cur_family.get("overrides")))):
+                    or (nf["updatedAt"] == cur_ts and (inc_has or not cur_has))):
                 nf["by"] = name
                 family = nf
 

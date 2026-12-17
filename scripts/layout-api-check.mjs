@@ -332,6 +332,118 @@ check(
 );
 check('replace 不会冲掉别人的用户条目', s9.json.ui.users.baba && s9.json.ui.users.baba.role === '', JSON.stringify(s9.json.ui.users.baba));
 
+// ---- 11b. 大分类（分组）顺序：白名单清洗 + 家庭仅发起人可写 + 用户各自按时间取新 ----
+const wGroups = await api('/api/state', {
+  method: 'POST',
+  token: T1,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: {
+        overrides: { story: { visible: false } },
+        groups: ['nb', 'extra', 'nb', 'work', 'bogus', 7, 'meal'],
+        updatedAt: '2026-12-17T15:00:00Z',
+      },
+      users: {
+        mama: {
+          role: 'general',
+          overrides: {},
+          groups: ['story', 'birth', 'nb'],
+          updatedAt: '2026-12-17T15:00:00Z',
+        },
+      },
+    },
+  },
+});
+check('发起人写入分组顺序', wGroups.status === 200 && wGroups.json.ok === true, JSON.stringify(wGroups.json));
+const sG1 = await api('/api/state', { token: T1 });
+check(
+  '分组顺序清洗：去重保序、丢弃 work/未知/非字符串',
+  JSON.stringify(sG1.json.ui.family.groups) === JSON.stringify(['nb', 'extra', 'meal']),
+  JSON.stringify(sG1.json.ui.family.groups),
+);
+check(
+  '分组顺序与显隐覆盖并存（不互相冲掉）',
+  sG1.json.ui.family.overrides.story && sG1.json.ui.family.overrides.story.visible === false,
+  JSON.stringify(sG1.json.ui.family.overrides && sG1.json.ui.family.overrides.story),
+);
+check(
+  '用户自己的分组顺序被保存',
+  JSON.stringify(sG1.json.ui.users.mama.groups) === JSON.stringify(['story', 'birth', 'nb']),
+  JSON.stringify(sG1.json.ui.users.mama && sG1.json.ui.users.mama.groups),
+);
+await api('/api/state', {
+  method: 'POST',
+  token: T2,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: { overrides: {}, groups: ['coop'], updatedAt: '2026-12-17T16:00:00Z' },
+      users: {
+        baba: { role: 'partner', overrides: {}, groups: ['coop', 'name'], updatedAt: '2026-12-17T16:00:00Z' },
+        mama: { role: 'nanny', overrides: {}, groups: ['pick'], updatedAt: '2026-12-17T16:00:00Z' },
+      },
+    },
+  },
+});
+const sG2 = await api('/api/state', { token: T2 });
+check(
+  '成员不能改家庭分组顺序',
+  JSON.stringify(sG2.json.ui.family.groups) === JSON.stringify(['nb', 'extra', 'meal']),
+  JSON.stringify(sG2.json.ui.family.groups),
+);
+check(
+  '成员自己的分组顺序被保存',
+  JSON.stringify(sG2.json.ui.users.baba.groups) === JSON.stringify(['coop', 'name']),
+  JSON.stringify(sG2.json.ui.users.baba && sG2.json.ui.users.baba.groups),
+);
+check(
+  '成员不能改发起人的分组顺序',
+  JSON.stringify(sG2.json.ui.users.mama.groups) === JSON.stringify(['story', 'birth', 'nb']),
+  JSON.stringify(sG2.json.ui.users.mama && sG2.json.ui.users.mama.groups),
+);
+await api('/api/state', {
+  method: 'POST',
+  token: T2,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      users: {
+        baba: { role: 'partner', overrides: {}, groups: ['name'], updatedAt: '2026-12-17T15:30:00Z' },
+      },
+    },
+  },
+});
+const sG3 = await api('/api/state', { token: T2 });
+check(
+  '旧时间戳的分组顺序不覆盖新值',
+  JSON.stringify(sG3.json.ui.users.baba.groups) === JSON.stringify(['coop', 'name']),
+  JSON.stringify(sG3.json.ui.users.baba && sG3.json.ui.users.baba.groups),
+);
+const wGroupsBad = await api('/api/state', {
+  method: 'POST',
+  token: T1,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: { overrides: {}, groups: 'not-a-list', updatedAt: '2026-12-17T14:30:00Z' },
+    },
+  },
+});
+check('分组顺序传非数组不报错', wGroupsBad.status === 200, String(wGroupsBad.status));
+const sG4 = await api('/api/state', { token: T1 });
+check(
+  '分组顺序传非数组且时间更旧：不影响现有组序与显隐覆盖',
+  JSON.stringify(sG4.json.ui.family.groups) === JSON.stringify(['nb', 'extra', 'meal']) &&
+    sG4.json.ui.family.overrides.story &&
+    sG4.json.ui.family.overrides.story.visible === false,
+  JSON.stringify({ g: sG4.json.ui.family && sG4.json.ui.family.groups, o: sG4.json.ui.family && sG4.json.ui.family.overrides }),
+);
+
 // ---- 12. 成员不能整库替换 ----
 const wRep2 = await api('/api/state?mode=replace', {
   method: 'POST',

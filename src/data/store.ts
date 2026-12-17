@@ -8,11 +8,13 @@ import { feeOfEvent, type FeeRec } from '../lib/fee';
 import { mergeEvents, pullRemote, pushRemote, remoteAvailable, setUnauthorizedHandler } from './sync';
 import {
   adoptLocalUi,
+  cleanGroups,
   cleanUi,
   emptyUi,
   hasUi,
   mergeUi,
   uiStamp,
+  type LayoutGroup,
   type LayoutOverride,
   type RoleKey,
   type UiDoc,
@@ -767,7 +769,7 @@ function blockLayoutWrite(what: string): boolean {
   return blockWrite(what);
 }
 
-/** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序，否则模板看不出效果 */
+/** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序/分组顺序，否则模板看不出效果 */
 export async function setLayoutRole(role: RoleKey): Promise<void> {
   if (blockLayoutWrite('切换界面模板')) return;
   const key = layoutUserKey();
@@ -795,7 +797,7 @@ export async function setLayoutVisible(
     overrides[id] = { ...(overrides[id] || {}), visible: visible };
     await commitUi({
       ...state.ui,
-      family: { overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+      family: { ...state.ui.family, overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
     });
     return;
   }
@@ -824,7 +826,7 @@ export async function setLayoutOrder(ids: string[], scope: LayoutScope = 'user')
     }
     await commitUi({
       ...state.ui,
-      family: { overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
+      family: { ...state.ui.family, overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
     });
     return;
   }
@@ -841,6 +843,29 @@ export async function setLayoutOrder(ids: string[], scope: LayoutScope = 'user')
       [key]: { ...cur, overrides: overrides, updatedAt: now, by: state.user ? state.user.username : undefined },
     },
   });
+}
+
+/** 调整大分类（分组）顺序：ids 是 9 个可拖动分组的新顺序（完整排列） */
+export async function setLayoutGroupOrder(ids: LayoutGroup[], scope: LayoutScope = 'user'): Promise<void> {
+  if (blockLayoutWrite('调整分组顺序')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  const groups = cleanGroups(ids);
+  if (scope === 'family') {
+    const cur = state.ui.family;
+    const nextFamily = groups
+      ? { overrides: cur.overrides, groups: groups, updatedAt: now, by: by }
+      : { overrides: cur.overrides, updatedAt: now, by: by };
+    await commitUi({ ...state.ui, family: nextFamily });
+    return;
+  }
+  const key = layoutUserKey();
+  const cur = state.ui.users[key] || { role: 'general' as RoleKey, overrides: {}, updatedAt: '' };
+  const nextUser = groups
+    ? { ...cur, groups: groups, updatedAt: now, by: by }
+    : { role: cur.role, overrides: cur.overrides, updatedAt: now, by: by };
+  await commitUi({ ...state.ui, users: { ...state.ui.users, [key]: nextUser } });
 }
 
 /** 恢复默认：个人范围连角色模板一并回到「通用」；家庭范围只清家庭覆盖 */

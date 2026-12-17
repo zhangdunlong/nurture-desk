@@ -8,6 +8,7 @@ import { fmtDot, todayYMD } from '../lib/date';
 import { copyToClipboard } from '../lib/clipboard';
 import { useApp, recentFirstFor, recentIdsFor } from '../data/store';
 import { applyRecent } from '../lib/layout/recent';
+import { LAYOUT_GROUPS, type LayoutGroup } from '../lib/layout/core';
 import { roleLabel } from '../data/auth';
 import { useLayout } from './layout-hook';
 
@@ -675,22 +676,28 @@ const SIDE_EXTRA = [
 ];
 
 /**
- * 侧栏分组顺序：分组名与 core.ts 的 LAYOUT_GROUPS 一致，顺序固定；
- * 组内各项按用户的显隐/排序配置过滤（默认全部可见、原顺序）。
+ * 侧栏分组：分组名与 core.ts 的 LAYOUT_GROUPS 一致，分组先后按布局配置的 groupOrder
+ * （工作台固定最前，其余 9 组可拖动调整）；组内各项按用户的显隐/排序配置过滤。
  * 「工作台」固定 5 项，不参与配置。
  */
-const SIDE_GROUPS: { title: string; items: { key: string; label: string; icon: string; path: string }[]; fixed?: boolean }[] = [
-  { title: '工作台', items: NAV_ITEMS, fixed: true },
-  { title: '分娩与产褥', items: BIRTH_TABS },
-  { title: '新生儿', items: NB_TABS },
-  { title: '月子', items: MEAL_TABS },
-  { title: '婴儿成长', items: GROWTH_TABS },
-  { title: '准备与采购', items: PICK_TABS },
-  { title: '故事 · 睡前', items: STORY_TABS },
-  { title: '取名 · 民俗', items: NAME_TABS },
-  { title: '账号与协作', items: COOP_TABS },
-  { title: '参考与支持', items: SIDE_EXTRA },
-];
+type SideItem = { key: string; label: string; icon: string; path: string };
+const SIDE_GROUP_ITEMS: Record<LayoutGroup, SideItem[]> = {
+  work: NAV_ITEMS,
+  birth: BIRTH_TABS,
+  nb: NB_TABS,
+  meal: MEAL_TABS,
+  growth: GROWTH_TABS,
+  pick: PICK_TABS,
+  story: STORY_TABS,
+  name: NAME_TABS,
+  coop: COOP_TABS,
+  extra: SIDE_EXTRA,
+};
+const SIDE_GROUP_FIXED: Record<string, boolean> = { work: true };
+const SIDE_GROUP_TITLE: Record<string, string> = {};
+LAYOUT_GROUPS.forEach(function (g) {
+  SIDE_GROUP_TITLE[g.key] = g.title;
+});
 
 /**
  * 模块内子导航。移动端隐藏侧边栏，子页之间必须有一条可切换的条，
@@ -797,16 +804,19 @@ export function Sidebar({
         </div>
       </div>
 
-      {SIDE_GROUPS.map(function (g) {
-        // 工作台（底栏 5 项）固定；其余分组按当前用户的显隐/排序过滤，开启最近使用优先后组内常用项前置
-        const items = g.fixed ? g.items : applyRecent(view.arrange(g.items), recentIds, recentOn);
+      {view.groupOrder.map(function (gk) {
+        // 工作台（底栏 5 项）固定；其余分组按配置顺序渲染，组内按显隐/排序过滤，开启最近使用优先后组内常用项前置
+        const fixed = Boolean(SIDE_GROUP_FIXED[gk]);
+        const baseItems = SIDE_GROUP_ITEMS[gk] || [];
+        const items = fixed ? baseItems : applyRecent(view.arrange(baseItems), recentIds, recentOn);
         if (!items.length) return null;
+        const title = SIDE_GROUP_TITLE[gk] || gk;
         return (
-          <Fragment key={g.title}>
-            <div className="sidebar__group">{g.title}</div>
+          <Fragment key={gk}>
+            <div className="sidebar__group" data-side-group={gk}>{title}</div>
             <nav className="sidebar__nav">
               {items.map(function (t) {
-                const on = g.fixed ? current === t.key : basePath === t.path;
+                const on = fixed ? current === t.key : basePath === t.path;
                 return (
                   <button
                     key={t.key}

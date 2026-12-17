@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   clearRecent,
   recentFirstFor,
   recentIdsFor,
   resetLayout,
+  setLayoutGroupOrder,
   setLayoutOrder,
   setLayoutRole,
   setLayoutVisible,
@@ -16,6 +17,7 @@ import {
   ROLE_KEYS,
   ROLE_TEMPLATES,
   moduleOf,
+  type LayoutGroup,
   type LayoutModule,
   type RoleKey,
 } from '../lib/layout/core';
@@ -23,6 +25,7 @@ import { useLayout } from './layout-hook';
 import { Sheet } from './components';
 import { Icon } from './icons';
 import { toast } from './toast';
+import { useSortableDrag, type SortableDragView } from './use-sortable-drag';
 
 type Scope = 'user' | 'family';
 
@@ -39,6 +42,8 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   const [scope, setScope] = useState<Scope>('user');
   const [q, setQ] = useState('');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [dragView, setDragView] = useState<SortableDragView | null>(null);
   const isOwner = Boolean(s.user && s.user.role === 'owner' && s.phase === 'user');
   const activeScope: Scope = isOwner ? scope : 'user';
   const recentIds = recentIdsFor(s);
@@ -99,7 +104,17 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
       if (!view.show(m.id)) hiddenCount += 1;
     });
   });
-  const visibleGroups = LAYOUT_GROUPS.filter(function (g) {
+  /* 分组按生效顺序排：工作台固定最前（配置页没有可配置项，自然不渲染），其余 9 组跟随个人/家庭配置 */
+  const orderedGroups = view.groupOrder
+    .map(function (key) {
+      return LAYOUT_GROUPS.filter(function (g) {
+        return g.key === key;
+      })[0];
+    })
+    .filter(function (g): g is { key: LayoutGroup; title: string } {
+      return Boolean(g);
+    });
+  const visibleGroups = orderedGroups.filter(function (g) {
     const list = groupItems[g.key] || [];
     if (!list.length) return false;
     if (!searching) return true;
@@ -125,6 +140,8 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
 
   function toggle(id: string, checked: boolean) {
     void setLayoutVisible(id, checked, activeScope);
+    const m = moduleOf(id);
+    toast((checked ? '已显示「' : '已隐藏「') + (m ? m.label : id) + '」');
   }
 
   function move(group: LayoutModule[], id: string, dir: -1 | 1) {
@@ -139,6 +156,8 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
     next[i] = ids[j];
     next[j] = ids[i];
     void setLayoutOrder(next, activeScope);
+    const m = moduleOf(id);
+    toast('已把「' + (m ? m.label : id) + '」' + (dir === -1 ? '上移一位' : '下移一位'));
   }
 
   function doReset() {
@@ -146,9 +165,40 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
     toast(activeScope === 'family' ? '家庭布局已恢复默认' : '你的界面已恢复默认');
   }
 
+  /* 长按拖动：分组重排 & 组内入口重排（松手才写库并弹提示） */
+  useSortableDrag({
+    rootRef: rootRef,
+    open: open,
+    enabled: !searching,
+    rowsEnabled: !recentOn,
+    onView: setDragView,
+    onDrop: function (d) {
+      const next = d.others.slice();
+      next.splice(d.dropIndex, 0, d.id);
+      if (d.kind === 'group') {
+        void setLayoutGroupOrder(next as LayoutGroup[], activeScope);
+        const meta = LAYOUT_GROUPS.filter(function (x) {
+          return x.key === d.id;
+        })[0];
+        toast('已把「' + (meta ? meta.title : d.id) + '」移到第 ' + (d.dropIndex + 1) + ' 位');
+        return;
+      }
+      void setLayoutOrder(next, activeScope);
+      const m = moduleOf(d.id);
+      toast('已把「' + (m ? m.label : d.id) + '」移到第 ' + (d.dropIndex + 1) + ' 位');
+    },
+  });
+
   return (
     <Sheet open={open} title="界面与入口" onClose={onClose} tall>
-      <div className="layout-set" data-layout-scope-now={activeScope}>
+      <div
+        className={'layout-set' + (dragView && dragView.active ? ' layout-set--dragging' : '')}
+        data-layout-scope-now={activeScope}
+        data-drag-kind={dragView && dragView.active ? dragView.kind : ''}
+        data-drag-id={dragView && dragView.active ? dragView.id : ''}
+        data-drag-drop={dragView && dragView.active ? String(dragView.dropIndex) : ''}
+        ref={rootRef}
+      >
         <div className="layout-set__block">
           <div className="layout-set__label">角色模板</div>
           <div className="layout-set__desc">
@@ -297,6 +347,14 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
           </button>
         </div>
 
+        <div className="layout-drag-tip" data-drag-tip="1">
+          {searching
+            ? '搜索状态下暂不支持拖动；清空搜索后可长按拖动排序。'
+            : recentOn
+              ? '长按分组左侧或标题可拖动调整大分类顺序；「最近使用优先」开启时组内入口按最近使用排，关掉后可拖动入口。'
+              : '长按分组标题（或左侧 ⋮⋮）拖动可调整大分类顺序；长按入口左侧 ⋮⋮ 拖动可调整组内顺序，松手即保存并提示。'}
+        </div>
+
         {visibleGroups.map(function (g) {
           const all = groupItems[g.key] || [];
           if (!all.length) return null;
@@ -320,43 +378,91 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
           const hiddenHere = configurableAll.filter(function (m) {
             return !view.show(m.id);
           }).length;
+          const dv = dragView;
+          const cardDrag = dv && dv.active && dv.kind === 'group' ? dv : null;
+          const groupDragSelf = Boolean(cardDrag && cardDrag.id === g.key);
+          const groupDropBefore = Boolean(cardDrag && cardDrag.dropIndex >= 0 && cardDrag.beforeKey === g.key);
+          const groupDropAfter = Boolean(cardDrag && cardDrag.dropIndex >= 0 && cardDrag.afterKey === g.key);
+          const groupArmed = Boolean(dv && !dv.active && dv.kind === 'group' && dv.id === g.key);
           return (
             <div
-              className={'layout-group' + (openGroup ? '' : ' layout-group--folded')}
+              className={
+                'layout-group' +
+                (openGroup ? '' : ' layout-group--folded') +
+                (groupDragSelf ? ' layout-group--dragging' : '') +
+                (groupDropBefore ? ' layout-group--drop-before' : '') +
+                (groupDropAfter ? ' layout-group--drop-after' : '')
+              }
               key={g.key}
               data-layout-group={g.key}
               data-layout-folded={openGroup ? '0' : '1'}
             >
-              <button
-                type="button"
-                className="layout-group__head"
-                data-layout-group-toggle={g.key}
-                aria-expanded={openGroup}
-                aria-label={(openGroup ? '收起' : '展开') + g.title + '分组'}
-                onClick={() => {
-                  if (!searching) toggleFold(g.key);
-                }}
-              >
-                <span className="layout-group__title">{g.title}</span>
-                <span className="layout-group__meta">
-                  {configurableAll.length} 项{hiddenHere ? ' · 隐藏 ' + hiddenHere : ''}
+              <div className="layout-group__bar">
+                <span
+                  className={'layout-group__grip' + (groupArmed ? ' layout-group__grip--armed' : '')}
+                  data-drag-handle="group"
+                  data-drag-id={g.key}
+                  aria-hidden="true"
+                  title="长按拖动调整分组顺序"
+                >
+                  ⋮⋮
                 </span>
-                <span className="layout-group__chev" aria-hidden="true">
-                  <Icon name="chevron" size={14} />
-                </span>
-              </button>
+                <button
+                  type="button"
+                  className="layout-group__head"
+                  data-layout-group-toggle={g.key}
+                  aria-expanded={openGroup}
+                  aria-label={(openGroup ? '收起' : '展开') + g.title + '分组'}
+                  onClick={() => {
+                    if (!searching) toggleFold(g.key);
+                  }}
+                >
+                  <span className="layout-group__title">{g.title}</span>
+                  <span className="layout-group__meta">
+                    {configurableAll.length} 项{hiddenHere ? ' · 隐藏 ' + hiddenHere : ''}
+                  </span>
+                  <span className="layout-group__chev" aria-hidden="true">
+                    <Icon name="chevron" size={14} />
+                  </span>
+                </button>
+              </div>
               {openGroup ? (
                 <div className="layout-group__body">
                   {configurable.map(function (m) {
                     const on = view.show(m.id);
                     const pos = configurableAll.indexOf(m);
+                    const rowDrag = dv && dv.active && dv.kind === 'row' && dv.group === g.key ? dv : null;
+                    const rowDragSelf = Boolean(rowDrag && rowDrag.id === m.id);
+                    const rowDropBefore = Boolean(rowDrag && rowDrag.dropIndex >= 0 && rowDrag.beforeKey === m.id);
+                    const rowDropAfter = Boolean(rowDrag && rowDrag.dropIndex >= 0 && rowDrag.afterKey === m.id);
+                    const rowArmed = Boolean(dv && !dv.active && dv.kind === 'row' && dv.id === m.id);
                     return (
                       <div
-                        className={'layout-row' + (on ? '' : ' layout-row--off')}
+                        className={
+                          'layout-row' +
+                          (on ? '' : ' layout-row--off') +
+                          (rowDragSelf ? ' layout-row--dragging' : '') +
+                          (rowDropBefore ? ' layout-row--drop-before' : '') +
+                          (rowDropAfter ? ' layout-row--drop-after' : '')
+                        }
                         key={m.id}
                         data-layout-id={m.id}
                         data-layout-on={on ? '1' : '0'}
                       >
+                        <span
+                          className={
+                            'layout-row__grip' +
+                            (recentOn ? ' layout-row__grip--off' : '') +
+                            (rowArmed ? ' layout-row__grip--armed' : '')
+                          }
+                          data-drag-handle="row"
+                          data-drag-id={m.id}
+                          data-drag-group={g.key}
+                          aria-hidden="true"
+                          title={recentOn ? '关闭「最近使用优先」后可手动拖动排序' : '长按拖动调整顺序'}
+                        >
+                          ⋮⋮
+                        </span>
                         <label className="layout-row__main">
                           <input
                             type="checkbox"
@@ -479,13 +585,17 @@ export function AllEntriesSheet({
             </div>
           </div>
         ) : null}
-        {LAYOUT_GROUPS.map(function (g) {
+        {view.groupOrder.map(function (gk) {
+          const g = LAYOUT_GROUPS.filter(function (x) {
+            return x.key === gk;
+          })[0];
+          if (!g) return null;
           const list = LAYOUT_MODULES.filter(function (m) {
             return m.group === g.key;
           });
           if (!list.length) return null;
           return (
-            <div className="layout-all__group" key={g.key}>
+            <div className="layout-all__group" key={g.key} data-all-group={g.key}>
               <div className="layout-all__title">{g.title}</div>
               <div className="layout-all__grid">
                 {list.map(function (m) {

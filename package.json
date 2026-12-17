@@ -52,6 +52,7 @@
     "check:layout-search": "node scripts/layout-search-check.mjs",
     "check:layout-api": "node scripts/layout-api-check.mjs",
     "check:recent": "node scripts/recent-check.mjs",
+    "check:layout-drag": "node scripts/layout-drag-check.mjs",
     "check:role": "node scripts/role-check.mjs",
     "check:role-api": "node scripts/role-api-check.mjs"
   },
