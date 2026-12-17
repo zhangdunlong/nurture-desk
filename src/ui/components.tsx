@@ -6,7 +6,8 @@ import { accessOf, citeText, getSource, linkLabel } from '../knowledge/sources';
 import type { Evidence } from '../knowledge/items';
 import { fmtDot, todayYMD } from '../lib/date';
 import { copyToClipboard } from '../lib/clipboard';
-import { useApp } from '../data/store';
+import { useApp, recentFirstFor, recentIdsFor } from '../data/store';
+import { applyRecent } from '../lib/layout/recent';
 import { roleLabel } from '../data/auth';
 import { useLayout } from './layout-hook';
 
@@ -784,6 +785,8 @@ export function Sidebar({
      拿整串去比会让侧栏在深链页上一条都不亮。 */
   const basePath = path.split('?')[0];
   const view = useLayout();
+  const recentIds = recentIdsFor(app);
+  const recentOn = recentFirstFor(app);
   return (
     <aside className="sidebar" aria-label="侧边导航">
       <div className="sidebar__brand">
@@ -795,8 +798,8 @@ export function Sidebar({
       </div>
 
       {SIDE_GROUPS.map(function (g) {
-        // 工作台（底栏 5 项）固定；其余分组按当前用户的显隐/排序过滤
-        const items = g.fixed ? g.items : view.arrange(g.items);
+        // 工作台（底栏 5 项）固定；其余分组按当前用户的显隐/排序过滤，开启最近使用优先后组内常用项前置
+        const items = g.fixed ? g.items : applyRecent(view.arrange(g.items), recentIds, recentOn);
         if (!items.length) return null;
         return (
           <Fragment key={g.title}>

@@ -17,6 +17,17 @@ import {
   type RoleKey,
   type UiDoc,
 } from '../lib/layout/core';
+import {
+  adoptLocalRecent,
+  cleanRecent,
+  clearRecentOf,
+  emptyRecent,
+  recentScopeOf,
+  recentUserKey,
+  setRecentFirstDoc,
+  visitRecent,
+  type RecentDoc,
+} from '../lib/layout/recent';
 import { initApi, lanes, useLane } from './api';
 import { addTombstone, removeTombstone, splitTrash } from '../lib/trash';
 import {
@@ -101,6 +112,11 @@ export interface AppState {
    * 本机 IndexedDB kv 存一份，登录后随 /api/state 与云端按 updatedAt 合并。
    */
   ui: UiDoc;
+  /**
+   * 最近使用：每个账号在这台设备上的入口使用记录 + 个人「最近使用优先」开关。
+   * 只存本机 kv（key=recent），不随 ui 推送、不进家庭布局——家人各记各的。
+   */
+  recent: RecentDoc;
 }
 
 
@@ -139,6 +155,7 @@ let state: AppState = {
   blockedWhat: '',
   pulling: false,
   ui: emptyUi(),
+  recent: emptyRecent(),
 };
 
 /**
@@ -357,14 +374,17 @@ async function loadData(withRemote: boolean): Promise<void> {
   let localEvents: Ev[] = [];
   let saved: Profile | null = null;
   let savedUi: UiDoc = emptyUi();
+  let savedRecent: RecentDoc = emptyRecent();
   let localOk = true;
   try {
     const rows = await readAll<{ key: string; value: Profile }>('profile');
     saved = rows.length ? rows[0].value : null;
     localEvents = await readAll<Ev>('events');
-    const kvRows = await readAll<{ key: string; value: UiDoc }>('kv');
+    const kvRows = await readAll<{ key: string; value: unknown }>('kv');
     for (let i = 0; i < kvRows.length; i++) {
-      if (kvRows[i] && kvRows[i].key === 'ui') savedUi = cleanUi(kvRows[i].value);
+      if (!kvRows[i]) continue;
+      if (kvRows[i].key === 'ui') savedUi = cleanUi(kvRows[i].value);
+      else if (kvRows[i].key === 'recent') savedRecent = cleanRecent(kvRows[i].value);
     }
   } catch (err) {
     localOk = false;
@@ -380,6 +400,9 @@ async function loadData(withRemote: boolean): Promise<void> {
     let ui = remoteUi ? mergeUi(savedUi, remoteUi) : savedUi;
     const adopted = state.user ? adoptLocalUi(ui, state.user.username) : { ui: ui, changed: false };
     ui = adopted.ui;
+    const adoptedRecent = state.user
+      ? adoptLocalRecent(savedRecent, state.user.username)
+      : { doc: savedRecent, changed: false };
     // 合并结果里既有活着的也有墓碑：分开存，墓碑只进回收站，不进 events
     const split = splitTrash(merged.events);
     state = {
@@ -388,6 +411,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       events: split.events,
       trash: split.trash,
       ui: ui,
+      recent: adoptedRecent.doc,
       ready: true,
       storage: 'synced',
       lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
@@ -396,6 +420,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       await write('profile', { key: 'main', value: profile });
       await writeMany(merged.events);
       await write('kv', { key: 'ui', value: ui });
+      if (adoptedRecent.changed) await write('kv', { key: 'recent', value: adoptedRecent.doc });
     } catch {
       // 本地写失败不影响远端数据
     }
@@ -419,6 +444,9 @@ async function loadData(withRemote: boolean): Promise<void> {
   // 远端为空（或没登录）：沿用本机档案；没有就保持空档案，由「建档」页来填
   const split = splitTrash(localEvents);
   const adopted0 = state.user ? adoptLocalUi(savedUi, state.user.username) : { ui: savedUi, changed: false };
+  const adoptedRecent0 = state.user
+    ? adoptLocalRecent(savedRecent, state.user.username)
+    : { doc: savedRecent, changed: false };
   if (saved) {
     state = {
       ...state,
@@ -426,6 +454,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       events: split.events,
       trash: split.trash,
       ui: adopted0.ui,
+      recent: adoptedRecent0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
@@ -435,13 +464,15 @@ async function loadData(withRemote: boolean): Promise<void> {
       events: split.events,
       trash: split.trash,
       ui: adopted0.ui,
+      recent: adoptedRecent0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
   }
-  if (adopted0.changed) {
+  if (adopted0.changed || adoptedRecent0.changed) {
     try {
-      await write('kv', { key: 'ui', value: adopted0.ui });
+      if (adopted0.changed) await write('kv', { key: 'ui', value: adopted0.ui });
+      if (adoptedRecent0.changed) await write('kv', { key: 'recent', value: adoptedRecent0.doc });
     } catch {
       // 本机写不了就留在内存里，下一次改动会再写
     }
@@ -830,6 +861,62 @@ export async function resetLayout(scope: LayoutScope = 'user'): Promise<void> {
       [key]: { role: 'general', overrides: {}, updatedAt: now, by: by },
     },
   });
+  // 「恢复默认」也要把最近使用优先关掉，否则首页/侧栏仍不是默认顺序；使用记录保留
+  await commitRecent(setRecentFirstDoc(state.recent, currentRecentKey(), false));
+}
+
+/* ---------------- 最近使用（按账号记在本机，不推云端） ---------------- */
+
+const EMPTY_RECENT_IDS: string[] = [];
+
+function currentRecentKey(): string {
+  return recentUserKey(state.user ? state.user.username : '');
+}
+
+async function commitRecent(next: RecentDoc): Promise<void> {
+  if (next === state.recent) return;
+  const clean = cleanRecent(next);
+  state = { ...state, recent: clean };
+  emit();
+  try {
+    await write('kv', { key: 'recent', value: clean });
+  } catch {
+    // 本机写不进去就留在内存里
+  }
+}
+
+/** 当前账号在这台设备上的最近使用入口 id（最新在前）；没有时返回稳定的空数组 */
+export function recentIdsFor(s: AppState): string[] {
+  const sc = recentScopeOf(s.recent, recentUserKey(s.user ? s.user.username : ''));
+  return sc.ids.length ? sc.ids : EMPTY_RECENT_IDS;
+}
+
+/** 当前账号是否开启了「最近使用优先」 */
+export function recentFirstFor(s: AppState): boolean {
+  return Boolean(recentScopeOf(s.recent, recentUserKey(s.user ? s.user.username : '')).first);
+}
+
+/** 记一次入口访问：浏览记录，不拦游客/只读；只写本机 kv，不走推送 */
+export async function markRecent(id: string): Promise<void> {
+  const next = visitRecent(state.recent, currentRecentKey(), id);
+  if (next === state.recent) return;
+  await commitRecent(next);
+}
+
+/** 个人开关：最近使用优先（只影响当前账号在首页/侧栏的先后） */
+export async function setRecentFirst(on: boolean): Promise<void> {
+  if (blockLayoutWrite('调整排序方式')) return;
+  const next = setRecentFirstDoc(state.recent, currentRecentKey(), on);
+  if (next === state.recent) return;
+  await commitRecent(next);
+}
+
+/** 清掉当前账号的最近使用记录（开关状态不动） */
+export async function clearRecent(): Promise<void> {
+  if (blockLayoutWrite('清除最近使用记录')) return;
+  const next = clearRecentOf(state.recent, currentRecentKey());
+  if (next === state.recent) return;
+  await commitRecent(next);
 }
 
 /** 档案修改时间戳；旧数据无该字段时视为最早 */

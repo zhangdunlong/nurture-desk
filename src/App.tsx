@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { initStore, retryPull, skipWaiting, useApp } from './data/store';
+import { initStore, markRecent, retryPull, skipWaiting, useApp } from './data/store';
+import { moduleIdOfPath } from './lib/layout/recent';
 import { Sidebar, TabBar } from './ui/components';
 import { Home } from './pages/Home';
 import { Log } from './pages/Log';
@@ -156,6 +157,16 @@ function AppInner() {
      原来这里全是 path 与路由字符串的全等比较，带查询串就匹配不上、静默回落首页。 */
   const base = path.split('?')[0];
   const qs = path.slice(base.length);
+  const whoNow = s.user ? s.user.username : '';
+  /* 记住这个账号刚打开过哪个入口（「最近使用优先」用）。不阻塞渲染、不推送云端。 */
+  useEffect(
+    function () {
+      if (s.phase === 'loading' || !s.ready) return;
+      const id = moduleIdOfPath(base);
+      if (id) void markRecent(id);
+    },
+    [base, s.phase, s.ready, whoNow]
+  );
   let page: ReactNode;
   if (base === '/log') page = <Log go={go} qs={qs} />;
   else if (base === '/timeline') page = <Timeline />;

@@ -1,4 +1,5 @@
-import { useApp, birthOf, belongsToActiveBaby, doneNodeIds } from '../data/store';
+import { useApp, birthOf, belongsToActiveBaby, doneNodeIds, recentFirstFor, recentIdsFor } from '../data/store';
+import { applyRecent, recentHomeKeys } from '../lib/layout/recent';
 import { Fragment, useEffect, useState } from 'react';
 import { BabyNow } from './HomeBaby';
 import { getToken } from '../data/auth';
@@ -222,7 +223,13 @@ export function Home({ go }: { go: (path: string) => void }) {
       badge: '每天换',
     },
   ];
-  const entries = layout.arrangeHome(allEntries);
+  /* 最近使用优先（个人开关）：最近打开过的入口（含子页归到所属首页格）排到前面，
+     没用过的保持阶段/模板/手动顺序。默认关闭，家人各记各的。 */
+  const entries = applyRecent(
+    layout.arrangeHome(allEntries),
+    recentHomeKeys(recentIdsFor(s)),
+    recentFirstFor(s)
+  );
   const hiddenEntries = allEntries.length - entries.length;
 
   return (

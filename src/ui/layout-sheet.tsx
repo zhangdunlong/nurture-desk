@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
+  clearRecent,
+  recentFirstFor,
+  recentIdsFor,
   resetLayout,
   setLayoutOrder,
   setLayoutRole,
   setLayoutVisible,
+  setRecentFirst,
   useApp,
 } from '../data/store';
 import {
@@ -11,6 +15,7 @@ import {
   LAYOUT_MODULES,
   ROLE_KEYS,
   ROLE_TEMPLATES,
+  moduleOf,
   type LayoutModule,
   type RoleKey,
 } from '../lib/layout/core';
@@ -36,6 +41,12 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const isOwner = Boolean(s.user && s.user.role === 'owner' && s.phase === 'user');
   const activeScope: Scope = isOwner ? scope : 'user';
+  const recentIds = recentIdsFor(s);
+  const recentOn = recentFirstFor(s);
+  const recentLabels = recentIds.slice(0, 3).map(function (id) {
+    const m = moduleOf(id);
+    return m ? m.label : id;
+  });
 
   // 关掉弹层就把搜索词清掉：下次打开不该还停在上次的筛选结果里
   useEffect(
@@ -117,6 +128,7 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   }
 
   function move(group: LayoutModule[], id: string, dir: -1 | 1) {
+    if (recentOn) return;
     const ids = view.arrange(group, true).map(function (m) {
       return m.id;
     });
@@ -195,6 +207,51 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
             底栏 5 个频道（首页/记录/时间轴/知识/我的）固定；家庭布局由发起人统一设置，这里改的是你自己的显示。
           </div>
         )}
+
+        <div className="layout-set__block" data-recent-block="1">
+          <div className="layout-set__label">排序方式</div>
+          <div className="layout-set__desc">
+            最近使用优先：你最近打开过的入口自动排到首页和侧栏前面。记录只跟这个账号、这台设备走，家人各记各的，不会改到别人。
+          </div>
+          <label className="layout-recent-first">
+            <input
+              type="checkbox"
+              data-recent-first="1"
+              checked={recentOn}
+              onChange={(e) => {
+                const on = e.target.checked;
+                void setRecentFirst(on);
+                toast(on ? '已开启最近使用优先' : '已改回手动排序');
+              }}
+            />
+            <span className="layout-recent-first__body">
+              <span className="layout-recent-first__title">最近使用优先</span>
+              <span className="layout-recent-first__sub">
+                {recentOn ? '正在按最近使用排；关闭后可手动调整顺序。' : '默认关闭：按角色模板与手动顺序排。'}
+              </span>
+            </span>
+          </label>
+          <div className="layout-recent-first__meta" data-recent-count={recentIds.length}>
+            <span>
+              {recentIds.length
+                ? '这台设备记了 ' + recentIds.length + ' 个：' + recentLabels.join('、') + (recentIds.length > 3 ? ' 等' : '')
+                : '还没有使用记录，打开任意入口后自动记下'}
+            </span>
+            {recentIds.length ? (
+              <button
+                className="btn btn--sm"
+                type="button"
+                data-recent-clear="1"
+                onClick={() => {
+                  void clearRecent();
+                  toast('已清除最近使用记录');
+                }}
+              >
+                清除记录
+              </button>
+            ) : null}
+          </div>
+        </div>
 
         <div className="layout-set__tools" data-layout-tools="1">
           <div className="layout-search">
@@ -320,7 +377,7 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
                             className="layout-row__btn"
                             data-move="up"
                             aria-label={'上移 ' + m.label}
-                            disabled={pos === 0}
+                            disabled={recentOn || pos === 0}
                             onClick={() => move(configurableAll, m.id, -1)}
                           >
                             ↑
@@ -330,7 +387,7 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
                             className="layout-row__btn"
                             data-move="down"
                             aria-label={'下移 ' + m.label}
-                            disabled={pos === configurableAll.length - 1}
+                            disabled={recentOn || pos === configurableAll.length - 1}
                             onClick={() => move(configurableAll, m.id, 1)}
                           >
                             ↓
@@ -389,9 +446,39 @@ export function AllEntriesSheet({
   go: (path: string) => void;
 }) {
   const view = useLayout();
+  const s = useApp();
+  const recentItems: LayoutModule[] = [];
+  recentIdsFor(s).forEach(function (id) {
+    const m = moduleOf(id);
+    if (m) recentItems.push(m);
+  });
   return (
     <Sheet open={open} title="全部功能" onClose={onClose} tall>
       <div className="layout-all" data-all-entries-sheet="1">
+        {recentItems.length ? (
+          <div className="layout-all__group layout-all__group--recent" data-recent-group="1">
+            <div className="layout-all__title">最近使用</div>
+            <div className="layout-all__grid">
+              {recentItems.map(function (m) {
+                return (
+                  <button
+                    key={'recent-' + m.id}
+                    type="button"
+                    className="layout-recent__item"
+                    data-recent-id={m.id}
+                    onClick={() => {
+                      onClose();
+                      go(m.path);
+                    }}
+                  >
+                    <Icon name={m.icon} size={16} />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
         {LAYOUT_GROUPS.map(function (g) {
           const list = LAYOUT_MODULES.filter(function (m) {
             return m.group === g.key;
