@@ -10,7 +10,7 @@
 
 .feecard {
   background: linear-gradient(180deg, var(--primary-tint) 0%, var(--surface) 62%);
-  border-color: rgba(180, 71, 43, 0.18);
+  border-color: rgba(var(--primary-rgb), 0.18);
 }
 
 .feecard__top {
@@ -236,7 +236,7 @@
   width: 22px;
   min-height: 4px;
   border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(180deg, var(--accent) 0%, rgba(180, 71, 43, 0.55) 100%);
+  background: linear-gradient(180deg, var(--accent) 0%, rgba(var(--primary-rgb), 0.55) 100%);
   /* 高度写在内联里，入场只从底部长上来；key 随金额变，新增月份会再长一次 */
   transform-origin: center bottom;
   animation: fmonth-grow 0.62s cubic-bezier(0.22, 1.15, 0.36, 1) both;
@@ -515,7 +515,7 @@
 /* 卡片底色是橘色渐变，幽灵按钮（透明底 + 透明边）在这种底上看着就是一行红字，
    完全不像能点的东西。给一圈淡描边和白底：仍然弱于主按钮，但看得出手指该落在哪。 */
 .feecard__acts .btn--ghost {
-  border: 1px solid rgba(180, 71, 43, 0.26);
+  border: 1px solid rgba(var(--primary-rgb), 0.26);
   background: var(--surface);
 }
 

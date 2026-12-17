@@ -30,6 +30,17 @@ import {
   visitRecent,
   type RecentDoc,
 } from '../lib/layout/recent';
+import {
+  adoptLocalTheme,
+  cleanTheme,
+  cleanThemeScope,
+  emptyTheme,
+  isDefaultTheme,
+  themeScopeOf,
+  themeUserKey,
+  type ThemeDoc,
+  type ThemeScope,
+} from '../lib/theme/core';
 import { initApi, lanes, useLane } from './api';
 import { addTombstone, removeTombstone, splitTrash } from '../lib/trash';
 import {
@@ -119,6 +130,11 @@ export interface AppState {
    * 只存本机 kv（key=recent），不随 ui 推送、不进家庭布局——家人各记各的。
    */
   recent: RecentDoc;
+  /**
+   * 主题与背景（背景色 / 主色 / 自定义背景图）：每个账号在这台设备上一套。
+   * 只存本机 kv（key=theme），不推云端、不进家庭布局——理由见 lib/theme/core.ts 文件头。
+   */
+  theme: ThemeDoc;
 }
 
 
@@ -158,6 +174,7 @@ let state: AppState = {
   pulling: false,
   ui: emptyUi(),
   recent: emptyRecent(),
+  theme: emptyTheme(),
 };
 
 /**
@@ -377,6 +394,7 @@ async function loadData(withRemote: boolean): Promise<void> {
   let saved: Profile | null = null;
   let savedUi: UiDoc = emptyUi();
   let savedRecent: RecentDoc = emptyRecent();
+  let savedTheme: ThemeDoc = emptyTheme();
   let localOk = true;
   try {
     const rows = await readAll<{ key: string; value: Profile }>('profile');
@@ -387,6 +405,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       if (!kvRows[i]) continue;
       if (kvRows[i].key === 'ui') savedUi = cleanUi(kvRows[i].value);
       else if (kvRows[i].key === 'recent') savedRecent = cleanRecent(kvRows[i].value);
+      else if (kvRows[i].key === 'theme') savedTheme = cleanTheme(kvRows[i].value);
     }
   } catch (err) {
     localOk = false;
@@ -405,6 +424,9 @@ async function loadData(withRemote: boolean): Promise<void> {
     const adoptedRecent = state.user
       ? adoptLocalRecent(savedRecent, state.user.username)
       : { doc: savedRecent, changed: false };
+    const adoptedTheme = state.user
+      ? adoptLocalTheme(savedTheme, state.user.username)
+      : { doc: savedTheme, changed: false };
     // 合并结果里既有活着的也有墓碑：分开存，墓碑只进回收站，不进 events
     const split = splitTrash(merged.events);
     state = {
@@ -414,6 +436,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       trash: split.trash,
       ui: ui,
       recent: adoptedRecent.doc,
+      theme: adoptedTheme.doc,
       ready: true,
       storage: 'synced',
       lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
@@ -423,6 +446,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       await writeMany(merged.events);
       await write('kv', { key: 'ui', value: ui });
       if (adoptedRecent.changed) await write('kv', { key: 'recent', value: adoptedRecent.doc });
+      if (adoptedTheme.changed) await write('kv', { key: 'theme', value: adoptedTheme.doc });
     } catch {
       // 本地写失败不影响远端数据
     }
@@ -449,6 +473,9 @@ async function loadData(withRemote: boolean): Promise<void> {
   const adoptedRecent0 = state.user
     ? adoptLocalRecent(savedRecent, state.user.username)
     : { doc: savedRecent, changed: false };
+  const adoptedTheme0 = state.user
+    ? adoptLocalTheme(savedTheme, state.user.username)
+    : { doc: savedTheme, changed: false };
   if (saved) {
     state = {
       ...state,
@@ -457,6 +484,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       trash: split.trash,
       ui: adopted0.ui,
       recent: adoptedRecent0.doc,
+      theme: adoptedTheme0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
@@ -467,14 +495,16 @@ async function loadData(withRemote: boolean): Promise<void> {
       trash: split.trash,
       ui: adopted0.ui,
       recent: adoptedRecent0.doc,
+      theme: adoptedTheme0.doc,
       ready: true,
       storage: localOk ? 'idb' : 'memory',
     };
   }
-  if (adopted0.changed || adoptedRecent0.changed) {
+  if (adopted0.changed || adoptedRecent0.changed || adoptedTheme0.changed) {
     try {
       if (adopted0.changed) await write('kv', { key: 'ui', value: adopted0.ui });
       if (adoptedRecent0.changed) await write('kv', { key: 'recent', value: adoptedRecent0.doc });
+      if (adoptedTheme0.changed) await write('kv', { key: 'theme', value: adoptedTheme0.doc });
     } catch {
       // 本机写不了就留在内存里，下一次改动会再写
     }
@@ -942,6 +972,56 @@ export async function clearRecent(): Promise<void> {
   const next = clearRecentOf(state.recent, currentRecentKey());
   if (next === state.recent) return;
   await commitRecent(next);
+}
+
+/* ---------------- 主题与背景（按账号记在本机，不推云端） ---------------- */
+
+function currentThemeKey(): string {
+  return themeUserKey(state.user ? state.user.username : '');
+}
+
+/** 当前账号在这台设备上的主题设置；没有条目时返回空对象（= 默认主题） */
+export function themeFor(s: AppState): ThemeScope {
+  const key = themeUserKey(s.user ? s.user.username : '');
+  return themeScopeOf(s.theme, key);
+}
+
+async function commitTheme(next: ThemeDoc): Promise<void> {
+  const clean = cleanTheme(next);
+  state = { ...state, theme: clean };
+  emit();
+  try {
+    await write('kv', { key: 'theme', value: clean });
+  } catch {
+    // 本机写不进去就先留在内存里
+  }
+}
+
+/**
+ * 改当前账号的主题：只传要改的字段。
+ * 只读成员也能改自己的（只落本机、不推送），与「界面布局」同一口径（blockLayoutWrite）。
+ */
+export async function setTheme(patch: Partial<ThemeScope>): Promise<boolean> {
+  if (blockLayoutWrite('调整主题')) return false;
+  const key = currentThemeKey();
+  const cur = themeScopeOf(state.theme, key);
+  const next = cleanThemeScope({ ...cur, ...patch });
+  const users: Record<string, ThemeScope> = { ...state.theme.users };
+  if (isDefaultTheme(next)) delete users[key];
+  else users[key] = next;
+  await commitTheme({ users: users });
+  return true;
+}
+
+/** 恢复默认主题：删掉当前账号的整套设置（背景色、主色、背景图一起清） */
+export async function resetTheme(): Promise<boolean> {
+  if (blockLayoutWrite('恢复默认主题')) return false;
+  const key = currentThemeKey();
+  if (!state.theme.users[key]) return true;
+  const users: Record<string, ThemeScope> = { ...state.theme.users };
+  delete users[key];
+  await commitTheme({ users: users });
+  return true;
 }
 
 /** 档案修改时间戳；旧数据无该字段时视为最早 */

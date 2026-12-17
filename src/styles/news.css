@@ -94,7 +94,7 @@
 .news-tier--official {
   background: var(--primary-tint);
   color: var(--primary);
-  border: 1px solid rgba(180, 71, 43, 0.2);
+  border: 1px solid rgba(var(--primary-rgb), 0.2);
 }
 
 .news-tier--media {
@@ -193,7 +193,7 @@
   margin-left: 5px;
   color: var(--primary);
   text-decoration: none;
-  border-bottom: 1px dashed rgba(180, 71, 43, 0.35);
+  border-bottom: 1px dashed rgba(var(--primary-rgb), 0.35);
 }
 
 .news-card__go {

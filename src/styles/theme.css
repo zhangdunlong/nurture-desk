@@ -1,0 +1,372 @@
+/* ---------- 主题与背景 ----------
+   lib/theme/apply.ts 把主题写到 <html> 的 CSS 变量上：
+   颜色（--bg/--bg-glow/--primary/--primary-press/--primary-tint/--accent/--accent-soft/--primary-rgb）
+   与背景图层（--theme-img/--theme-scrim/--theme-blur/--theme-scale + data-theme-img="1"）。
+   这里负责「背景图层怎么铺」与「主题设置弹层」的长相。 */
+
+/* 卡片内相邻行之间的分隔线（容器不是 .rows 时用） */
+.row--sep {
+  border-top: 1px solid var(--line);
+}
+
+/* 背景图铺在 <html> 底色之上、全部内容之下：
+   html 用 --bg 垫底、body 让出背景色，::before 以 z-index:-1 落进根层叠上下文，
+   只盖住根背景色，不会盖住正文、底栏或弹层。遮罩叠在图上（同色 linear-gradient 两层），
+   模糊时用 --theme-scale 略微放大，四周不露边。 */
+html[data-theme-img='1'] {
+  background-color: var(--bg);
+}
+
+html[data-theme-img='1'] body {
+  background-color: transparent;
+}
+
+html[data-theme-img='1'] body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(
+      var(--theme-scrim, rgba(255, 255, 255, 0.3)),
+      var(--theme-scrim, rgba(255, 255, 255, 0.3))
+    ),
+    var(--theme-img);
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  filter: blur(var(--theme-blur, 0px));
+  transform: scale(var(--theme-scale, 1));
+  transform-origin: center center;
+}
+
+@media print {
+  html[data-theme-img='1'] body::before {
+    display: none;
+  }
+}
+
+/* ---- 主题设置弹层 ---- */
+
+.theme-set {
+  padding-bottom: 4px;
+}
+
+.theme-set__cap {
+  margin: 0 0 6px 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.theme-preview {
+  position: relative;
+  overflow: hidden;
+  min-height: 150px;
+  padding: 14px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+}
+
+.theme-preview__img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+.theme-preview__scrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.theme-preview__card {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.theme-preview__title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.theme-preview__text {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.theme-preview__row {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.theme-preview__btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.theme-preview__link {
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.theme-set__block {
+  margin-top: 18px;
+}
+
+.theme-set__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.theme-set__title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.theme-set__now {
+  margin-left: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  text-align: right;
+}
+
+/* 色板：不用 flex gap（兼容闸门禁），间距走每个色块的 margin */
+.theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.theme-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 6px;
+  margin: 0 8px 8px 0;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.theme-swatch:active {
+  transform: scale(0.95);
+}
+
+.theme-swatch--on {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.theme-swatch__dot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+
+/* 主色色块是实心圆 + 内侧白环，像一枚纽扣，和背景色的浅色圆片区分开 */
+.theme-swatch__dot--ring {
+  box-shadow: inset 0 0 0 3px #fff;
+}
+
+.theme-swatch__name {
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.theme-custom {
+  margin-top: 2px;
+}
+
+.theme-custom__row {
+  display: flex;
+  align-items: center;
+}
+
+.theme-color {
+  flex: none;
+  width: 48px;
+  height: 46px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.theme-hex {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  margin: 0 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+}
+
+.theme-custom__row .theme-custom__apply {
+  margin-left: 0;
+}
+
+.theme-set .field__help {
+  display: block;
+  margin-top: 6px;
+}
+
+.theme-set .small.fbad {
+  display: block;
+  margin-top: 6px;
+}
+
+/* 背景图片区 */
+.theme-img {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.theme-img__thumb {
+  flex: none;
+  width: 84px;
+  height: 56px;
+  margin-right: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.theme-img__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.theme-img__acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.theme-img__acts .theme-pick {
+  margin-left: 0;
+}
+
+.theme-img__acts .theme-img__remove {
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+
+.theme-set__block > .theme-pick {
+  margin-top: 4px;
+}
+
+/* 选图按钮：真实的 file input 透明铺满整个按钮，点哪都触发选择 */
+.theme-pick {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.theme-pick--busy {
+  opacity: 0.6;
+}
+
+.theme-pick__text {
+  margin-left: 6px;
+}
+
+.theme-file {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+
+.theme-file:disabled {
+  cursor: default;
+}
+
+/* 滑杆（不依赖 accent-color：Chromium 83 没有它） */
+.theme-range {
+  margin-top: 14px;
+}
+
+.theme-range__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.theme-range__label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.theme-range__val {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-range__input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 4px 0 0;
+}
+
+.theme-reset {
+  margin-top: 20px;
+}

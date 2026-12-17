@@ -1,0 +1,305 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ACCENT_PRESETS,
+  BG_PRESETS,
+  BLUR_MAX,
+  DEFAULT_SCRIM,
+  IMAGE_MAX_CHARS,
+  MIN_ACCENT_CONTRAST,
+  MIN_BG_CONTRAST,
+  SCRIM_MAX,
+  THEME_DEFAULT_ACCENT,
+  THEME_DEFAULT_BG,
+  THEME_TEXT,
+  THEME_WHITE,
+  accentColorError,
+  accentPresetById,
+  adoptLocalTheme,
+  bgColorError,
+  bgPresetById,
+  cleanTheme,
+  cleanThemeImage,
+  cleanThemeScope,
+  contrastRatio,
+  emptyTheme,
+  hexRgb,
+  isDefaultTheme,
+  mixHex,
+  normalizeHex,
+  relativeLuminance,
+  resolveTheme,
+  themeScopeOf,
+  themeSummary,
+  themeUserKey,
+} from './core';
+
+const TINY_IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+describe('主题颜色换算', function () {
+  it('十六进制规整：#rgb / 省 # / 大写 / 空白都收，非法返回 null', function () {
+    expect(normalizeHex('#FFF')).toBe('#ffffff');
+    expect(normalizeHex('B4472B')).toBe('#b4472b');
+    expect(normalizeHex('  #b4472b ')).toBe('#b4472b');
+    expect(normalizeHex('#12345')).toBeNull();
+    expect(normalizeHex('#gggggg')).toBeNull();
+    expect(normalizeHex('')).toBeNull();
+    expect(normalizeHex(null)).toBeNull();
+  });
+
+  it('对比度与亮度：黑白 21:1，默认主色白字约 5.42:1', function () {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 1);
+    expect(relativeLuminance('#ffffff')).toBeCloseTo(1, 5);
+    expect(relativeLuminance('#000000')).toBeCloseTo(0, 5);
+    expect(contrastRatio(THEME_DEFAULT_ACCENT, THEME_WHITE)).toBeCloseTo(5.42, 1);
+    expect(contrastRatio('#b4472b', '#b4472b')).toBeCloseTo(1, 5);
+    expect(contrastRatio('oops', '#fff')).toBe(0);
+  });
+
+  it('混色与 RGB 拆分', function () {
+    expect(mixHex('#000000', '#ffffff', 0.5)).toBe('#808080');
+    expect(mixHex('#b4472b', '#000000', 0)).toBe('#b4472b');
+    expect(mixHex('#b4472b', '#ffffff', 1)).toBe('#ffffff');
+    expect(hexRgb('#b4472b')).toEqual([180, 71, 43]);
+  });
+});
+
+describe('主题预设', function () {
+  it('每个背景预设都满足正文对比度；默认与 token 一致', function () {
+    expect(bgPresetById('default')?.color).toBe(THEME_DEFAULT_BG);
+    expect(BG_PRESETS.length).toBeGreaterThan(4);
+    for (const p of BG_PRESETS) {
+      expect(contrastRatio(p.color, THEME_TEXT)).toBeGreaterThanOrEqual(MIN_BG_CONTRAST);
+      expect(p.color).toBe(normalizeHex(p.color));
+    }
+    const ids = BG_PRESETS.map(function (p) {
+      return p.id;
+    });
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('每个主色预设：白底与所有背景预设上都 ≥ 4.5:1，默认与 token 一致', function () {
+    expect(accentPresetById('default')?.color).toBe(THEME_DEFAULT_ACCENT);
+    expect(ACCENT_PRESETS.length).toBeGreaterThan(4);
+    for (const a of ACCENT_PRESETS) {
+      expect(contrastRatio(a.color, THEME_WHITE)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      expect(contrastRatio(a.color, THEME_DEFAULT_BG)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      for (const b of BG_PRESETS) {
+        expect(contrastRatio(a.color, b.color)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      }
+      expect(a.color).toBe(normalizeHex(a.color));
+    }
+  });
+});
+
+describe('主题颜色校验（界面提示）', function () {
+  it('背景色：过深被拒、合法浅色通过', function () {
+    expect(bgColorError('#eef4fa')).toBe('');
+    expect(bgColorError('#b4472b')).toContain('太深');
+    expect(bgColorError('#000000')).toContain('太深');
+    expect(bgColorError('def')).toBe('');
+    expect(bgColorError('nope')).toContain('#RRGGBB');
+  });
+
+  it('背景色还要保证主色链接看得清：中等深度底色配默认主色会被拒', function () {
+    expect(contrastRatio('#b4472b', '#cfe0f0')).toBeLessThan(MIN_ACCENT_CONTRAST);
+    expect(bgColorError('#cfe0f0')).toContain('主色');
+    // 换成很深的靛蓝做主色后，同一底色可用
+    expect(contrastRatio('#22357a', '#cfe0f0')).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+    expect(bgColorError('#cfe0f0', '#22357a')).toBe('');
+  });
+
+  it('主色：太浅被拒，在白底与当前背景上都要达标', function () {
+    expect(accentColorError('#b23a62')).toBe('');
+    expect(accentColorError('#ffee88')).toContain('太浅');
+    expect(accentColorError('xyz')).toContain('#RRGGBB');
+    // 极浅背景上达标的中间色，在自定义背景色上可能不够
+    expect(accentColorError('#3d55a5', '#eef4fa')).toBe('');
+    expect(accentColorError('#3d55a5', '#b8c0cc')).toContain('背景色');
+  });
+});
+
+describe('主题清洗 cleanThemeScope', function () {
+  it('垃圾输入收敛成空对象（默认主题）', function () {
+    expect(cleanThemeScope(null)).toEqual({});
+    expect(cleanThemeScope('x')).toEqual({});
+    expect(cleanThemeScope({ bg: 'neon', accent: 'unknown', image: 'http://evil/x.png' })).toEqual({});
+  });
+
+  it('预设 id 原样保留；default 不落库', function () {
+    expect(cleanThemeScope({ bg: 'rose', accent: 'forest' })).toEqual({ bg: 'rose', accent: 'forest' });
+    expect(cleanThemeScope({ bg: 'default', accent: 'default' })).toEqual({});
+  });
+
+  it('自定义颜色：合法保留前导 #，不合法或对比度不够时回落默认', function () {
+    expect(cleanThemeScope({ bg: 'custom', bgColor: 'EEF4FA' })).toEqual({ bg: 'custom', bgColor: '#eef4fa' });
+    expect(cleanThemeScope({ bg: 'custom', bgColor: '#111111' })).toEqual({});
+    expect(cleanThemeScope({ accent: 'custom', accentColor: '#22357A' })).toEqual({
+      accent: 'custom',
+      accentColor: '#22357a',
+    });
+    expect(cleanThemeScope({ accent: 'custom', accentColor: '#ffee88' })).toEqual({});
+  });
+
+  it('换预设时丢掉旧的 custom 颜色字段', function () {
+    expect(cleanThemeScope({ bg: 'mint', bgColor: '#eef4fa', accent: 'plum', accentColor: '#7a3f96' })).toEqual({
+      bg: 'mint',
+      accent: 'plum',
+    });
+  });
+
+  it('主色与背景冲突时：先把主色退回默认，默认也不行再把背景也退回默认', function () {
+    // 中等深度自定义底色 #cfe0f0：浅到正文看得清，但默认暖橙链接压不住 → 背景被退回默认
+    expect(cleanThemeScope({ bg: 'custom', bgColor: '#cfe0f0' })).toEqual({});
+    // 同一底色配足够深的自定义主色（白底 8:1、底色 5:1）就整套保留
+    expect(cleanThemeScope({ bg: 'custom', bgColor: '#cfe0f0', accent: 'custom', accentColor: '#3d55a5' })).toEqual({
+      bg: 'custom',
+      bgColor: '#cfe0f0',
+      accent: 'custom',
+      accentColor: '#3d55a5',
+    });
+    // 预设浅底 + 白底不达标的主色（#6a8fd8 白底仅 3.2:1）→ 只丢主色，背景保留
+    expect(cleanThemeScope({ bg: 'sky', accent: 'custom', accentColor: '#6a8fd8' })).toEqual({ bg: 'sky' });
+    // 只有主色自定义且合法
+    expect(cleanThemeScope({ accent: 'custom', accentColor: '#22357a', bg: 'rose' })).toEqual({
+      bg: 'rose',
+      accent: 'custom',
+      accentColor: '#22357a',
+    });
+  });
+
+  it('背景图只收 data:image 且不超长；scrim / blur 夹到范围内', function () {
+    expect(cleanThemeImage(TINY_IMG)).toBe(TINY_IMG);
+    expect(cleanThemeImage('javascript:alert(1)')).toBe('');
+    expect(cleanThemeImage('data:text/html;base64,AAAA')).toBe('');
+    expect(cleanThemeImage('data:image/jpeg;base64,' + 'A'.repeat(IMAGE_MAX_CHARS))).toBe('');
+    const sc = cleanThemeScope({ image: TINY_IMG, scrim: 999, blur: -3 });
+    expect(sc.image).toBe(TINY_IMG);
+    expect(sc.scrim).toBe(SCRIM_MAX);
+    expect(sc.blur).toBe(0);
+    const def = cleanThemeScope({ image: TINY_IMG });
+    expect(def.scrim).toBe(DEFAULT_SCRIM);
+    expect(def.blur).toBe(0);
+    const hi = cleanThemeScope({ image: TINY_IMG, scrim: 12.6, blur: 99 });
+    expect(hi.scrim).toBe(13);
+    expect(hi.blur).toBe(BLUR_MAX);
+  });
+
+  it('没有背景图时 scrim / blur 不保留（避免残留到下一张图）', function () {
+    expect(cleanThemeScope({ scrim: 50, blur: 8 })).toEqual({});
+    expect(cleanThemeScope({ image: '', scrim: 50, blur: 8 })).toEqual({});
+  });
+
+  it('cleanTheme 只保留有内容的账号，丢弃超长/空键名', function () {
+    const doc = cleanTheme({
+      users: {
+        mama: { bg: 'rose' },
+        empty: {},
+        ['x'.repeat(70)]: { bg: 'mint' },
+        baba: { bg: 'nope' },
+      },
+    });
+    expect(Object.keys(doc.users)).toEqual(['mama']);
+    expect(doc.users.mama).toEqual({ bg: 'rose' });
+    expect(cleanTheme(null)).toEqual(emptyTheme());
+    expect(cleanTheme({ users: 'oops' })).toEqual(emptyTheme());
+  });
+});
+
+describe('主题解析 resolveTheme', function () {
+  it('默认主题：不改任何 CSS 变量，底色回默认', function () {
+    const r = resolveTheme({});
+    expect(r.bgId).toBe('default');
+    expect(r.accentId).toBe('default');
+    expect(r.bg).toBe(THEME_DEFAULT_BG);
+    expect(r.accent).toBe(THEME_DEFAULT_ACCENT);
+    expect(r.vars).toEqual({});
+    expect(r.hasCustom).toBe(false);
+    expect(r.image).toBe('');
+  });
+
+  it('背景色预设只覆写 --bg / --bg-glow', function () {
+    const r = resolveTheme({ bg: 'sky' });
+    expect(r.hasCustom).toBe(true);
+    expect(r.vars).toEqual({ '--bg': '#eef4fa', '--bg-glow': '#eef4fa' });
+    expect(r.bg).toBe('#eef4fa');
+  });
+
+  it('自定义背景色走 --bg', function () {
+    const r = resolveTheme({ bg: 'custom', bgColor: '#e6f0e8' });
+    expect(r.bg).toBe('#e6f0e8');
+    expect(r.vars['--bg']).toBe('#e6f0e8');
+  });
+
+  it('主色预设生成一整套派生变量（主色/按压/浅底/装饰/柔和底/rgb）', function () {
+    const r = resolveTheme({ accent: 'forest' });
+    expect(r.vars['--primary']).toBe('#2f6b4f');
+    expect(r.vars['--primary-press']).toBe(mixHex('#2f6b4f', '#000000', 0.16));
+    expect(r.vars['--primary-tint']).toBe(mixHex('#ffffff', '#2f6b4f', 0.1));
+    expect(r.vars['--accent']).toBe(mixHex('#2f6b4f', '#ffffff', 0.3));
+    expect(r.vars['--accent-soft']).toBe(mixHex('#2f6b4f', '#ffffff', 0.78));
+    expect(r.vars['--primary-rgb']).toBe('47, 107, 79');
+    expect(r.vars['--bg']).toBeUndefined();
+  });
+
+  it('自定义主色自定义背景同时生效', function () {
+    const r = resolveTheme({ bg: 'lilac', accent: 'custom', accentColor: '#22357a' });
+    expect(r.vars['--bg']).toBe('#f4f0fa');
+    expect(r.vars['--primary']).toBe('#22357a');
+    expect(r.vars['--primary-rgb']).toBe('34, 53, 122');
+  });
+
+  it('背景图：解析出原图/遮罩/模糊，默认遮罩 30、模糊 0', function () {
+    const r = resolveTheme({ image: TINY_IMG, bg: 'mint' });
+    expect(r.image).toBe(TINY_IMG);
+    expect(r.scrim).toBe(DEFAULT_SCRIM);
+    expect(r.blur).toBe(0);
+    expect(r.hasCustom).toBe(true);
+    const r2 = resolveTheme({ image: TINY_IMG, scrim: 55, blur: 6 });
+    expect(r2.scrim).toBe(55);
+    expect(r2.blur).toBe(6);
+  });
+
+  it('isDefaultTheme 判断', function () {
+    expect(isDefaultTheme({})).toBe(true);
+    expect(isDefaultTheme({ bg: 'default' })).toBe(true);
+    expect(isDefaultTheme({ bg: 'rose' })).toBe(false);
+    expect(isDefaultTheme({ image: TINY_IMG })).toBe(false);
+    expect(isDefaultTheme({ accent: 'plum' })).toBe(false);
+  });
+});
+
+describe('主题摘要、取值与登录衔接', function () {
+  it('themeSummary 写出当前底色、主色与背景图', function () {
+    expect(themeSummary({})).toBe('暖白 · 暖橙 · 无背景图');
+    expect(themeSummary({ bg: 'rose', accent: 'plum' })).toBe('樱花粉 · 绛紫 · 无背景图');
+    expect(themeSummary({ bg: 'custom', bgColor: '#e6f0e8', image: TINY_IMG })).toBe('自定义底色 · 暖橙 · 自定义背景图');
+    expect(themeSummary({ accent: 'custom', accentColor: '#22357a' })).toBe('暖白 · 自定义主色 · 无背景图');
+  });
+
+  it('themeScopeOf：没有条目时返回稳定的空对象；按账号隔离', function () {
+    const doc = cleanTheme({ users: { mama: { bg: 'rose' }, baba: { accent: 'teal' } } });
+    expect(themeScopeOf(doc, 'mama')).toEqual({ bg: 'rose' });
+    expect(themeScopeOf(doc, 'baba')).toEqual({ accent: 'teal' });
+    expect(themeScopeOf(doc, 'nobody')).toEqual({});
+    expect(themeScopeOf(doc, 'nobody')).toBe(themeScopeOf(emptyTheme(), 'x'));
+    expect(themeScopeOf(null, 'x')).toEqual({});
+    expect(themeUserKey('')).toBe('_local');
+    expect(themeUserKey('mama')).toBe('mama');
+  });
+
+  it('adoptLocalTheme：登录后把 _local 接给账号；已有条目/无 _local 时不动', function () {
+    const local = cleanTheme({ users: { _local: { bg: 'mint', image: TINY_IMG, scrim: 40, blur: 3 } } });
+    const r = adoptLocalTheme(local, 'mama');
+    expect(r.changed).toBe(true);
+    expect(r.doc.users._local).toBeUndefined();
+    expect(r.doc.users.mama).toEqual({ bg: 'mint', image: TINY_IMG, scrim: 40, blur: 3 });
+
+    const has = adoptLocalTheme({ users: { mama: { bg: 'rose' }, _local: { bg: 'mint' } } }, 'mama');
+    expect(has.changed).toBe(false);
+    expect(has.doc.users._local).toEqual({ bg: 'mint' });
+
+    const none = adoptLocalTheme(emptyTheme(), 'mama');
+    expect(none.changed).toBe(false);
+    expect(none.doc.users).toEqual({});
+  });
+});

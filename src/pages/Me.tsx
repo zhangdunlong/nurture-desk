@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { activeBabyOf, exportBackup, importBackup, setActiveBaby, switchLane, syncNow, useApp, wipeAll } from '../data/store';
+import {
+  activeBabyOf,
+  exportBackup,
+  importBackup,
+  setActiveBaby,
+  switchLane,
+  syncNow,
+  themeFor,
+  useApp,
+  wipeAll,
+} from '../data/store';
 import { lanes, laneNow } from '../data/api';
 import { syncPhotos } from '../data/photos';
 import {
@@ -11,6 +21,8 @@ import {
 import type { CloudStatus } from '../data/archive';
 import { Disclaimer, SectionHead, Sheet } from '../ui/components';
 import { LayoutSheet } from '../ui/layout-sheet';
+import { ThemeSheet } from '../ui/theme-sheet';
+import { themeSummary } from '../lib/theme/core';
 import { useLayout } from '../ui/layout-hook';
 import { LAYOUT_MODULES, ROLE_TEMPLATES } from '../lib/layout/core';
 import { BabySheet, NameSheet, PasswordSheet, ProfileSheet } from '../ui/edit-sheets';
@@ -43,6 +55,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const [editName, setEditName] = useState(false);
   const [editPw, setEditPw] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const layout = useLayout();
   const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
     return !m.locked && !m.protected && !layout.show(m.id);
@@ -346,6 +359,20 @@ export function Me({ go }: { go?: (p: string) => void }) {
               <span className="row__sub">
                 当前模板：{ROLE_TEMPLATES[layout.role].label}
                 {hiddenByLayout ? ' · 已隐藏 ' + hiddenByLayout + ' 项' : ' · 全部入口可见'}
+              </span>
+            </span>
+            <span className="row__trail">
+              <Icon name="chevron" size={16} />
+            </span>
+          </button>
+          <button className="row row--sep" type="button" data-theme-open="1" onClick={() => setThemeOpen(true)}>
+            <span className="row__icon">
+              <Icon name="palette" size={18} />
+            </span>
+            <span className="row__body">
+              <span className="row__title">主题与背景</span>
+              <span className="row__sub" data-theme-summary="1">
+                {themeSummary(themeFor(s))}
               </span>
             </span>
             <span className="row__trail">
@@ -697,6 +724,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
       {editName ? <NameSheet onClose={() => setEditName(false)} /> : null}
       {editPw ? <PasswordSheet onClose={() => setEditPw(false)} /> : null}
       <LayoutSheet open={layoutOpen} onClose={() => setLayoutOpen(false)} />
+      <ThemeSheet open={themeOpen} onClose={() => setThemeOpen(false)} />
       {babyOpen ? <BabySheet baby={editBaby} onClose={() => setBabyOpen(false)} /> : null}
       <TrashSheet open={trash} onClose={() => setTrash(false)} />
 

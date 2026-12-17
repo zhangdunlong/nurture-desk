@@ -18,6 +18,9 @@
 
   /* 主色（对比度实测：#B4472B on #FBF7F3 = 5.08:1；白字 on 主色 = 5.42:1） */
   --primary: #b4472b;
+  /* 主色 RGB 分量：描边 / 高亮 / 点按反馈统一用 rgba(var(--primary-rgb), α)。
+     主题切主色时由 lib/theme/apply.ts 同步改写，这里给默认暖橙的底。 */
+  --primary-rgb: 180, 71, 43;
   --primary-press: #963a22;
   --primary-tint: #fbeee8;
   --accent: #e8734a; /* 仅装饰/大色块，正文禁用（2.86:1） */

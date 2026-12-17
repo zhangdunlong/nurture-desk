@@ -36,7 +36,7 @@ button {
   background: none;
   padding: 0;
   cursor: pointer;
-  -webkit-tap-highlight-color: rgba(180, 71, 43, 0.12);
+  -webkit-tap-highlight-color: rgba(var(--primary-rgb), 0.12);
 }
 
 a {
@@ -330,7 +330,7 @@ svg {
   font-size: var(--fs-xs);
   color: var(--primary);
   background: var(--primary-tint);
-  border: 1px solid rgba(180, 71, 43, 0.16);
+  border: 1px solid rgba(var(--primary-rgb), 0.16);
   border-radius: var(--r-chip);
   padding: 4px 10px;
   display: inline-block;
@@ -940,7 +940,7 @@ a.row {
 .tl__dot--active {
   background: var(--primary);
   border-color: var(--primary);
-  box-shadow: 0 0 0 4px rgba(180, 71, 43, 0.14);
+  box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.14);
 }
 
 .tl__dot--overdue {
@@ -1440,7 +1440,7 @@ a.row {
 }
 
 .input:focus {
-  outline: 2px solid rgba(180, 71, 43, 0.28);
+  outline: 2px solid rgba(var(--primary-rgb), 0.28);
   outline-offset: 0;
   border-color: var(--primary);
 }
@@ -1822,7 +1822,7 @@ a.row {
 }
 
 .chart__grid {
-  stroke: rgba(180, 71, 43, 0.1);
+  stroke: rgba(var(--primary-rgb), 0.1);
   stroke-width: 1;
 }
 
@@ -3032,7 +3032,7 @@ a.row {
 
 .pick__price--on {
   border-style: solid;
-  border-color: rgba(180, 71, 43, 0.28);
+  border-color: rgba(var(--primary-rgb), 0.28);
   background: var(--primary-tint);
   color: var(--primary);
   font-weight: 700;
@@ -3180,7 +3180,7 @@ a.row {
 .badge--must {
   color: var(--primary);
   background: var(--primary-tint);
-  border-color: rgba(180, 71, 43, 0.18);
+  border-color: rgba(var(--primary-rgb), 0.18);
 }
 
 @media (min-width: 900px) {

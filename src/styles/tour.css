@@ -180,7 +180,7 @@
   font-weight: 700;
   color: #fff;
   background: linear-gradient(150deg, var(--accent) 0%, var(--primary) 100%);
-  box-shadow: 0 6px 18px rgba(180, 71, 43, 0.24);
+  box-shadow: 0 6px 18px rgba(var(--primary-rgb), 0.24);
 }
 
 .tour-hero__title {

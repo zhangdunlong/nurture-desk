@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { initStore, markRecent, retryPull, skipWaiting, useApp } from './data/store';
+import { initStore, markRecent, retryPull, skipWaiting, themeFor, useApp } from './data/store';
+import { applyTheme } from './lib/theme/apply';
 import { moduleIdOfPath } from './lib/layout/recent';
 import { Sidebar, TabBar } from './ui/components';
 import { Home } from './pages/Home';
@@ -135,6 +136,17 @@ export default function App() {
 function AppInner() {
   const [path, setPath] = useState(currentPath());
   const s = useApp();
+  const theme = themeFor(s);
+
+  /* 主题与背景：store 就绪后按当前账号写回 DOM（背景色/主色 CSS 变量、背景图层、meta theme-color）。
+     ready 之前不写 —— 否则 main.tsx 用缓存预涂的主题会在本机主题读出来之前被冲成默认。 */
+  useEffect(
+    function () {
+      if (!s.ready) return;
+      applyTheme(theme);
+    },
+    [s.ready, theme]
+  );
 
   useEffect(() => {
     initStore();
