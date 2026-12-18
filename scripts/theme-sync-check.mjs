@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 /**
- * 「主题与背景」多账号 + 不推云端验收（自起临时服务端，跑 dist 产物）。
+ * 「主题与布局随账号同步」跨设备 / 跨账号验收（自起临时服务端，跑 dist 产物）。
  *
- * 验的是跨账号与同步边界：
- *   - 发起人 mama 注册 → 设主题（薄荷绿底 + 松绿主色 + 自定义背景图）
- *   - 服务端 /api/state 里不出现任何主题字段或背景图数据（主题只存本机）
- *   - 同一台设备退出换 baba（成员）登录 → 看到的是默认主题、摘要是默认
- *   - baba 设置自己的主题（樱花粉 + 绛紫）→ 刷新后仍是 baba 的
- *   - 再换回 mama 登录 → 恢复成 mama 的底色/主色/背景图
- *   - 本机 IndexedDB 的 theme.users 同时记着 mama 与 baba 两份、互不覆盖
+ * 两套完全独立的浏览器数据（互不共享 IndexedDB / localStorage）：
+ *   - 手机 A：注册 mama（发起人）→ 设主题（薄荷绿 + 松绿 + 自定义背景图）
+ *             → 布局里隐藏「八字取名」→ 服务端按账号存下，GET 只回自己那份
+ *   - 手机 A 换 baba（成员）注册 → 看到默认主题、默认布局
+ *             → baba 设自己的主题（樱花粉 + 绛紫）→ 两账号并存互不覆盖
+ *   - 电脑 B（全新设备）登录 mama → 主题、背景图、布局（隐藏项）全带过来
+ *   - 电脑 B 换 baba → 带上 baba 自己的主题，布局仍是默认
+ *   - 电脑 B 上 baba 换成天青 → 刷新后仍在；服务端同步更新
+ *   - 电脑 B 切回 mama → 恢复薄荷绿/松绿/背景图
+ *   - 电脑 B 上 mama 点「恢复默认」→ 服务端留带时间戳的空条目（墓碑）
+ *             → 手机 A 换回 mama 同步到默认（旧的本地主题被墓碑压过），布局仍隐藏
+ *   - 电脑 B 换 baba → 仍是天青 · 绛紫（没被 mama 恢复默认冲掉）
+ *   - 电脑 B 本机 IndexedDB 同时记着 mama（空墓碑）与 baba（天青）
+ *   - 名称与图标（brand）继续不推云端（state 里无 brand / nd_brand）
  */
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { passGate } from './lib/gate.mjs';
@@ -22,13 +29,8 @@ const PORT = process.env.THEME_SYNC_PORT || '8813';
 const BASE = 'http://127.0.0.1:' + PORT + '/';
 const PW = 'Theme#2026x';
 const DATA = path.join(ROOT, '.tmp', 'theme-e2e-' + Date.now());
-const IMG = path.join(ROOT, '.tmp', 'theme-bg-test.png');
+const IMG = path.join(ROOT, '.tmp', 'theme-sync-bg.png');
 mkdirSync(DATA, { recursive: true });
-
-if (!existsSync(IMG)) {
-  console.log('[fail] 缺少测试图片 .tmp/theme-bg-test.png（先跑 scripts/theme-check.mjs 会生成）');
-  process.exit(1);
-}
 
 const srv = spawn(process.env.PYTHON || 'python', ['deploy/server.py'], {
   cwd: ROOT,
@@ -76,6 +78,22 @@ async function api(p, opts = {}) {
   return { status: res.status, json: json };
 }
 
+function readStateFile() {
+  const cands = [path.join(DATA, 'state.json')];
+  const hh = path.join(DATA, 'hh');
+  if (existsSync(hh)) {
+    const dirs = readdirSync(hh);
+    for (let i = 0; i < dirs.length; i++) cands.push(path.join(hh, dirs[i], 'state.json'));
+  }
+  for (let i = 0; i < cands.length; i++) {
+    if (!existsSync(cands[i])) continue;
+    try {
+      return { file: cands[i], doc: JSON.parse(readFileSync(cands[i], 'utf8')) };
+    } catch (e) {}
+  }
+  return null;
+}
+
 {
   const limit = Date.now() + 15000;
   let up = false;
@@ -95,25 +113,25 @@ async function api(p, opts = {}) {
   }
 }
 
-const browser = await puppeteer.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--disable-gpu', '--no-sandbox', '--hide-scrollbars'],
-});
-const page = await browser.newPage();
-await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-page.on('pageerror', function (e) {
-  errors.push('pageerror: ' + e.message);
-});
-page.on('console', function (m) {
-  if (m.type() !== 'error') return;
-  const t = m.text();
-  if (t.indexOf('/api/') >= 0 || t.indexOf('net::ERR') >= 0 || t.indexOf('Failed to load resource') >= 0) return;
-  errors.push('console: ' + t);
-});
+let browserA = null;
+let browserB = null;
 
-async function setInput(sel, value) {
-  await page.evaluate(
+/* ---------------- 页面级帮助函数（都显式传 page，两个浏览器各用各的） ---------------- */
+
+function watch(p, tag) {
+  p.on('pageerror', function (e) {
+    errors.push(tag + ' pageerror: ' + e.message);
+  });
+  p.on('console', function (m) {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (t.indexOf('/api/') >= 0 || t.indexOf('net::ERR') >= 0 || t.indexOf('Failed to load resource') >= 0) return;
+    errors.push(tag + ' console: ' + t);
+  });
+}
+
+async function setInput(p, sel, value) {
+  await p.evaluate(
     function (s, v) {
       const el = document.querySelector(s);
       if (!el) throw new Error('找不到输入框 ' + s);
@@ -129,8 +147,8 @@ async function setInput(sel, value) {
   await sleep(70);
 }
 
-async function clickByText(sel, text) {
-  const ok = await page.evaluate(
+async function clickByText(p, sel, text) {
+  const ok = await p.evaluate(
     function (s, t) {
       const nodes = Array.prototype.slice.call(document.querySelectorAll(s));
       const hit = nodes.filter(function (n) {
@@ -147,10 +165,17 @@ async function clickByText(sel, text) {
   await sleep(360);
 }
 
-async function waitApp() {
+async function submitLogin(p) {
+  await p.evaluate(function () {
+    const b = document.querySelector('.login form button[type="submit"]');
+    if (b) b.click();
+  });
+}
+
+async function waitApp(p) {
   const limit = Date.now() + 25000;
   while (Date.now() < limit) {
-    const st = await page.evaluate(function () {
+    const st = await p.evaluate(function () {
       if (document.querySelector('.setup')) return 'setup';
       const app = document.querySelector('.app');
       if (app && !app.querySelector('[data-pulling]') && app.querySelector('.page')) return 'app';
@@ -159,8 +184,8 @@ async function waitApp() {
       return '';
     });
     if (st === 'app' || st === 'setup') {
-      if (st === 'setup') await passGate(page);
-      await page.waitForFunction(
+      if (st === 'setup') await passGate(p);
+      await p.waitForFunction(
         function () {
           const app = document.querySelector('.app');
           return Boolean(app && !app.querySelector('[data-pulling]') && app.querySelector('.page'));
@@ -176,74 +201,102 @@ async function waitApp() {
   throw new Error('等待进入应用超时');
 }
 
-async function logout() {
-  await page.evaluate(function () {
+async function logout(p) {
+  await p.evaluate(function () {
     window.localStorage.removeItem('nd_token');
     window.localStorage.removeItem('nd_mode');
   });
-  await page.goto(BASE + '#/login', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.login', { timeout: 12000 });
+  await p.goto(BASE + '#/login', { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('.login', { timeout: 12000 });
   await sleep(500);
 }
 
-async function loginAs(username) {
-  await logout();
-  const regCode = await page.$('input[name="regCode"]');
-  if (regCode) await clickByText('.login__switch button', '已经有账号');
-  await setInput('input[autocomplete="username"]', username);
-  await setInput('.login input[type="password"]', PW);
-  await page.evaluate(function () {
-    const b = document.querySelector('.login form button[type="submit"]');
-    if (b) b.click();
-  });
-  await waitApp();
+async function loginAs(p, username) {
+  await logout(p);
+  const regCode = await p.$('input[name="regCode"]');
+  if (regCode) await clickByText(p, '.login__switch button', '已经有账号');
+  await setInput(p, 'input[autocomplete="username"]', username);
+  await setInput(p, '.login input[type="password"]', PW);
+  await submitLogin(p);
+  await waitApp(p);
 }
 
-async function visit(hash) {
-  await page.evaluate(function (h) {
+async function visit(p, hash) {
+  await p.evaluate(function (h) {
     window.location.hash = h;
   }, hash);
   await sleep(640);
 }
 
-async function openSheet() {
-  await page.evaluate(function () {
+async function openTheme(p) {
+  await p.evaluate(function () {
     const b = document.querySelector('[data-theme-open]');
-    if (b) b.scrollIntoView({ block: 'center' });
+    if (b) {
+      b.scrollIntoView({ block: 'center' });
+      b.click();
+    }
   });
-  await page.evaluate(function () {
-    const b = document.querySelector('[data-theme-open]');
-    if (b) b.click();
-  });
-  await page.waitForSelector('[data-theme-sheet]', { timeout: 8000 });
+  await p.waitForSelector('[data-theme-sheet]', { timeout: 8000 });
   await sleep(440);
 }
 
-async function closeSheet() {
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(function () {
-    return !document.querySelector('[data-theme-sheet]');
-  }, { timeout: 4000 });
-  await sleep(340);
+async function openLayout(p) {
+  await p.evaluate(function () {
+    const b = document.querySelector('[data-layout-open]');
+    if (b) {
+      b.scrollIntoView({ block: 'center' });
+      b.click();
+    }
+  });
+  await p.waitForSelector('.sheet .layout-set', { timeout: 8000 });
+  await sleep(400);
 }
 
-async function click(sel) {
-  await page.evaluate(function (s) {
+async function closeSheet(p) {
+  await p.evaluate(function () {
+    const b = document.querySelector('.sheet__close');
+    if (b) b.click();
+  });
+  await sleep(360);
+  await p
+    .waitForFunction(
+      function () {
+        return !document.querySelector('[data-theme-sheet]') && !document.querySelector('.layout-set');
+      },
+      { timeout: 4000 }
+    )
+    .catch(function () {});
+  await sleep(200);
+}
+
+async function click(p, sel) {
+  await p.evaluate(function (s) {
     const el = document.querySelector(s);
     if (el) el.click();
   }, sel);
-  await sleep(260);
+  await sleep(280);
 }
 
-async function summary() {
-  return page.evaluate(function () {
+async function summary(p) {
+  return p.evaluate(function () {
     const el = document.querySelector('[data-theme-summary]');
     return el ? String(el.innerText).trim() : '';
   });
 }
 
-async function look() {
-  return page.evaluate(function () {
+async function waitSummary(p, expected, ms) {
+  const limit = Date.now() + (ms || 7000);
+  let last = '';
+  while (Date.now() < limit) {
+    last = await summary(p);
+    if (last === expected) return last;
+    await sleep(150);
+  }
+  return last;
+}
+
+async function look(p) {
+  return p.evaluate(function () {
     const h = document.documentElement;
     return {
       attr: h.getAttribute('data-theme'),
@@ -255,8 +308,31 @@ async function look() {
   });
 }
 
-async function idbUsers() {
-  return page.evaluate(function () {
+async function waitLook(p, pred, ms) {
+  const limit = Date.now() + (ms || 12000);
+  let last = null;
+  while (Date.now() < limit) {
+    last = await look(p);
+    if (pred(last)) return last;
+    await sleep(150);
+  }
+  return last;
+}
+
+async function layoutRow(p, id) {
+  return p.evaluate(function (i) {
+    const r = document.querySelector('.layout-row[data-layout-id="' + i + '"]');
+    if (!r) return null;
+    return {
+      on: r.getAttribute('data-layout-on'),
+      off: r.className.indexOf('layout-row--off') >= 0,
+      title: r.querySelector('.layout-row__title') ? String(r.querySelector('.layout-row__title').innerText).trim() : '',
+    };
+  }, id);
+}
+
+async function idbThemeUsers(p) {
+  return p.evaluate(function () {
     return new Promise(function (resolve) {
       const req = indexedDB.open('nurture');
       req.onsuccess = function () {
@@ -264,36 +340,110 @@ async function idbUsers() {
         try {
           const g = db.transaction('kv', 'readonly').objectStore('kv').get('theme');
           g.onsuccess = function () {
-            const v = g.result && g.result.value;
-            resolve(v && v.users ? Object.keys(v.users) : []);
+            const rec = g.result;
+            const v = rec && rec.value;
+            resolve(v && v.users ? v.users : null);
           };
           g.onerror = function () {
-            resolve([]);
+            resolve(null);
           };
         } catch (e) {
-          resolve([]);
+          resolve(null);
         }
       };
       req.onerror = function () {
-        resolve([]);
+        resolve(null);
       };
     });
   });
 }
 
+async function waitThemeOnServer(token, pred, ms) {
+  const limit = Date.now() + (ms || 9000);
+  let last = null;
+  while (Date.now() < limit) {
+    const r = await api('/api/state', { token: token });
+    if (r.status === 200 && r.json) {
+      last = r.json;
+      const users = (r.json.theme && r.json.theme.users) || {};
+      if (pred(users, r.json)) return r.json;
+    }
+    await sleep(220);
+  }
+  return last;
+}
+
+async function waitUiOnServer(token, pred, ms) {
+  const limit = Date.now() + (ms || 9000);
+  let last = null;
+  while (Date.now() < limit) {
+    const r = await api('/api/state', { token: token });
+    if (r.status === 200 && r.json) {
+      last = r.json;
+      const ui = r.json.ui || {};
+      if (pred(ui, r.json)) return r.json;
+    }
+    await sleep(220);
+  }
+  return last;
+}
+
 try {
-  /* 1. 发起人 mama 注册 */
-  await page.goto(BASE + '#/login', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.login', { timeout: 15000 });
-  await setInput('input[autocomplete="username"]', 'mama');
-  await setInput('input[placeholder^="例如 妈妈"]', '妈妈');
-  await setInput('.login input[type="password"]', PW);
-  await page.evaluate(function () {
-    const b = document.querySelector('.login form button[type="submit"]');
-    if (b) b.click();
+  /* 先生成一张测试背景图（渐变 + 圆点，1200 内会压成 JPG） */
+  const imgPage = await (async function () {
+    browserA = await puppeteer.launch({
+      executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      headless: true,
+      args: ['--disable-gpu', '--no-sandbox', '--hide-scrollbars'],
+    });
+    return browserA.newPage();
+  })();
+  await imgPage.goto('about:blank');
+  const dataUrl = await imgPage.evaluate(function () {
+    const c = document.createElement('canvas');
+    c.width = 1000;
+    c.height = 700;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 1000, 700);
+    grad.addColorStop(0, '#f6c9a8');
+    grad.addColorStop(0.5, '#e9a178');
+    grad.addColorStop(1, '#9fc5b5');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 1000, 700);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 40; i++) {
+      g.beginPath();
+      g.arc((i * 97) % 1000, (i * 53) % 700, 16 + (i % 7) * 8, 0, Math.PI * 2);
+      g.fill();
+    }
+    return c.toDataURL('image/png');
   });
-  await waitApp();
-  check('发起人 mama 注册并进入应用', (await page.$('.app')) !== null);
+  await imgPage.close();
+  writeFileSync(IMG, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+
+  /* 手机 A（390×844）与电脑 B（1280×900）各起一个独立浏览器 */
+  const pageA = await browserA.newPage();
+  await pageA.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  watch(pageA, '手机A');
+
+  browserB = await puppeteer.launch({
+    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless: true,
+    args: ['--disable-gpu', '--no-sandbox', '--hide-scrollbars'],
+  });
+  const pageB = await browserB.newPage();
+  await pageB.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
+  watch(pageB, '电脑B');
+
+  /* ---------- 1. 手机 A 注册 mama（发起人） ---------- */
+  await pageA.goto(BASE + '#/login', { waitUntil: 'domcontentloaded' });
+  await pageA.waitForSelector('.login', { timeout: 15000 });
+  await setInput(pageA, 'input[autocomplete="username"]', 'mama');
+  await setInput(pageA, 'input[placeholder^="例如 妈妈"]', '妈妈');
+  await setInput(pageA, '.login input[type="password"]', PW);
+  await submitLogin(pageA);
+  await waitApp(pageA);
+  check('手机 A 注册发起人 mama 并进入应用', (await pageA.$('.app')) !== null);
 
   const lg = await api('/api/auth/login', { method: 'POST', body: { username: 'mama', password: PW, device: 'node' } });
   const ownerToken = lg.json && lg.json.token;
@@ -304,103 +454,288 @@ try {
   })[0];
   check('取到 mama token / 家庭码 / 注册码', Boolean(ownerToken && hhCode && rc && rc.code));
 
-  /* 2. mama 设主题：薄荷绿 + 松绿 + 背景图 */
-  await visit('#/me');
-  check('mama 初始摘要为默认', (await summary()) === '暖白 · 暖橙 · 无背景图', await summary());
-  await openSheet();
-  await click('[data-theme-bg="mint"]');
-  await click('[data-theme-accent="forest"]');
-  const fi = await page.$('[data-theme-img-input]');
-  await fi.uploadFile(IMG);
-  await page.waitForSelector('html[data-theme-img="1"]', { timeout: 15000 });
-  await sleep(450);
-  await closeSheet();
-  const mamaLook = await look();
+  /* ---------- 2. 手机 A 上 mama 设主题 + 隐藏一个入口 ---------- */
+  await visit(pageA, '#/me');
+  check('mama 初始摘要为默认', (await summary(pageA)) === '暖白 · 暖橙 · 无背景图', await summary(pageA));
+  await openTheme(pageA);
+  const noteText = await pageA.evaluate(function () {
+    const n = document.querySelector('[data-theme-sheet]');
+    return n ? String(n.innerText || '') : '';
+  });
   check(
-    'mama 主题生效（薄荷绿/松绿/背景图）',
+    '主题弹层说明已改为「跟着账号同步」（不再说不占云同步）',
+    noteText.indexOf('跟着账号同步') >= 0 && noteText.indexOf('不占云同步') < 0,
+    noteText.replace(/\s+/g, ' ').slice(-90)
+  );
+  await click(pageA, '[data-theme-bg="mint"]');
+  await click(pageA, '[data-theme-accent="forest"]');
+  const fi = await pageA.$('[data-theme-img-input]');
+  await fi.uploadFile(IMG);
+  await pageA.waitForSelector('html[data-theme-img="1"]', { timeout: 15000 });
+  await sleep(450);
+  await closeSheet(pageA);
+  const mamaLook = await look(pageA);
+  check(
+    '手机 A 上 mama 主题生效（薄荷绿/松绿/背景图）',
     mamaLook.bg === '#eef7f1' && mamaLook.primary === '#2f6b4f' && mamaLook.img === '1' && mamaLook.imgLen > 500,
     JSON.stringify(mamaLook)
   );
-  check('mama 摘要更新', (await summary()) === '薄荷绿 · 松绿 · 自定义背景图', await summary());
+  check('mama 摘要更新', (await summary(pageA)) === '薄荷绿 · 松绿 · 自定义背景图', await summary(pageA));
 
-  /* 3. 主题不进 /api/state */
-  await sleep(700);
-  const st = await api('/api/state', { token: ownerToken });
-  const stStr = JSON.stringify(st.json || {});
-  check('服务端 /api/state 里没有主题字段', stStr.indexOf('"theme"') < 0 && stStr.indexOf('themeColor') < 0, 'len=' + stStr.length);
-  check('服务端 /api/state 里没有背景图数据或主题色值', stStr.indexOf('data:image') < 0 && stStr.indexOf('#eef7f1') < 0 && stStr.indexOf('#2f6b4f') < 0 && stStr.indexOf('"mint"') < 0 && stStr.indexOf('"forest"') < 0);
-  check(
-    '服务端 ui 仍只有家庭成员与角色（没多出主题字段）',
-    st.json && st.json.ui && Object.keys(st.json.ui).sort().join(',') === 'family,users',
-    st.json && st.json.ui ? Object.keys(st.json.ui).sort().join(',') : '无 ui'
-  );
-
-  /* 4. 同一设备换 baba 注册登录：默认主题，不串 mama 的 */
-  await logout();
-  await clickByText('.login__switch button', '还没有账号');
-  await page.waitForSelector('input[name="regCode"]', { timeout: 5000 });
-  await setInput('input[autocomplete="username"]', 'baba');
-  await setInput('input[placeholder^="例如 妈妈"]', '爸爸');
-  await setInput('.login input[type="password"]', PW);
-  await setInput('input[name="regCode"]', rc.code);
-  await setInput('input[name="invite"]', hhCode);
-  await page.evaluate(function () {
-    const b = document.querySelector('.login form button[type="submit"]');
-    if (b) b.click();
+  await openLayout(pageA);
+  await pageA.evaluate(function () {
+    const t = document.querySelector('[data-layout-toggle="name"]');
+    if (t) t.click();
   });
-  await waitApp();
-  check('成员 baba 注册并进入应用', (await page.$('.app')) !== null);
-  await visit('#/me');
-  const babaInit = await look();
+  await sleep(450);
+  const aNameHidden = await layoutRow(pageA, 'name');
+  check('手机 A 上 mama 把「八字取名」入口隐藏', aNameHidden && aNameHidden.on === '0' && aNameHidden.off, JSON.stringify(aNameHidden));
+  await closeSheet(pageA);
+
+  /* ---------- 3. 服务端：主题按账号存下、布局覆盖写进自己条目 ---------- */
+  const stTheme = await waitThemeOnServer(ownerToken, function (users) {
+    const m = users && users.mama;
+    return Boolean(m && m.bg === 'mint' && m.accent === 'forest' && typeof m.image === 'string' && m.image.indexOf('data:image/') === 0 && m.by === 'mama');
+  });
+  const tm = ((stTheme && stTheme.theme && stTheme.theme.users) || {}).mama || {};
   check(
-    'baba 在这台设备上看到的是默认主题（不串 mama 的）',
-    babaInit.attr === 'default' && babaInit.img === null && babaInit.bg === '' && babaInit.primary === '' && (await summary()) === '暖白 · 暖橙 · 无背景图',
-    JSON.stringify(babaInit) + ' / ' + (await summary())
+    '服务端按账号存下 mama 主题（预设 + 压缩背景图 + 时间戳）',
+    tm.bg === 'mint' && tm.accent === 'forest' && typeof tm.image === 'string' && tm.image.indexOf('data:image/') === 0 && Boolean(tm.updatedAt),
+    JSON.stringify({ bg: tm.bg, accent: tm.accent, imgLen: (tm.image || '').length, updatedAt: tm.updatedAt || '' })
+  );
+  check(
+    '服务端记录由 mama 写入，GET 只回 mama 自己那份主题',
+    tm.by === 'mama' && Boolean(stTheme && stTheme.theme) && Object.keys(stTheme.theme.users).join(',') === 'mama',
+    stTheme && stTheme.theme ? Object.keys(stTheme.theme.users).join(',') : '无 theme'
+  );
+  check(
+    '服务端 ui 仍只有家庭布局与成员覆盖（没把主题混进 ui）',
+    Boolean(stTheme && stTheme.ui) && Object.keys(stTheme.ui).sort().join(',') === 'family,users',
+    stTheme && stTheme.ui ? Object.keys(stTheme.ui).sort().join(',') : '无 ui'
+  );
+  check(
+    '名称与图标仍未推云端（state 里无 brand / nd_brand）',
+    JSON.stringify(stTheme || {}).indexOf('"brand"') < 0 && JSON.stringify(stTheme || {}).indexOf('nd_brand') < 0
   );
 
-  /* 5. baba 设自己的主题：樱花粉 + 绛紫 */
-  await openSheet();
-  await click('[data-theme-bg="rose"]');
-  await click('[data-theme-accent="plum"]');
-  await closeSheet();
-  check('baba 摘要为 樱花粉 · 绛紫 · 无背景图', (await summary()) === '樱花粉 · 绛紫 · 无背景图', await summary());
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await waitApp();
-  await visit('#/me');
-  const babaLook = await look();
+  const stUi = await waitUiOnServer(ownerToken, function (ui) {
+    const u = ui.users && ui.users.mama;
+    return Boolean(u && u.overrides && u.overrides.name && u.overrides.name.visible === false);
+  });
+  const uiMama = (stUi && stUi.ui && stUi.ui.users && stUi.ui.users.mama) || null;
   check(
-    'baba 刷新后仍是自己的主题',
-    babaLook.bg === '#fdf1f4' && babaLook.primary === '#7a3f96' && babaLook.img === null && (await summary()) === '樱花粉 · 绛紫 · 无背景图',
-    JSON.stringify(babaLook) + ' / ' + (await summary())
+    '布局隐藏写进服务端账号覆盖（ui.users.mama.overrides.name.visible=false）',
+    Boolean(uiMama && uiMama.overrides && uiMama.overrides.name && uiMama.overrides.name.visible === false),
+    JSON.stringify(uiMama && uiMama.overrides)
   );
 
-  /* 6. 换回 mama：恢复 mama 的主题 */
-  await loginAs('mama');
-  await visit('#/me');
-  const mamaBack = await look();
+  /* ---------- 4. 手机 A 换 baba（成员）注册：默认主题、默认布局 ---------- */
+  await logout(pageA);
+  await clickByText(pageA, '.login__switch button', '还没有账号');
+  await pageA.waitForSelector('input[name="regCode"]', { timeout: 5000 });
+  await setInput(pageA, 'input[autocomplete="username"]', 'baba');
+  await setInput(pageA, 'input[placeholder^="例如 妈妈"]', '爸爸');
+  await setInput(pageA, '.login input[type="password"]', PW);
+  await setInput(pageA, 'input[name="regCode"]', rc.code);
+  await setInput(pageA, 'input[name="invite"]', hhCode);
+  await submitLogin(pageA);
+  await waitApp(pageA);
+  check('成员 baba 注册并进入应用', (await pageA.$('.app')) !== null);
+  const lgB = await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: PW, device: 'node' } });
+  const babaToken = lgB.json && lgB.json.token;
+  check('取到 baba token（成员）', Boolean(babaToken));
+  await visit(pageA, '#/me');
+  const babaInit = await look(pageA);
   check(
-    '换回 mama 恢复 mama 的底色/主色/背景图',
-    mamaBack.bg === '#eef7f1' && mamaBack.primary === '#2f6b4f' && mamaBack.img === '1' && (await summary()) === '薄荷绿 · 松绿 · 自定义背景图',
-    JSON.stringify(mamaBack) + ' / ' + (await summary())
+    '手机 A 上 baba 看到的是默认主题（不串 mama 的）',
+    babaInit.attr === 'default' && babaInit.img === null && babaInit.bg === '' && babaInit.primary === '' && (await summary(pageA)) === '暖白 · 暖橙 · 无背景图',
+    JSON.stringify(babaInit) + ' / ' + (await summary(pageA))
+  );
+  await openLayout(pageA);
+  const aNameBaba = await layoutRow(pageA, 'name');
+  check('手机 A 上 baba 的布局仍是默认（显示「八字取名」）', aNameBaba && aNameBaba.on === '1' && !aNameBaba.off, JSON.stringify(aNameBaba));
+  await closeSheet(pageA);
+
+  /* ---------- 5. 手机 A 上 baba 设自己的主题：樱花粉 + 绛紫 ---------- */
+  await openTheme(pageA);
+  await click(pageA, '[data-theme-bg="rose"]');
+  await click(pageA, '[data-theme-accent="plum"]');
+  await closeSheet(pageA);
+  check('baba 摘要为 樱花粉 · 绛紫 · 无背景图', (await waitSummary(pageA, '樱花粉 · 绛紫 · 无背景图')) === '樱花粉 · 绛紫 · 无背景图', await summary(pageA));
+
+  const stBaba = await waitThemeOnServer(babaToken, function (users) {
+    const b = users && users.baba;
+    return Boolean(b && b.bg === 'rose' && b.accent === 'plum' && b.updatedAt);
+  });
+  const tb = ((stBaba && stBaba.theme && stBaba.theme.users) || {}).baba || {};
+  check('服务端 baba 主题为 樱花粉 · 绛紫（无图）', tb.bg === 'rose' && tb.accent === 'plum' && !tb.image && Boolean(tb.updatedAt), JSON.stringify({ bg: tb.bg, accent: tb.accent, updatedAt: tb.updatedAt || '' }));
+
+  const getMama = await api('/api/state', { token: ownerToken });
+  const getBaba = await api('/api/state', { token: babaToken });
+  const fileNow = readStateFile();
+  const fileUsers = (fileNow && fileNow.doc && fileNow.doc.theme && fileNow.doc.theme.users) || {};
+  check(
+    'state.json 里两账号主题并存（mama 带背景图、baba 无图）',
+    Boolean(fileNow && fileUsers.mama && fileUsers.baba && fileUsers.mama.bg === 'mint' && fileUsers.mama.image && fileUsers.baba.bg === 'rose'),
+    fileNow ? path.basename(fileNow.file) + ' users=' + Object.keys(fileUsers).join(',') : '找不到 state.json'
+  );
+  check(
+    '两个账号各自 GET /api/state 只见自己的主题',
+    getMama.json && getMama.json.theme && Object.keys(getMama.json.theme.users).join(',') === 'mama' &&
+      getBaba.json && getBaba.json.theme && Object.keys(getBaba.json.theme.users).join(',') === 'baba',
+    'mama=[' + Object.keys((getMama.json && getMama.json.theme && getMama.json.theme.users) || {}).join(',') + '] baba=[' + Object.keys((getBaba.json && getBaba.json.theme && getBaba.json.theme.users) || {}).join(',') + ']'
+  );
+  check(
+    '任何一方的 GET 里都看不到对方账号的主题数据',
+    JSON.stringify(getMama.json || {}).indexOf('"baba"') < 0 && JSON.stringify(getBaba.json || {}).indexOf('data:image') < 0,
+    'lenMama=' + JSON.stringify(getMama.json || {}).length + ' lenBaba=' + JSON.stringify(getBaba.json || {}).length
   );
 
-  /* 7. 本机 kv 同时存着两份、互不覆盖 */
-  const users = await idbUsers();
-  check('本机 IndexedDB theme.users 同时存 mama 与 baba', users.indexOf('mama') >= 0 && users.indexOf('baba') >= 0 && users.length === 2, users.join(','));
+  /* ---------- 6. 电脑 B（全新数据）登录 mama：主题、背景图、布局都带过来 ---------- */
+  await pageB.goto(BASE + '#/login', { waitUntil: 'domcontentloaded' });
+  await pageB.waitForSelector('.login', { timeout: 15000 });
+  await loginAs(pageB, 'mama');
+  const bMamaLook = await waitLook(pageB, function (l) {
+    return l.bg === '#eef7f1' && l.primary === '#2f6b4f' && l.img === '1' && l.imgLen > 500;
+  }, 12000);
+  check(
+    '电脑 B 全新登录 mama：自动带上云端主题与背景图',
+    bMamaLook.bg === '#eef7f1' && bMamaLook.primary === '#2f6b4f' && bMamaLook.img === '1' && bMamaLook.imgLen > 500,
+    JSON.stringify(bMamaLook)
+  );
+  await visit(pageB, '#/me');
+  check('电脑 B 上 mama 摘要一致', (await waitSummary(pageB, '薄荷绿 · 松绿 · 自定义背景图')) === '薄荷绿 · 松绿 · 自定义背景图', await summary(pageB));
+  await openLayout(pageB);
+  const bNameMama = await layoutRow(pageB, 'name');
+  check('电脑 B 上 mama 的布局（隐藏「八字取名」）也同步过来了', bNameMama && bNameMama.on === '0' && bNameMama.off, JSON.stringify(bNameMama));
+  await closeSheet(pageB);
 
-  /* 8. 再次确认服务端仍无主题数据 */
-  const st2 = await api('/api/state', { token: ownerToken });
-  const st2Str = JSON.stringify(st2.json || {});
-  check('两账号都设过主题后服务端仍无主题数据', st2Str.indexOf('data:image') < 0 && st2Str.indexOf('"theme"') < 0 && st2Str.indexOf('#fdf1f4') < 0 && st2Str.indexOf('#7a3f96') < 0);
+  /* ---------- 7. 电脑 B 换 baba：带上 baba 自己的主题，布局仍是默认 ---------- */
+  await loginAs(pageB, 'baba');
+  const bBabaLook = await waitLook(pageB, function (l) {
+    return l.bg === '#fdf1f4' && l.primary === '#7a3f96';
+  }, 12000);
+  await visit(pageB, '#/me');
+  check(
+    '电脑 B 换 baba：带上 baba 自己的主题（樱花粉 · 绛紫）',
+    bBabaLook.bg === '#fdf1f4' && bBabaLook.primary === '#7a3f96' && bBabaLook.img === null && (await waitSummary(pageB, '樱花粉 · 绛紫 · 无背景图')) === '樱花粉 · 绛紫 · 无背景图',
+    JSON.stringify(bBabaLook) + ' / ' + (await summary(pageB))
+  );
+  await openLayout(pageB);
+  const bNameBaba = await layoutRow(pageB, 'name');
+  check('电脑 B 上 baba 的布局仍是默认（显示「八字取名」）', bNameBaba && bNameBaba.on === '1' && !bNameBaba.off, JSON.stringify(bNameBaba));
+  await closeSheet(pageB);
+
+  /* ---------- 8. 电脑 B 上 baba 换成天青 → 刷新仍在 ---------- */
+  await openTheme(pageB);
+  await click(pageB, '[data-theme-bg="sky"]');
+  await closeSheet(pageB);
+  check('电脑 B 上 baba 换成天青', (await waitSummary(pageB, '天青 · 绛紫 · 无背景图')) === '天青 · 绛紫 · 无背景图', await summary(pageB));
+  const stSky = await waitThemeOnServer(babaToken, function (users) {
+    const b = users && users.baba;
+    return Boolean(b && b.bg === 'sky' && b.accent === 'plum');
+  });
+  const skyB = ((stSky && stSky.theme && stSky.theme.users) || {}).baba || {};
+  check('服务端 baba 主题更新为天青 · 绛紫', skyB.bg === 'sky' && skyB.accent === 'plum', JSON.stringify({ bg: skyB.bg, accent: skyB.accent }));
+  await pageB.reload({ waitUntil: 'domcontentloaded' });
+  await waitApp(pageB);
+  const bSkyLook = await waitLook(pageB, function (l) {
+    return l.bg === '#eef4fa' && l.primary === '#7a3f96';
+  }, 10000);
+  await visit(pageB, '#/me');
+  check(
+    '电脑 B 刷新后仍是 baba 的天青 · 绛紫',
+    bSkyLook.bg === '#eef4fa' && bSkyLook.primary === '#7a3f96' && (await waitSummary(pageB, '天青 · 绛紫 · 无背景图')) === '天青 · 绛紫 · 无背景图',
+    JSON.stringify(bSkyLook) + ' / ' + (await summary(pageB))
+  );
+
+  /* ---------- 9. 电脑 B 切回 mama → 恢复主题与背景图 ---------- */
+  await loginAs(pageB, 'mama');
+  const bMamaBack = await waitLook(pageB, function (l) {
+    return l.bg === '#eef7f1' && l.primary === '#2f6b4f' && l.img === '1';
+  }, 12000);
+  await visit(pageB, '#/me');
+  check(
+    '电脑 B 切回 mama：恢复薄荷绿 · 松绿 · 背景图',
+    bMamaBack.bg === '#eef7f1' && bMamaBack.primary === '#2f6b4f' && bMamaBack.img === '1' && (await waitSummary(pageB, '薄荷绿 · 松绿 · 自定义背景图')) === '薄荷绿 · 松绿 · 自定义背景图',
+    JSON.stringify(bMamaBack) + ' / ' + (await summary(pageB))
+  );
+
+  /* ---------- 10. 电脑 B 上 mama 点「恢复默认」→ 服务端留墓碑 → 手机 A 同步到默认 ---------- */
+  await openTheme(pageB);
+  await click(pageB, '[data-theme-reset]');
+  const afterReset = await waitLook(pageB, function (l) {
+    return l.attr === 'default' && l.img === null && l.bg === '' && l.primary === '';
+  }, 8000);
+  await closeSheet(pageB);
+  check(
+    '电脑 B 上 mama 恢复默认后回到默认外观',
+    afterReset.attr === 'default' && afterReset.img === null && afterReset.bg === '' && afterReset.primary === '',
+    JSON.stringify(afterReset)
+  );
+  check('恢复默认后摘要为默认', (await waitSummary(pageB, '暖白 · 暖橙 · 无背景图')) === '暖白 · 暖橙 · 无背景图', await summary(pageB));
+
+  const stTomb = await waitThemeOnServer(ownerToken, function (users) {
+    const m = users && users.mama;
+    return Boolean(m && m.updatedAt && !m.bg && !m.accent && !m.image);
+  });
+  const tomb = ((stTomb && stTomb.theme && stTomb.theme.users) || {}).mama || {};
+  check(
+    '服务端 mama 成为带时间戳的空条目（恢复默认的墓碑）',
+    Boolean(tomb.updatedAt) && !tomb.bg && !tomb.accent && !tomb.image && tomb.by === 'mama',
+    JSON.stringify(tomb)
+  );
+
+  await loginAs(pageA, 'mama');
+  const aMamaReset = await waitLook(pageA, function (l) {
+    return l.attr === 'default' && l.img === null && l.bg === '' && l.primary === '';
+  }, 12000);
+  await visit(pageA, '#/me');
+  check(
+    '手机 A 换回 mama 同步到「已恢复默认」（旧的本地主题被墓碑压过）',
+    aMamaReset.attr === 'default' && aMamaReset.img === null && (await waitSummary(pageA, '暖白 · 暖橙 · 无背景图')) === '暖白 · 暖橙 · 无背景图',
+    JSON.stringify(aMamaReset) + ' / ' + (await summary(pageA))
+  );
+  await openLayout(pageA);
+  const aNameStill = await layoutRow(pageA, 'name');
+  check('恢复默认主题不影响 mama 同步下来的布局（「八字取名」仍隐藏）', aNameStill && aNameStill.on === '0' && aNameStill.off, JSON.stringify(aNameStill));
+  await closeSheet(pageA);
+
+  /* ---------- 11. 电脑 B 换 baba：仍是天青 · 绛紫（没被 mama 恢复默认冲掉） ---------- */
+  await loginAs(pageB, 'baba');
+  const bFinal = await waitLook(pageB, function (l) {
+    return l.bg === '#eef4fa' && l.primary === '#7a3f96';
+  }, 12000);
+  await visit(pageB, '#/me');
+  check(
+    'mama 恢复默认没有冲掉 baba 的天青 · 绛紫',
+    bFinal.bg === '#eef4fa' && bFinal.primary === '#7a3f96' && (await waitSummary(pageB, '天青 · 绛紫 · 无背景图')) === '天青 · 绛紫 · 无背景图',
+    JSON.stringify(bFinal) + ' / ' + (await summary(pageB))
+  );
+
+  /* ---------- 12. 电脑 B 本机 IndexedDB 同时记着两份 ---------- */
+  const bUsers = await idbThemeUsers(pageB);
+  const bM = bUsers && bUsers.mama;
+  const bB = bUsers && bUsers.baba;
+  check(
+    '电脑 B 本机 IndexedDB 同时记着 mama（空墓碑）与 baba（天青）',
+    Boolean(bUsers && bM && bB && !bM.bg && !bM.accent && !bM.image && Boolean(bM.updatedAt) && bB.bg === 'sky' && bB.accent === 'plum'),
+    JSON.stringify({ mama: bM || null, baba: bB ? { bg: bB.bg, accent: bB.accent } : null })
+  );
 
   check('全程无脚本错误', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('运行中断：' + (e && e.message ? e.message : String(e)), false);
 }
 
-await browser.close();
+try {
+  if (browserA) await browserA.close();
+} catch (e) {}
+try {
+  if (browserB) await browserB.close();
+} catch (e) {}
 srv.kill();
 
 const passed = results.filter(function (r) { return r.ok; }).length;
-console.log('\n--- 主题多账号与同步边界验收：' + passed + '/' + results.length + ' ---');
+console.log('\n--- 主题与布局随账号同步验收：' + passed + '/' + results.length + ' ---');
 process.exit(passed === results.length ? 0 : 1);

@@ -35,8 +35,11 @@ import {
   cleanTheme,
   cleanThemeScope,
   emptyTheme,
+  hasTheme,
   isDefaultTheme,
+  mergeTheme,
   themeScopeOf,
+  themeStamp,
   themeUserKey,
   type ThemeDoc,
   type ThemeScope,
@@ -142,13 +145,13 @@ export interface AppState {
    */
   recent: RecentDoc;
   /**
-   * 主题与背景（背景色 / 主色 / 自定义背景图）：每个账号在这台设备上一套。
-   * 只存本机 kv（key=theme），不推云端、不进家庭布局——理由见 lib/theme/core.ts 文件头。
+   * 主题与背景（背景色 / 主色 / 自定义背景图）：每个账号一套。
+   * 本机 IndexedDB kv 存一份（key=theme），登录后随 /api/state 与云端按账号 + updatedAt 合并。
    */
   theme: ThemeDoc;
   /**
    * 名称与图标（侧栏/登录页/标题的「暖橙育儿台」自定义）：每个账号在这台设备上一套。
-   * 只存本机 kv（key=brand），不推云端——理由同 theme，见 lib/brand/core.ts 文件头。
+   * 只存本机 kv（key=brand），不推云端——见 lib/brand/core.ts 文件头。
    */
   brand: BrandDoc;
 }
@@ -299,6 +302,9 @@ function pushableEvents(): Ev[] {
 
 /** 防抖推送：连续记录时合并为一次请求。 */
 let pushTimer: number | null = null;
+/* 主题改过还没推上去：只在有改动时把 theme 塞进推送体。
+   背景图一张几百 KB，事件/布局的每次推送都带上它会把隧道拖慢。 */
+let themeDirty = false;
 function schedulePush(): void {
   if (!remoteAvailable()) return;
   if (!getToken()) return; // 未登录不推；登录后由 loadData 统一补推
@@ -306,8 +312,10 @@ function schedulePush(): void {
   if (pushTimer !== null) window.clearTimeout(pushTimer);
   pushTimer = window.setTimeout(function () {
     pushTimer = null;
-    void pushRemote(state.profile, pushableEvents(), false, state.ui).then(function (r) {
+    const themeSnap = themeDirty ? state.theme : undefined;
+    void pushRemote(state.profile, pushableEvents(), false, state.ui, themeSnap).then(function (r) {
       if (r.ok) {
+        if (themeSnap && state.theme === themeSnap) themeDirty = false;
         state = { ...state, storage: 'synced', lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
         emit();
         return;
@@ -433,19 +441,29 @@ async function loadData(withRemote: boolean): Promise<void> {
 
   const remote = withRemote ? await pullRemote() : null;
   const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
-  if (remote && (remote.events.length || remote.profile || (remoteUi && hasUi(remoteUi)))) {
-    // 服务端有数据：事件按 id 合并，档案按修改时间取新，界面布局按范围各自取新
+  const remoteTheme = remote && remote.theme ? cleanTheme(remote.theme) : null;
+  themeDirty = false;
+  if (
+    remote &&
+    (remote.events.length ||
+      remote.profile ||
+      (remoteUi && hasUi(remoteUi)) ||
+      (remoteTheme && hasTheme(remoteTheme)))
+  ) {
+    // 服务端有数据：事件按 id 合并，档案按修改时间取新，布局/主题按账号各自取新
     const merged = mergeEvents(localEvents, remote.events);
     const profile = pickProfile(saved, remote.profile);
     let ui = remoteUi ? mergeUi(savedUi, remoteUi) : savedUi;
     const adopted = state.user ? adoptLocalUi(ui, state.user.username) : { ui: ui, changed: false };
     ui = adopted.ui;
+    let theme = remoteTheme ? mergeTheme(savedTheme, remoteTheme) : savedTheme;
+    const adoptedTheme = state.user
+      ? adoptLocalTheme(theme, state.user.username)
+      : { doc: theme, changed: false };
+    theme = adoptedTheme.doc;
     const adoptedRecent = state.user
       ? adoptLocalRecent(savedRecent, state.user.username)
       : { doc: savedRecent, changed: false };
-    const adoptedTheme = state.user
-      ? adoptLocalTheme(savedTheme, state.user.username)
-      : { doc: savedTheme, changed: false };
     const adoptedBrand = state.user
       ? adoptLocalBrand(savedBrand, state.user.username)
       : { doc: savedBrand, changed: false };
@@ -458,7 +476,7 @@ async function loadData(withRemote: boolean): Promise<void> {
       trash: split.trash,
       ui: ui,
       recent: adoptedRecent.doc,
-      theme: adoptedTheme.doc,
+      theme: theme,
       brand: adoptedBrand.doc,
       ready: true,
       storage: 'synced',
@@ -469,7 +487,9 @@ async function loadData(withRemote: boolean): Promise<void> {
       await writeMany(merged.events);
       await write('kv', { key: 'ui', value: ui });
       if (adoptedRecent.changed) await write('kv', { key: 'recent', value: adoptedRecent.doc });
-      if (adoptedTheme.changed) await write('kv', { key: 'theme', value: adoptedTheme.doc });
+      if (adoptedTheme.changed || themeStamp(theme) !== themeStamp(savedTheme)) {
+        await write('kv', { key: 'theme', value: theme });
+      }
       if (adoptedBrand.changed) await write('kv', { key: 'brand', value: adoptedBrand.doc });
     } catch {
       // 本地写失败不影响远端数据
@@ -481,10 +501,15 @@ async function loadData(withRemote: boolean): Promise<void> {
     const uiLocalNewer = remoteUi
       ? uiStamp(savedUi) > uiStamp(remoteUi)
       : hasUi(savedUi);
+    const themeLocalNewer = remoteTheme
+      ? themeStamp(savedTheme) > themeStamp(remoteTheme)
+      : hasTheme(savedTheme);
+    if (themeLocalNewer || adoptedTheme.changed) themeDirty = true;
     if (
       (pushable && (!remote.profile || profileStamp(profile) > profileStamp(remote.profile))) ||
       uiLocalNewer ||
-      adopted.changed
+      adopted.changed ||
+      themeDirty
     ) {
       schedulePush();
     }
@@ -540,7 +565,8 @@ async function loadData(withRemote: boolean): Promise<void> {
     }
   }
   emit();
-  if (withRemote && (hasProfile(state.profile) || hasUi(state.ui))) schedulePush();
+  if (withRemote && (adoptedTheme0.changed || hasTheme(state.theme))) themeDirty = true;
+  if (withRemote && (hasProfile(state.profile) || hasUi(state.ui) || hasTheme(state.theme))) schedulePush();
 }
 
 /**
@@ -751,29 +777,54 @@ export async function syncNow(): Promise<void> {
   emit();
   const remote = await pullRemote();
   const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
-  if (remote && (remote.events.length || remote.profile || (remoteUi && hasUi(remoteUi)))) {
+  const remoteTheme = remote && remote.theme ? cleanTheme(remote.theme) : null;
+  if (
+    remote &&
+    (remote.events.length ||
+      remote.profile ||
+      (remoteUi && hasUi(remoteUi)) ||
+      (remoteTheme && hasTheme(remoteTheme)))
+  ) {
     // 本地参与合并的必须是「活着的 + 墓碑」：只拿活着的去比，
     // 远端那条旧的活记录会因为本地没有对手而胜出，删掉的又回来了
     const merged = mergeEvents(pushableEvents(), remote.events);
     const split = splitTrash(merged.events);
     const ui = remoteUi ? mergeUi(state.ui, remoteUi) : state.ui;
+    let theme = remoteTheme ? mergeTheme(state.theme, remoteTheme) : state.theme;
+    const adoptedTheme = state.user
+      ? adoptLocalTheme(theme, state.user.username)
+      : { doc: theme, changed: false };
+    theme = adoptedTheme.doc;
     state = {
       ...state,
       events: split.events,
       trash: split.trash,
       profile: pickProfile(state.profile, remote.profile),
       ui: ui,
+      theme: theme,
     };
     try {
       await writeMany(merged.events);
       await write('profile', { key: 'main', value: state.profile });
       await write('kv', { key: 'ui', value: ui });
+      if (remoteTheme || adoptedTheme.changed) await write('kv', { key: 'theme', value: theme });
     } catch {
       // 忽略
     }
   }
+  /* 本机主题比远端新（或者远端还没有）才把 theme 带上去 */
+  const themeLocalNewer = remoteTheme
+    ? themeStamp(state.theme) > themeStamp(remoteTheme)
+    : hasTheme(state.theme);
+  if (themeLocalNewer || (remoteTheme && hasTheme(state.theme) && !hasTheme(remoteTheme))) themeDirty = true;
   /* 只读成员只拉不推：上面的合并已经把远端最新拿到本地，推也只会 403 */
-  if (!isViewer()) await pushRemote(state.profile, pushableEvents(), false, state.ui);
+  const themeSnap = !isViewer() && themeDirty ? state.theme : undefined;
+  if (!isViewer()) {
+    const res = await pushRemote(state.profile, pushableEvents(), false, state.ui, themeSnap);
+    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
+  } else {
+    themeDirty = false;
+  }
   state = {
     ...state,
     syncing: false,
@@ -1004,13 +1055,13 @@ export async function clearRecent(): Promise<void> {
   await commitRecent(next);
 }
 
-/* ---------------- 主题与背景（按账号记在本机，不推云端） ---------------- */
+/* ---------------- 主题与背景（按账号同步：本机存一份，登录后随 /api/state 合并） ---------------- */
 
 function currentThemeKey(): string {
   return themeUserKey(state.user ? state.user.username : '');
 }
 
-/** 当前账号在这台设备上的主题设置；没有条目时返回空对象（= 默认主题） */
+/** 当前账号的主题设置；没有条目时返回空对象（= 默认主题） */
 export function themeFor(s: AppState): ThemeScope {
   const key = themeUserKey(s.user ? s.user.username : '');
   return themeScopeOf(s.theme, key);
@@ -1019,38 +1070,45 @@ export function themeFor(s: AppState): ThemeScope {
 async function commitTheme(next: ThemeDoc): Promise<void> {
   const clean = cleanTheme(next);
   state = { ...state, theme: clean };
+  themeDirty = true;
   emit();
   try {
     await write('kv', { key: 'theme', value: clean });
   } catch {
-    // 本机写不进去就先留在内存里
+    // 本机写不进去就先留在内存里，联网后照常随推送上报
   }
+  /* 只读成员只落本机（schedulePush 会跳过），改回成员后自然接着推 */
+  schedulePush();
 }
 
 /**
  * 改当前账号的主题：只传要改的字段。
+ * 每次改动都盖一个新的 updatedAt，跨设备按它取新；全改回默认也留一条带时间戳的空条目，
+ * 这样「恢复默认」也能同步到别的设备。
  * 只读成员也能改自己的（只落本机、不推送），与「界面布局」同一口径（blockLayoutWrite）。
  */
 export async function setTheme(patch: Partial<ThemeScope>): Promise<boolean> {
   if (blockLayoutWrite('调整主题')) return false;
   const key = currentThemeKey();
   const cur = themeScopeOf(state.theme, key);
-  const next = cleanThemeScope({ ...cur, ...patch });
-  const users: Record<string, ThemeScope> = { ...state.theme.users };
-  if (isDefaultTheme(next)) delete users[key];
-  else users[key] = next;
-  await commitTheme({ users: users });
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  const cleaned = cleanThemeScope({ ...cur, ...patch });
+  const entry: ThemeScope = isDefaultTheme(cleaned)
+    ? { updatedAt: now, by: by }
+    : { ...cleaned, updatedAt: now, by: by };
+  await commitTheme({ users: { ...state.theme.users, [key]: entry } });
   return true;
 }
 
-/** 恢复默认主题：删掉当前账号的整套设置（背景色、主色、背景图一起清） */
+/** 恢复默认主题：清掉当前账号的背景色、主色、背景图（留时间戳墓碑，好把别的设备也清回默认） */
 export async function resetTheme(): Promise<boolean> {
   if (blockLayoutWrite('恢复默认主题')) return false;
   const key = currentThemeKey();
   if (!state.theme.users[key]) return true;
-  const users: Record<string, ThemeScope> = { ...state.theme.users };
-  delete users[key];
-  await commitTheme({ users: users });
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  await commitTheme({ users: { ...state.theme.users, [key]: { updatedAt: now, by: by } } });
   return true;
 }
 
@@ -1347,7 +1405,9 @@ async function purgeIds(ids: string[]): Promise<number> {
   /* 3. 必须推一次。墓碑在本地已经没了，服务端却还留着那条——
         别的设备下次一拉，这个「已经彻底删掉」的记录就又回来了。 */
   if (getToken() && remoteAvailable()) {
-    await pushRemote(state.profile, pushableEvents(), true, state.ui);
+    const themeSnap = themeDirty ? state.theme : undefined;
+    const res = await pushRemote(state.profile, pushableEvents(), true, state.ui, themeSnap);
+    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
   }
   return first.length;
 }
@@ -1884,7 +1944,11 @@ export async function wipeAll(): Promise<void> {
     // 本地写失败不影响内存状态
   }
   emit();
-  if (getToken()) await pushRemote(keep, [], true, state.ui); // 全量替换服务端事件，档案照旧
+  if (getToken()) {
+    const themeSnap = themeDirty ? state.theme : undefined;
+    const res = await pushRemote(keep, [], true, state.ui, themeSnap); // 全量替换服务端事件，档案照旧
+    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
+  }
   state = {
     ...state,
     storage: remoteAvailable() && getToken() ? 'synced' : state.storage,

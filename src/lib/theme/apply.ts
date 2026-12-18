@@ -35,7 +35,11 @@ export function readThemeCache(): ThemeScope {
   }
 }
 
-function writeThemeCache(scope: ThemeScope): void {
+function writeThemeCache(scopeRaw: ThemeScope): void {
+  /* 同步用的时间戳/修改人不进首屏缓存，缓存只留真正影响外观的字段 */
+  const scope: ThemeScope = { ...scopeRaw };
+  delete scope.updatedAt;
+  delete scope.by;
   try {
     if (!Object.keys(scope).length) {
       window.localStorage.removeItem(CACHE_KEY);

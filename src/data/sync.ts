@@ -7,6 +7,7 @@ import type { Ev, Profile } from './db';
 import { authHeader } from './auth';
 import { apiUrl, demoteLane, laneOf } from './api';
 import type { UiDoc } from '../lib/layout/core';
+import type { ThemeDoc } from '../lib/theme/core';
 
 export interface RemoteState {
   format: string;
@@ -15,6 +16,8 @@ export interface RemoteState {
   events: Ev[];
   /** 界面布局：家庭布局 + 每用户覆盖（老服务端没有这个字段） */
   ui?: UiDoc | null;
+  /** 主题与背景：按账号各一份（服务端只回调用者自己的；老服务端没有这个字段） */
+  theme?: ThemeDoc | null;
   updatedAt: string;
 }
 
@@ -63,7 +66,8 @@ export async function pushRemote(
   profile: Profile,
   events: Ev[],
   replace = false,
-  ui?: UiDoc
+  ui?: UiDoc,
+  theme?: ThemeDoc
 ): Promise<{ ok: boolean; total?: number; added?: number; updated?: number; unauthorized?: boolean; status?: number }> {
   if (!remoteAvailable()) return { ok: false };
   const path = API + (replace ? '?mode=replace' : '');
@@ -71,6 +75,8 @@ export async function pushRemote(
   try {
     const body: Record<string, unknown> = { profile: profile, events: events };
     if (ui) body.ui = ui;
+    /* theme 只在有改动时才传：背景图几百 KB，不是每次推送都值得带上 */
+    if (theme) body.theme = theme;
     const resp = await fetch(url, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeader()),

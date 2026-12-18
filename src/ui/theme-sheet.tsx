@@ -3,7 +3,7 @@
  *
  * 所有改动即时生效（写到 <html> 的 CSS 变量与背景图层，见 lib/theme/apply.ts），
  * 顶部有实时预览；颜色先过对比度校验再落库，不达标的颜色给出具体原因、不保存。
- * 主题只存这台设备、按账号各记各的（store.setTheme / resetTheme，不推云端）。
+ * 主题跟着账号同步（store.setTheme / resetTheme 会随 /api/state 推给云端，换设备登录自动带上）。
  */
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { resetTheme, setTheme, themeFor, useApp } from '../data/store';
@@ -131,7 +131,7 @@ export function ThemeSheet({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       const url = await fileToBackgroundDataUrl(f);
       const ok = await setTheme({ image: url });
-      if (ok) toast('背景图已换上（已压缩，只存本机）');
+      if (ok) toast('背景图已换上（已压缩，会随账号同步）');
       else setImgErr('这次没保存上：登录后才能改主题。');
     } catch (err) {
       setImgErr(err instanceof Error ? err.message : '这张图处理不了，换一张试试。');
@@ -449,7 +449,7 @@ export function ThemeSheet({ open, onClose }: { open: boolean; onClose: () => vo
             </div>
           ) : null}
           <span className="field__help">
-            选图后会自动压到 1600 像素内再存（JPG），只保存在这台设备，不会上传云端；当前有效对比度约{' '}
+            选图后会自动压到 1600 像素内再存（JPG），跟着账号同步，换设备登录也能带上；当前有效对比度约{' '}
             {contrastRatio(r.accent, r.bg).toFixed(1)}:1。
           </span>
         </div>
@@ -461,7 +461,7 @@ export function ThemeSheet({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="note">
           <Icon name="info" />
           <span>
-            主题与背景按账号存在这台设备上（和「最近使用」一样），不占云同步流量，换设备或家人换账号各用各的。当前：{nowLabel(scope)}。
+            主题与背景跟着账号同步：换设备登录同一个账号会自动带上；家人各用各的。当前：{nowLabel(scope)}。
           </span>
         </div>
       </div>

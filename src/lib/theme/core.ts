@@ -1,12 +1,14 @@
 /**
  * 主题与背景：背景色、主色、自定义背景图。
  *
- * 为什么只存在这台设备（kv key='theme'，按账号各记一份，不随 /api/state 同步）：
- *  - 背景图压完也有几百 KB；混进每次全量推送的 ui 文档，会让隧道同步变慢、
- *    把手机服务端的 state.json 撑大。视觉偏好本来也常是「这台设备一套」。
- *  - 口径与「最近使用」一致：登录前记在 `_local` 下的，登录后接到当前账号名下。
+ * 跟着账号同步（随 /api/state 一起拉取与推送，按账号 + updatedAt 合并）：
+ *  - 本机 IndexedDB kv 仍存一份（key='theme'），离线/游客/只读成员照常可用；
+ *  - 登录后本机与云端按账号各自取新，换设备登录同一个账号自动带上；
+ *  - 背景图比较大（压完最多约 660KB），所以推送时只在主题改过才带它，
+ *    读取时服务端也只回调用者自己那一份（别的账号的图不占流量）。
+ *  - 登录前记在 `_local` 下的，登录后接到当前账号名下（adoptLocalTheme）。
  *
- * 只放纯函数（颜色换算、对比度校验、清洗、解析成 CSS 变量），单测直接跑；
+ * 只放纯函数（颜色换算、对比度校验、清洗、合并、解析成 CSS 变量），单测直接跑；
  * 碰 DOM 的写入在 apply.ts，图片压缩在 image.ts。
  */
 
@@ -55,7 +57,7 @@ export const ACCENT_PRESETS: ThemeColorPreset[] = [
   { id: 'cocoa', label: '可可', color: '#7a4a2a' },
 ];
 
-/** 一个账号在这台设备上的主题设置；字段缺省即默认 */
+/** 一个账号的主题设置；字段缺省即默认 */
 export interface ThemeScope {
   /** 背景色预设 id；'custom' 时用 bgColor */
   bg?: string;
@@ -71,6 +73,10 @@ export interface ThemeScope {
   scrim?: number;
   /** 背景图模糊 0..16（px） */
   blur?: number;
+  /** 最后修改时间（ISO）；跨设备按它取新。「恢复默认」也留一条带时间戳的空条目当墓碑 */
+  updatedAt?: string;
+  /** 最后修改人（服务端补） */
+  by?: string;
 }
 
 export interface ThemeDoc {
@@ -276,6 +282,8 @@ export function cleanThemeScope(raw: unknown): ThemeScope {
     out.scrim = cleanScrim(r.scrim, DEFAULT_SCRIM);
     out.blur = cleanBlur(r.blur);
   }
+  if (typeof r.updatedAt === 'string' && r.updatedAt) out.updatedAt = r.updatedAt.slice(0, 64);
+  if (typeof r.by === 'string' && r.by) out.by = r.by.slice(0, 64);
   return out;
 }
 
@@ -289,7 +297,75 @@ export function cleanTheme(raw: unknown): ThemeDoc {
     const n = names[i];
     if (!n || n.length > 64) continue;
     const sc = cleanThemeScope((users as Record<string, unknown>)[n]);
+    /* 有内容才留；「恢复默认」留下的墓碑（只有 updatedAt）也要留，否则同步时
+       别的设备不知道这边已经清空了 */
     if (Object.keys(sc).length) out.users[n] = sc;
+  }
+  return out;
+}
+
+/** 这个账号是不是真改过主题（忽略 updatedAt/by 这类元字段） */
+function hasThemeContent(raw: unknown): boolean {
+  const sc = cleanThemeScope(raw);
+  return Boolean(sc.bg || sc.accent || sc.image);
+}
+
+/** 某个账号主题条目的时间戳（没有条目/没有时间戳返回空串） */
+export function themeStamp(doc: ThemeDoc | null | undefined): string {
+  if (!doc || !doc.users) return '';
+  let max = '';
+  const names = Object.keys(doc.users);
+  for (let i = 0; i < names.length; i++) {
+    const t = String((doc.users[names[i]] && doc.users[names[i]].updatedAt) || '');
+    if (t > max) max = t;
+  }
+  return max;
+}
+
+/** 文档里有没有任何账号设过主题（用于判断要不要把本机主题推上去） */
+export function hasTheme(doc: ThemeDoc | null | undefined): boolean {
+  if (!doc || !doc.users) return false;
+  const names = Object.keys(doc.users);
+  for (let i = 0; i < names.length; i++) {
+    if (hasThemeContent(doc.users[names[i]])) return true;
+  }
+  return false;
+}
+
+/**
+ * 合并本机与远端的主题：每个账号各自按 updatedAt 取新。
+ * 时间戳相同：远端有内容就用远端，否则用本机；都没有时间戳时本机有内容优先。
+ */
+export function mergeTheme(localRaw: unknown, remoteRaw: unknown): ThemeDoc {
+  const local = cleanTheme(localRaw);
+  const remote = cleanTheme(remoteRaw);
+  const out = emptyTheme();
+  const names: Record<string, boolean> = {};
+  Object.keys(local.users).forEach(function (n) {
+    names[n] = true;
+  });
+  Object.keys(remote.users).forEach(function (n) {
+    names[n] = true;
+  });
+  const keys = Object.keys(names);
+  for (let i = 0; i < keys.length && i < 100; i++) {
+    const n = keys[i];
+    const a = local.users[n];
+    const b = remote.users[n];
+    if (!a) {
+      if (b) out.users[n] = b;
+      continue;
+    }
+    if (!b) {
+      out.users[n] = a;
+      continue;
+    }
+    const at = String(a.updatedAt || '');
+    const bt = String(b.updatedAt || '');
+    if (bt > at) out.users[n] = b;
+    else if (at > bt) out.users[n] = a;
+    else if (hasThemeContent(b) || !hasThemeContent(a)) out.users[n] = b;
+    else out.users[n] = a;
   }
   return out;
 }
@@ -387,6 +463,7 @@ export function adoptLocalTheme(docRaw: unknown, username: string): { doc: Theme
   if (src.image) next.image = src.image;
   if (src.scrim !== undefined) next.scrim = src.scrim;
   if (src.blur !== undefined) next.blur = src.blur;
+  if (src.updatedAt) next.updatedAt = src.updatedAt;
   users[username] = next;
   delete users['_local'];
   return { doc: { users: users }, changed: true };

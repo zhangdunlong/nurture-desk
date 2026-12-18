@@ -10,7 +10,8 @@
  *   → 自定义主色：太浅被拦；够深生效
  *   → 上传非图片被拦并提示；上传图片 → 压成 JPEG data URL、铺到 body::before、默认遮罩 30%
  *   → 遮罩拉到 50%、模糊拉到 6 → CSS 变量 / 标签 / 预览同步
- *   → 刷新后仍生效（IndexedDB kv + localStorage 缓存），且刷新过程中没有 /api/state 写入
+ *   → 刷新后仍生效（IndexedDB kv + localStorage 缓存）；本脚本跑本机模式（没有登录 token），
+ *     所以全程不会写 /api/state（跨设备同步见 theme-sync-check.mjs）
  *   → 换到 /timeline 页面底色也跟着变
  *   → 移除背景图 → 滑杆消失、回到纯色底
  *   → 恢复默认 → 变量清空、回落到 tokens 默认（--primary-rgb = 180, 71, 43）、缓存清掉
@@ -515,7 +516,7 @@ st = await themeState();
 check('刷新后背景色/主色仍在', st.inlineBg === '#e6f0e8' && st.inlinePrimary === '#3d55a5', st.inlineBg + ' / ' + st.inlinePrimary);
 check('刷新后背景图/遮罩/模糊仍在', st.imgAttr === '1' && st.inlineScrim === 'rgba(255, 255, 255, 0.50)' && st.inlineBlur === '6px' && st.inlineScale === '1.09', st.inlineScrim + ' / ' + st.inlineBlur);
 check('刷新后摘要仍是 自定义底色 · 自定义主色 · 自定义背景图', (await txt('[data-theme-summary]')) === '自定义底色 · 自定义主色 · 自定义背景图', await txt('[data-theme-summary]'));
-check('刷新过程中没有向 /api/state 写入（主题只存本机）', stateWrites.length === 0, stateWrites.join(', '));
+check('本机模式下刷新过程中没有向 /api/state 写入（无 token 不推送）', stateWrites.length === 0, stateWrites.join(', '));
 
 /* 11. 主题跨页面生效 */
 await page.goto(BASE + '#/timeline', { waitUntil: 'domcontentloaded' });

@@ -63,6 +63,7 @@ import hashlib
 import hmac
 import importlib.util
 import json
+import math
 import mimetypes
 import os
 import posixpath
@@ -106,8 +107,10 @@ INDEX = "index.html"
 STATE_LOCK = threading.Lock()
 AUTH_LOCK = threading.Lock()
 EMPTY_UI = {"family": {"overrides": {}, "updatedAt": ""}, "users": {}}
+EMPTY_THEME = {"users": {}}
 EMPTY_STATE = {"format": "nurture-desk-state", "schemaVersion": 1,
-               "profile": None, "events": [], "ui": EMPTY_UI, "updatedAt": ""}
+               "profile": None, "events": [], "ui": EMPTY_UI, "theme": EMPTY_THEME,
+               "updatedAt": ""}
 
 # 界面入口白名单：必须与前端 src/lib/layout/core.ts 的 LAYOUT_MODULES 同口径。
 # 只存「可配置」的入口（底栏 5 个固定 + 红线/依据/来源/协作 受保护，不接受覆盖）。
@@ -130,6 +133,30 @@ LAYOUT_GROUPS = frozenset((
 ))
 LAYOUT_MAX_OVERRIDES = 200
 LAYOUT_MAX_GROUPS = 9
+
+# 主题与背景白名单：必须与前端 src/lib/theme/core.ts 的预设/校验同口径。
+# 只收白名单里的预设 id、达标的自定义色和合法 data:image 背景图；其余一律丢弃。
+THEME_BG_COLORS = {
+    "default": "#fbf7f3", "rose": "#fdf1f4", "mint": "#eef7f1", "sky": "#eef4fa",
+    "cream": "#fcf6e3", "lilac": "#f4f0fa", "sand": "#f3efe9",
+}
+THEME_ACCENT_COLORS = {
+    "default": "#b4472b", "rose": "#b23a62", "indigo": "#3d55a5", "forest": "#2f6b4f",
+    "plum": "#7a3f96", "teal": "#1f6a73", "cocoa": "#7a4a2a",
+}
+THEME_TEXT = "#2a1d18"
+THEME_WHITE = "#ffffff"
+THEME_DEFAULT_BG = "#fbf7f3"
+THEME_DEFAULT_ACCENT = "#b4472b"
+THEME_MIN_BG_CONTRAST = 7
+THEME_MIN_ACCENT_CONTRAST = 4.5
+THEME_IMAGE_MAX_CHARS = 900000
+THEME_SCRIM_MAX = 80
+THEME_BLUR_MAX = 16
+THEME_DEFAULT_SCRIM = 30
+THEME_MAX_USERS = 100
+THEME_HEX_RE = re.compile(r"^#?([0-9a-f]{3}|[0-9a-f]{6})$")
+THEME_IMAGE_RE = re.compile(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}")
 
 # 写入配额。前端一次只推增量（几条到几十条），5000 已经覆盖「批量导入整年账单」
 # 这种极端用法；再往上就没有正当理由了 —— 一个登录用户拿 8MB 的 JSON
@@ -370,6 +397,10 @@ def read_state(hid=""):
         # 老 state.json 没有 ui：读的时候补一个空的，不改写文件
         d = dict(d)
         d["ui"] = {"family": {"overrides": {}, "updatedAt": ""}, "users": {}}
+    if not isinstance(d.get("theme"), dict):
+        # 老 state.json 没有 theme：同样读时补空，不改写文件
+        d = dict(d)
+        d["theme"] = {"users": {}}
     return d
 
 
@@ -475,6 +506,181 @@ def _merge_ui(current_raw, incoming_raw, name, is_owner, stamp):
                 users[name] = nm
 
     return {"family": family, "users": users}
+
+
+def _theme_hex(raw):
+    """#rgb / #rrggbb（可省 #、大小写随意）规整成小写 #rrggbb；不合法返回空串。"""
+    if not isinstance(raw, str):
+        return ""
+    m = THEME_HEX_RE.match(raw.strip().lower())
+    if not m:
+        return ""
+    h = m.group(1)
+    if len(h) == 3:
+        h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]
+    return "#" + h
+
+
+def _theme_luminance(hex_color):
+    h = hex_color[1:] if hex_color.startswith("#") else hex_color
+    vals = []
+    for i in (0, 2, 4):
+        v = int(h[i:i + 2], 16) / 255.0
+        vals.append(v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
+
+
+def _theme_contrast(a, b):
+    ca = _theme_hex(a)
+    cb = _theme_hex(b)
+    if not ca or not cb:
+        return 0
+    l1 = _theme_luminance(ca)
+    l2 = _theme_luminance(cb)
+    hi = max(l1, l2)
+    lo = min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _theme_round(x):
+    return int(math.floor(x + 0.5))
+
+
+def _theme_scrim(raw, fallback):
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+        return fallback
+    return max(0, min(THEME_SCRIM_MAX, _theme_round(raw)))
+
+
+def _theme_blur(raw):
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+        return 0
+    return max(0, min(THEME_BLUR_MAX, _theme_round(raw)))
+
+
+def _clean_theme_image(raw):
+    if not isinstance(raw, str) or not raw:
+        return ""
+    if len(raw) > THEME_IMAGE_MAX_CHARS:
+        return ""
+    if not THEME_IMAGE_RE.fullmatch(raw):
+        return ""
+    return raw
+
+
+def _clean_theme_scope(raw):
+    """规整一个账号的主题条目；不是 dict 返回 None（不覆盖已有值）。
+
+    与前端 src/lib/theme/core.ts 的 cleanThemeScope 同口径：预设白名单 + 自定义色
+    对比度校验 + 背景图长度/格式限制；「恢复默认」的墓碑（只有 updatedAt）也会保留。
+    """
+    if not isinstance(raw, dict):
+        return None
+
+    bg_id = "default"
+    raw_bg = raw.get("bg")
+    if isinstance(raw_bg, str) and (raw_bg == "custom" or raw_bg in THEME_BG_COLORS):
+        bg_id = raw_bg
+    bg_color = ""
+    if bg_id == "custom":
+        c = _theme_hex(raw.get("bgColor"))
+        if c and _theme_contrast(c, THEME_TEXT) >= THEME_MIN_BG_CONTRAST:
+            bg_color = c
+        else:
+            bg_id = "default"
+
+    accent_id = "default"
+    raw_accent = raw.get("accent")
+    if isinstance(raw_accent, str) and (raw_accent == "custom" or raw_accent in THEME_ACCENT_COLORS):
+        accent_id = raw_accent
+    accent_color = ""
+    if accent_id == "custom":
+        c = _theme_hex(raw.get("accentColor"))
+        if c and _theme_contrast(c, THEME_WHITE) >= THEME_MIN_ACCENT_CONTRAST:
+            accent_color = c
+        else:
+            accent_id = "default"
+
+    bg = bg_color if bg_id == "custom" else THEME_BG_COLORS.get(bg_id, THEME_DEFAULT_BG)
+    accent = accent_color if accent_id == "custom" else THEME_ACCENT_COLORS.get(accent_id, THEME_DEFAULT_ACCENT)
+    if _theme_contrast(accent, bg) < THEME_MIN_ACCENT_CONTRAST:
+        accent_id = "default"
+        accent_color = ""
+        accent = THEME_DEFAULT_ACCENT
+        if _theme_contrast(accent, bg) < THEME_MIN_ACCENT_CONTRAST:
+            bg_id = "default"
+            bg_color = ""
+            bg = THEME_DEFAULT_BG
+
+    out = {}
+    if bg_id != "default":
+        out["bg"] = bg_id
+        if bg_id == "custom":
+            out["bgColor"] = bg_color
+    if accent_id != "default":
+        out["accent"] = accent_id
+        if accent_id == "custom":
+            out["accentColor"] = accent_color
+    image = _clean_theme_image(raw.get("image"))
+    if image:
+        out["image"] = image
+        out["scrim"] = _theme_scrim(raw.get("scrim"), THEME_DEFAULT_SCRIM)
+        out["blur"] = _theme_blur(raw.get("blur"))
+    if isinstance(raw.get("updatedAt"), str) and raw.get("updatedAt"):
+        out["updatedAt"] = raw["updatedAt"][:64]
+    if isinstance(raw.get("by"), str) and raw.get("by"):
+        out["by"] = raw["by"][:64]
+    return out
+
+
+def _merge_theme(current_raw, incoming_raw, name, stamp):
+    """主题合并：只认调用者自己的条目，按 updatedAt 取新。
+
+    主题是个人的：成员只写自己那一份，别人的条目/越权字段一律忽略。
+    “恢复默认”留下一份只有 updatedAt 的空条目（墓碑），时间戳更新时同样覆盖旧主题。
+    """
+    cur = current_raw if isinstance(current_raw, dict) else {}
+    cur_users_raw = cur.get("users") if isinstance(cur.get("users"), dict) else {}
+    users = {}
+    for uname, uval in cur_users_raw.items():
+        if len(users) >= THEME_MAX_USERS:
+            break
+        if not isinstance(uname, str) or not uname or len(uname) > 64:
+            continue
+        sc = _clean_theme_scope(uval)
+        if sc:
+            users[uname] = sc
+
+    inc = incoming_raw if isinstance(incoming_raw, dict) else {}
+    inc_users = inc.get("users")
+    if isinstance(inc_users, dict) and isinstance(inc_users.get(name), dict):
+        nm = _clean_theme_scope(inc_users[name])
+        if nm is not None:
+            if not nm.get("updatedAt"):
+                nm["updatedAt"] = stamp
+            old = users.get(name)
+            if old is None and len(users) >= THEME_MAX_USERS:
+                return {"users": users}
+            if old is None or nm["updatedAt"] > str(old.get("updatedAt") or ""):
+                nm["by"] = name
+                users[name] = nm
+
+    return {"users": users}
+
+
+def _state_for_client(st, name):
+    """只把调用者自己的主题发回去。
+
+    背景图一张就几百 KB，把家里其他账号的也塞进每次 GET /api/state 纯属浪费流量；
+    别的账号的主题在他自己登录时自然会拿到。
+    """
+    if not isinstance(st, dict) or not isinstance(st.get("theme"), dict):
+        return st
+    users = st["theme"].get("users")
+    own = users.get(name) if isinstance(users, dict) else None
+    out = dict(st)
+    out["theme"] = {"users": {name: own} if isinstance(own, dict) else {}}
+    return out
 
 
 def write_state(d, hid=""):
@@ -1398,7 +1604,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(401, {"ok": False, "error": "unauthorized"})
                 return
             users = read_users()
-            self._json(200, read_state(user_hid(users, name)))
+            self._json(200, _state_for_client(read_state(user_hid(users, name)), name))
             return
 
         if path == "/api/news":
@@ -2332,11 +2538,14 @@ class Handler(BaseHTTPRequestHandler):
                 users["users"][name].get("role") == "owner",
                 stamp,
             )
+            # 主题与背景：每个账号只写自己那一份，按 updatedAt 取新
+            theme = _merge_theme(current.get("theme"), incoming.get("theme"), name, stamp)
 
             merged = dict(current)
             merged["format"] = "nurture-desk-state"
             merged["schemaVersion"] = 1
             merged["ui"] = ui
+            merged["theme"] = theme
             merged["profile"] = profile
             if len(by_id) > MAX_EVENTS_TOTAL:
                 self._json(413, {"ok": False,

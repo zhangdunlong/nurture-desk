@@ -263,7 +263,7 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="note">
           <Icon name="info" />
           <span>
-            名称与图标按账号存在这台设备上（和主题与背景一样），不推云端，换设备或家人换账号各用各的。当前：{brandSummary(scope)}。
+            名称与图标只存在这台设备上，不推云端，换设备或家人换账号各用各的（颜色和主题会跟着账号同步）。当前：{brandSummary(scope)}。
           </span>
         </div>
       </div>

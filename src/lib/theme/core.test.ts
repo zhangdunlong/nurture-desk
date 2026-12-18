@@ -22,13 +22,16 @@ import {
   cleanThemeScope,
   contrastRatio,
   emptyTheme,
+  hasTheme,
   hexRgb,
   isDefaultTheme,
+  mergeTheme,
   mixHex,
   normalizeHex,
   relativeLuminance,
   resolveTheme,
   themeScopeOf,
+  themeStamp,
   themeSummary,
   themeUserKey,
 } from './core';
@@ -301,5 +304,103 @@ describe('主题摘要、取值与登录衔接', function () {
     const none = adoptLocalTheme(emptyTheme(), 'mama');
     expect(none.changed).toBe(false);
     expect(none.doc.users).toEqual({});
+  });
+});
+
+describe('主题跨设备同步（时间戳 / 墓碑 / 合并）', function () {
+  it('cleanThemeScope 保留 updatedAt / by；恢复默认的空条目（墓碑）也留得住', function () {
+    expect(cleanThemeScope({ bg: 'rose', updatedAt: '2026-12-18T10:00:00Z', by: 'mama' })).toEqual({
+      bg: 'rose',
+      updatedAt: '2026-12-18T10:00:00Z',
+      by: 'mama',
+    });
+    const tomb = cleanThemeScope({ updatedAt: '2026-12-18T11:00:00Z', by: 'mama' });
+    expect(tomb).toEqual({ updatedAt: '2026-12-18T11:00:00Z', by: 'mama' });
+    expect(isDefaultTheme(tomb)).toBe(true);
+    expect(resolveTheme(tomb).hasCustom).toBe(false);
+    const doc = cleanTheme({ users: { mama: { bg: 'rose', updatedAt: 't1' }, baba: { updatedAt: 't2' }, empty: {} } });
+    expect(Object.keys(doc.users).sort()).toEqual(['baba', 'mama']);
+    expect(doc.users.baba).toEqual({ updatedAt: 't2' });
+    expect(cleanThemeScope({ updatedAt: 'x'.repeat(80) }).updatedAt).toHaveLength(64);
+    expect(cleanThemeScope({ updatedAt: 123 })).toEqual({});
+  });
+
+  it('themeStamp 取全部账号里最新的时间戳', function () {
+    expect(themeStamp(emptyTheme())).toBe('');
+    expect(
+      themeStamp({
+        users: {
+          mama: { bg: 'rose', updatedAt: '2026-12-18T09:00:00Z' },
+          baba: { accent: 'teal', updatedAt: '2026-12-18T10:00:00Z' },
+        },
+      })
+    ).toBe('2026-12-18T10:00:00Z');
+  });
+
+  it('hasTheme 忽略墓碑，只有真改过才算有主题', function () {
+    expect(hasTheme(emptyTheme())).toBe(false);
+    expect(hasTheme({ users: { mama: { updatedAt: 't1' } } })).toBe(false);
+    expect(hasTheme({ users: { mama: { image: TINY_IMG, updatedAt: 't1' } } })).toBe(true);
+    expect(hasTheme({ users: { mama: { accent: 'forest' } } })).toBe(true);
+    expect(hasTheme(null)).toBe(false);
+  });
+
+  it('mergeTheme：每个账号按 updatedAt 取新，互不影响', function () {
+    const local = cleanTheme({
+      users: {
+        mama: { bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' },
+        baba: { accent: 'plum', updatedAt: '2026-12-18T12:00:00Z' },
+      },
+    });
+    const remote = cleanTheme({
+      users: {
+        mama: { bg: 'sky', accent: 'forest', updatedAt: '2026-12-18T09:00:00Z' },
+        baba: { accent: 'teal', updatedAt: '2026-12-18T10:00:00Z' },
+        cici: { bg: 'sand', updatedAt: '2026-12-18T07:00:00Z' },
+      },
+    });
+    const merged = mergeTheme(local, remote);
+    expect(merged.users.mama).toEqual({ bg: 'sky', accent: 'forest', updatedAt: '2026-12-18T09:00:00Z' });
+    expect(merged.users.baba).toEqual({ accent: 'plum', updatedAt: '2026-12-18T12:00:00Z' });
+    expect(merged.users.cici).toEqual({ bg: 'sand', updatedAt: '2026-12-18T07:00:00Z' });
+  });
+
+  it('mergeTheme：远端的「恢复默认」墓碑（时间戳更新）能压过本机旧主题', function () {
+    const local = cleanTheme({ users: { mama: { bg: 'rose', accent: 'plum', updatedAt: '2026-12-18T09:00:00Z' } } });
+    const remote = cleanTheme({ users: { mama: { updatedAt: '2026-12-18T10:00:00Z', by: 'mama' } } });
+    const merged = mergeTheme(local, remote);
+    expect(isDefaultTheme(merged.users.mama)).toBe(true);
+    expect(merged.users.mama.updatedAt).toBe('2026-12-18T10:00:00Z');
+    /* 反过来：本机墓碑比远端旧主题新 → 本机赢 */
+    const back = mergeTheme(
+      { users: { mama: { updatedAt: '2026-12-18T11:00:00Z' } } },
+      { users: { mama: { bg: 'rose', updatedAt: '2026-12-18T09:00:00Z' } } }
+    );
+    expect(isDefaultTheme(back.users.mama)).toBe(true);
+  });
+
+  it('mergeTheme：时间戳相同有内容的优先（远端优先），没时间戳时本机有内容优先', function () {
+    const a = mergeTheme(
+      { users: { mama: { bg: 'rose', updatedAt: 't1' } } },
+      { users: { mama: { bg: 'mint', updatedAt: 't1' } } }
+    );
+    expect(a.users.mama.bg).toBe('mint');
+    const b = mergeTheme(
+      { users: { mama: { bg: 'rose', updatedAt: 't1' } } },
+      { users: { mama: { updatedAt: 't1' } } }
+    );
+    expect(b.users.mama.bg).toBe('rose');
+    const c = mergeTheme(
+      { users: { mama: { bg: 'rose' } } },
+      { users: { mama: { updatedAt: 't2' } } }
+    );
+    expect(isDefaultTheme(c.users.mama)).toBe(true);
+    expect(mergeTheme(null, null)).toEqual(emptyTheme());
+  });
+
+  it('adoptLocalTheme 带着 updatedAt 接过去', function () {
+    const local = cleanTheme({ users: { _local: { bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' } } });
+    const r = adoptLocalTheme(local, 'mama');
+    expect(r.doc.users.mama).toEqual({ bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' });
   });
 });
