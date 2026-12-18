@@ -715,11 +715,13 @@ export function SubTabs({
   label: string;
 }) {
   const cur = window.location.hash.replace(/^#/, '') || '/';
+  /* 深链带查询串（/story/all?stage=LONG）时按基路径比较高亮 */
+  const curBase = cur.split('?')[0];
   const wrap = items.length <= 12;
   return (
     <div className={'chips subtabs' + (wrap ? ' chips--wrap' : '')} role="tablist" aria-label={label}>
       {items.map(function (t) {
-        const on = cur === t.path;
+        const on = curBase === t.path;
         return (
           <button
             key={t.key}

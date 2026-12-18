@@ -281,7 +281,7 @@ export function Home({ go }: { go: (path: string) => void }) {
       title: '睡前故事',
       icon: 'book',
       path: '/story',
-      sub: '胎教到 6 岁 · 今天 3 篇 · 另有长篇',
+      sub: '胎教到 6 岁 · 今天讲故事 · 另有长篇',
       wide: true,
       badge: '每天换',
     },

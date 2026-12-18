@@ -1731,23 +1731,68 @@ export async function deleteFee(id: string): Promise<void> {
 
 /* ---------- 故事：讲过了 / 收藏 ---------- */
 
-/** 每篇的讲述统计（讲了几次、最近哪天）。口径在 lib/story/marks.ts，这里只喂事件。 */
+/**
+ * 每篇的讲述统计（讲了几次、每天各几次、最近哪天）。口径在 lib/story/marks.ts。
+ * 2026-12 故事升级：讲述记录按当前宝宝归属过滤（复用 belongsToActiveBaby），
+ * 缺 babyId 的旧事件按现有规则归第一个宝宝；收藏仍是家庭共享，不过滤。
+ */
 export function storyTold(): Record<string, Told> {
-  return toldOf(state.events);
+  return toldOf(
+    state.events.filter(function (e) {
+      return e.type === STORY_TOLD && belongsToActiveBaby(e);
+    })
+  );
 }
 
-/** 收藏的故事 id，按收藏先后排 */
+/** 收藏的故事 id，按收藏先后排（家庭共享范围不变） */
 export function storyFavs(): string[] {
   return favIds(state.events);
 }
+
+export type MarkToldResult = {
+  ok: boolean;
+  why?: 'blocked' | 'preview' | 'busy' | 'failed';
+};
+
+/* 同一身份 + 宝宝 + 篇目正在提交时挡下第二次点击：防双击写出两笔 */
+const inflightTold: Record<string, true> = {};
 
 /**
  * 记一次「讲过了」。
  * 每讲一遍写一条，不合并：家长想知道「这篇他听了几遍了」，
  * 而「讲过且只在今天有效」的合并写法会把这件事抹掉。
+ *
+ * 2026-12 故事升级：
+ *  - 返回真实落库结果（原来返回 void，被挡时 addEvent 返回 id:'' 也被当成成功）；
+ *  - 预览日期下不写，避免用预览日期伪造记录或污染真实今天；
+ *  - 权限挡下（游客 / 只读成员）走 blockWrite 弹已有说明并返回 blocked；
+ *  - 本地落库失败（addEvent 抛错）返回 failed，界面留在原文允许重试或跳过；
+ *  - 成功仍走原有离线同步（addEvent 里的 schedulePush）。
  */
-export async function markStoryTold(id: string): Promise<void> {
-  await addEvent(STORY_TOLD, { id: id }, state.realToday);
+export async function markStoryTold(id: string): Promise<MarkToldResult> {
+  if (state.previewDate) return { ok: false, why: 'preview' };
+  if (!canWrite()) {
+    blockWrite('记录故事');
+    return { ok: false, why: 'blocked' };
+  }
+  const scopeKey = [
+    state.phase,
+    state.user ? state.user.username : '',
+    state.profile.activeBabyId || (state.profile.babies && state.profile.babies[0] ? state.profile.babies[0].id : ''),
+  ].join('|');
+  const flight = scopeKey + '|' + id;
+  if (inflightTold[flight]) return { ok: false, why: 'busy' };
+  inflightTold[flight] = true;
+  try {
+    /* 真实本地落库：addEvent 在写失败时会撤回乐观记录并抛错；被挡时返回 id:'' */
+    const ev = await addEvent(STORY_TOLD, { id: id }, state.realToday);
+    if (!ev || !ev.id) return { ok: false, why: 'blocked' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, why: 'failed' };
+  } finally {
+    delete inflightTold[flight];
+  }
 }
 
 /** 收藏开关。取消不是删行而是软删，否则另一半手机下次拉全量又把收藏带回来。 */
@@ -1800,6 +1845,8 @@ const BABY_SCOPED = [
   'growth_measure',
   'growth_mile',
   'vac_done',
+  /* 2026-12：讲述记录按宝宝归属（缺 babyId 的旧事件归第一个宝宝），收藏仍家庭共享 */
+  'story_told',
 ];
 
 /**

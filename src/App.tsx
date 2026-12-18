@@ -235,7 +235,7 @@ function AppInner() {
   else if (base === '/growth/know') page = <GrowthKnow />;
   else if (base === '/coop') page = <Coop />;
   else if (base === '/story') page = <StoryToday go={go} />;
-  else if (base === '/story/all') page = <StoryAll go={go} />;
+  else if (base === '/story/all') page = <StoryAll go={go} qs={qs} />;
   else if (base === '/story/mine') page = <StoryMine go={go} />;
   // 有声绘本用源站的四位 sid 做路径（sc-0087 → /story/picture/0087）：
   // id 前面那截 sc- 是本地加的前缀，写进链接只是噪音。

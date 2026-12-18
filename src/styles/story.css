@@ -265,8 +265,8 @@
   color: var(--text);
 }
 
-/* 正文是这页唯一的主角：字号比全站正文大一档、行高 2.0。
-   朗读时视线会离开屏幕，回来要能立刻找到刚才那一行 —— 行距太紧就会串行。 */
+/* 正文是这页唯一的主角：2026-12 故事升级起字号 18px、行高 1.9（朗读时
+   视线会离开屏幕，回来要能立刻找到刚才那一行 —— 行距太紧就会串行）。 */
 .st-read {
   margin-top: 12px;
   padding: 18px 16px 16px;
@@ -277,8 +277,8 @@
 
 .st-read__p {
   margin: 0;
-  font-size: 17px;
-  line-height: 2;
+  font-size: 18px;
+  line-height: 1.9;
   color: var(--text);
   text-indent: 2em;
 }
@@ -465,7 +465,11 @@
     margin: 0 auto;
   }
 
-  /* 详情页正文在 900px 宽下每行会超过 40 字，读到行尾会丢行首 */
+  /* 详情页在桌面收窄到 680px：18px 字号下一行约 34 字，读到行尾不会丢行首 */
+  .page--story.page--story-detail {
+    max-width: 680px;
+  }
+
   .page--story-detail .st-read__p {
     font-size: 18px;
   }
@@ -479,6 +483,426 @@
   .page--story-all .st-card + .st-card {
     margin-top: 0;
   }
+}
+
+/* ---------- 2026-12 连续讲故事：故事单、追加、折叠、正文末尾 ---------- */
+
+.st-plan {
+  margin-top: 10px;
+}
+
+.st-plan__acts {
+  display: flex;
+  align-items: stretch;
+}
+
+.st-start {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 14px;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--r-btn);
+  color: #fff;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.st-start span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-start svg {
+  flex: none;
+  margin-right: 7px;
+}
+
+.st-start:active {
+  opacity: 0.9;
+}
+
+.st-start--off {
+  background: var(--primary-tint);
+  border-color: var(--primary-tint);
+  color: var(--primary);
+}
+
+.st-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  min-width: 44px;
+  margin-left: 10px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.st-add svg {
+  margin-right: 4px;
+}
+
+.st-add:active {
+  background: var(--sunken);
+}
+
+.st-tally,
+.st-ro {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.st-tally svg,
+.st-ro svg {
+  flex: none;
+  margin-right: 5px;
+  color: var(--primary);
+}
+
+.st-ro {
+  color: var(--text-3);
+}
+
+.st-tally {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 已讲多时折叠成一条可展开的「已讲 N 篇」 */
+.st-fold {
+  margin-top: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.st-fold__btn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.st-fold__btn svg {
+  flex: none;
+  margin-right: 6px;
+  color: var(--primary);
+}
+
+.st-fold__hint {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.st-list--fold {
+  padding: 0 8px 8px;
+}
+
+.st-card--cur {
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.st-card--skip {
+  border-style: dashed;
+}
+
+.st-card__mark {
+  margin-right: 6px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  border-radius: var(--r-chip);
+  white-space: nowrap;
+}
+
+.st-card__mark--cur {
+  color: var(--primary);
+  background: var(--primary-tint);
+  font-weight: 600;
+}
+
+.st-card__mark--skip {
+  color: var(--text-2);
+  background: var(--sunken);
+}
+
+.st-notice,
+.st-done {
+  margin-top: 10px;
+}
+
+.st-replayrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.st-replay {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.st-replay svg {
+  margin-right: 5px;
+}
+
+.st-replay:active {
+  background: var(--sunken);
+}
+
+.st-replay__hint {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* 详情页顶部上下文：直接看见当前篇与接下来读什么 */
+.st-ctx {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: var(--sunken);
+  border-radius: var(--r-card);
+}
+
+.st-ctx__where {
+  margin-right: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-ctx__next {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* 正文末尾：先显示下一篇篇名，再给一次点击的主按钮与次按钮 */
+.st-end {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.st-end__cap {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-end__name {
+  display: block;
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--primary);
+  line-height: 1.5;
+}
+
+.st-end__next--none .st-end__name {
+  color: var(--text-2);
+}
+
+.st-next-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 0 14px;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--r-btn);
+  color: #fff;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.st-next-main svg {
+  margin-left: 6px;
+}
+
+.st-next-main:disabled {
+  opacity: 0.65;
+}
+
+.st-end__sub {
+  display: flex;
+  margin-top: 8px;
+}
+
+.st-rest,
+.st-skip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.st-rest {
+  color: var(--text);
+}
+
+.st-skip {
+  color: var(--text-3);
+}
+
+.st-rest + .st-skip {
+  margin-left: 8px;
+}
+
+.st-rest:active,
+.st-skip:active {
+  background: var(--sunken);
+}
+
+.st-err {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--info-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.st-err > span {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.st-err__retry {
+  flex: none;
+  min-height: 44px;
+  margin-left: 8px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.st-act--off {
+  opacity: 0.6;
+}
+
+/* 全部故事 P1 下的原创系列分组 */
+.st-series {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
+.st-series__card {
+  display: block;
+  width: 100%;
+  padding: 11px 14px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  min-height: var(--tap);
+}
+
+.st-series__card:last-child {
+  border-bottom: 0;
+}
+
+.st-series__card:active {
+  background: var(--sunken);
+}
+
+.st-series__no {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-tint);
+  border-radius: var(--r-chip);
+}
+
+.st-series__title {
+  margin-left: 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.st-series__names {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.st-series__hint {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 /* ---------- 有声绘本 ---------- */
