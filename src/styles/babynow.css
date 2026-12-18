@@ -19,6 +19,11 @@
   min-width: 0;
 }
 
+/* 进度环单独包一层：手机端把环缩到 64px 时只改这一层，桌面仍是原来的 92px */
+.preg__ring {
+  flex: none;
+}
+
 /* 手机：今天区在上、这一周在下，虚线横分隔 */
 .preg__today {
   padding-bottom: 10px;
@@ -479,5 +484,272 @@
   .preg__metrics .babynow__stats,
   .preg__metrics .bbars {
     margin-top: 12px;
+  }
+}
+
+/* ---------- 手机（<900）：紧凑重排，整卡压到约 430px ----------
+   目标不是把字号一味调小，而是把重复的信息删掉、把标签挪到同一行：
+     · 进度环 92→64，与「孕期阶段 / 孕周」并排，不再单独占右上一大块
+     · 孕周大字 48→40、主按钮 48→34
+     · 「本周变化 / 这周注意」的小标题移到正文左侧（不再各自占一行）
+     · 比例条去掉右侧与上面数值重复的 cm 数字，条本身也变细
+     · 上一周 / 现在 / 下一周、参考值提醒各收成一行 */
+
+@media (max-width: 899px) {
+  .page--home .hero--preg {
+    padding: 14px 14px 12px;
+  }
+
+  /* 今天 */
+  .preg__today {
+    padding-bottom: 8px;
+  }
+
+  .hero--preg .hero__label {
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 2px 8px;
+  }
+
+  .hero--preg .hero__week {
+    margin-top: 4px;
+  }
+
+  .hero--preg .hero__num {
+    font-size: 40px;
+  }
+
+  .hero--preg .hero__unit {
+    font-size: 14px;
+    margin-left: 2px;
+  }
+
+  .hero--preg .hero__day {
+    font-size: 14px;
+    margin-left: 4px;
+  }
+
+  .hero--preg .hero__month {
+    font-size: 11px;
+    margin-left: 6px;
+    padding: 1px 8px;
+  }
+
+  .preg__ring {
+    margin-left: 8px;
+  }
+
+  /* 环里的 svg 是 92 的 viewBox，CSS 缩到 64 仍等比，弧线/圆点都不动 */
+  .preg__ring .ring {
+    width: 64px;
+    height: 64px;
+  }
+
+  .preg__ring .ring svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .preg__ring .ring__value {
+    font-size: 14px;
+    line-height: 1.15;
+  }
+
+  .preg__ring .ring__cap {
+    font-size: 9.5px;
+    margin-top: 0;
+    letter-spacing: 0;
+  }
+
+  .hero--preg .hero__meta {
+    margin-top: 6px;
+    font-size: 12.5px;
+  }
+
+  .hero--preg .hero__cta {
+    min-height: 34px;
+    margin-top: 6px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .hero--preg .hero__cta svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* 这一周 */
+  .preg__week {
+    padding-top: 8px;
+  }
+
+  .babynow__head {
+    min-height: 24px;
+  }
+
+  .babynow__eyebrow {
+    font-size: 12px;
+  }
+
+  .babynow__eyebrow::before {
+    width: 5px;
+    height: 5px;
+    margin-right: 5px;
+  }
+
+  .babynow__head-r {
+    margin-left: 6px;
+  }
+
+  .babynow__week {
+    font-size: 11px;
+    margin-left: 6px;
+    padding: 2px 7px;
+  }
+
+  .baround__more {
+    min-height: 26px;
+    font-size: 11px;
+    padding: 0 2px;
+  }
+
+  .babynow__hero {
+    margin-top: 2px;
+  }
+
+  .babynow__title {
+    font-size: 16.5px;
+    margin-left: 10px;
+  }
+
+  .babynow__item {
+    margin: 0 1px;
+    padding: 0 5px;
+    border-radius: 6px;
+  }
+
+  .babynow__stats {
+    margin-top: 5px;
+  }
+
+  .bstat__k {
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+
+  .bstat__v {
+    margin-top: 0;
+    font-size: 21px;
+    line-height: 1.12;
+  }
+
+  .bstat__u {
+    margin-top: 1px;
+    font-size: 10.5px;
+    line-height: 1.35;
+  }
+
+  .bbars {
+    margin-top: 4px;
+  }
+
+  .bbar {
+    line-height: 1.2;
+  }
+
+  .bbar + .bbar {
+    margin-top: 3px;
+  }
+
+  .bbar__k {
+    flex-basis: 54px;
+    font-size: 10.5px;
+  }
+
+  .bbar__track {
+    height: 6px;
+    border-radius: 3px;
+  }
+
+  .bbar__fill {
+    border-radius: 3px;
+  }
+
+  /* 右边的 cm 和上面身长/「约 38cm」说同一件事；窄屏留给比例条本身 */
+  .bbar__v {
+    display: none;
+  }
+
+  .bblocks {
+    margin-top: 6px;
+  }
+
+  .bblk {
+    display: flex;
+    align-items: flex-start;
+    padding: 6px 9px;
+    border-radius: 9px;
+  }
+
+  .bblk + .bblk {
+    margin-top: 4px;
+  }
+
+  /* 标签挪到正文左边：原来各占一行，两条合计多出约 60px 空白 */
+  .bblk__k {
+    flex: 0 0 auto;
+    margin-right: 6px;
+    padding-top: 1px;
+    font-size: 10.5px;
+    line-height: 1.55;
+    white-space: nowrap;
+  }
+
+  .bblk__k svg {
+    width: 13px;
+    height: 13px;
+    margin-right: 3px;
+  }
+
+  .bblk__p {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+
+  .babynow__switch {
+    margin-top: 6px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+
+  .babynow__switch svg {
+    margin: 1px 4px 0 0;
+  }
+
+  .babynow__around {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+
+  .baround__item {
+    margin-right: 4px;
+    margin-bottom: 0;
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+
+  .baround__k {
+    font-size: 9.5px;
+  }
+
+  .babynow__note {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.45;
   }
 }

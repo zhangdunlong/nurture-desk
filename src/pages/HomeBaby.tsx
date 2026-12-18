@@ -35,6 +35,14 @@ import { Ring, Sheet } from '../ui/components';
  *
  * 21 周换量法这件事在界面上必须显式说明（见 lenLabel 的副标与下面那条提示），
  * 否则用户会以为数据错了 —— 表里 20 周 16.4cm、21 周 26.7cm，差的不是一周的生长量。
+ *
+ * 2026-12-18 移动端紧凑重排：手机上一屏全是这张卡（660px），下面的三格、「下一步」
+ * 和入口网格都被顶到第二屏。现改为按「今天 / 这一周」两段压进约 430px：
+ *   今天  进度环缩到 64px、行距收紧、主行动按钮变矮（34px）
+ *   这一周 小标题与孕周胶囊合并成一行、插图 52、数值字号降一档、比例条去右侧重复数字、
+ *         「本周变化 / 这周注意」标题移到正文左侧同一行、前后周胶囊缩小
+ *   参考值完整说明移进「孕周全对照」弹层，卡下只留一行最短的提醒
+ * 桌面端（≥900px）仍是原来的一卡两区 / 两栏排版。
  */
 export function PregnancyHero({
   weeks,
@@ -102,7 +110,9 @@ export function PregnancyHero({
                 </span>
               </div>
             </div>
-            <Ring progress={progress} value={Math.round(progress * 100) + '%'} cap="孕期进度" />
+            <div className="preg__ring">
+              <Ring progress={progress} value={Math.round(progress * 100) + '%'} cap="孕期进度" />
+            </div>
           </div>
           <button className="hero__cta" type="button" onClick={() => go('/log')}>
             记录今天的身体信号
@@ -130,7 +140,7 @@ export function PregnancyHero({
           {/* 物品类比独占一行、给足宽度：左边那幅插图是同一件事的另一半 ——
               「一根白萝卜」这六个字对没买过菜的人不构成任何画面，一张小图就把「多大」说完了。 */}
           <div className="babynow__hero">
-            <ItemArt art={b.art} size={58} />
+            <ItemArt art={b.art} size={52} />
             <div className="babynow__title">
               相当于<span className="babynow__item">{b.item}</span>那么大
             </div>
@@ -222,13 +232,18 @@ export function PregnancyHero({
       </div>
 
       <div className="small muted babynow__note">
-        身长体重是同一孕周的中位参考值，个体差异可以有 ±15%；偏大偏小以 B 超估重为准，不用这组数字判断。
+        参考值 ±15% 内属正常，偏大偏小以 B 超估重为准。
       </div>
 
       <Sheet open={all} title="孕周全对照" onClose={() => setAll(false)} tall>
         <div className="stack">
           <div className="small muted">
             头臀长从头顶量到屁股，头到脚量到脚趾 —— 从第 {LEN_SWITCH_WEEK + 1} 周起换了量法，所以 20 周和 21 周那两行会跳一下。
+          </div>
+          {/* 卡下那行提醒为了首屏高度已缩成一句短话，完整口径（中位参考值 + ±15%）
+              留在这里，点开对照表的人能看到全句。 */}
+          <div className="small muted">
+            身长体重是同一孕周的中位参考值，个体差异可以有 ±15%；偏大偏小以 B 超估重为准，不用这组数字判断。
           </div>
           <div className="card card--flush">
             {BABY_WEEKS.map(function (x) {
