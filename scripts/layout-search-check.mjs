@@ -3,7 +3,7 @@
  * 界面布局配置页：搜索 + 分组折叠验收。
  *
  * 验的是长列表下「找得到、收得起、不乱改」：
- *   初始 9 组 39 行全展开 → 单组折叠/展开 → 全部收起/展开
+ *   初始 10 组 41 行全展开 → 单组折叠/展开 → 全部收起/展开
  *   → 搜索「喂养」（标题 + 首页别名都算命中）→ 搜索态不能折叠
  *   → 清空恢复 → 搜索「常讲」后下移（过滤后只有 1 行，但位置要按整组算）
  *   → 搜索「故事」看整组命中 → 搜不存在的词给空态 → 在搜索结果里关掉一个入口
@@ -151,7 +151,7 @@ try {
   await open('/me');
   await openLayoutSheet();
 
-  /* ---------- 1. 初始：工具条 + 9 组 39 行全展开 ---------- */
+  /* ---------- 1. 初始：工具条 + 10 组 41 行全展开 ---------- */
   const init = await snapshot();
   check(
     '配置页有搜索框，提示语说明可搜入口名',
@@ -163,11 +163,11 @@ try {
     init.foldBtn === '全部收起' && init.foldAttr === '0',
     init.foldBtn + '|' + init.foldAttr
   );
-  const allExpanded = init.groups.length === 9 && init.groups.every(function (g) {
+  const allExpanded = init.groups.length === 10 && init.groups.every(function (g) {
     return g.slice(-2) === ':0';
   });
-  check('9 个分组默认全部展开', allExpanded, init.groups.join(','));
-  check('39 行 = 33 个开关 + 6 个固定', init.rowIds.length === 33 && init.locked === 6, init.rowIds.length + '+' + init.locked);
+  check('10 个分组默认全部展开', allExpanded, init.groups.join(','));
+  check('41 行 = 35 个开关 + 6 个固定', init.rowIds.length === 35 && init.locked === 6, init.rowIds.length + '+' + init.locked);
   check('初始已隐藏 0 项', init.count === '已隐藏 0 项' && init.countKind === 'hidden', init.count);
   check('配置页无横向溢出', init.docW <= init.clientW + 1, init.docW + '/' + init.clientW);
 
@@ -196,9 +196,9 @@ try {
     return b ? b.getAttribute('aria-expanded') : '';
   });
   check(
-    '点分组头折叠故事组：只收起这一组（29 行，故事行不在 DOM）',
+    '点分组头折叠故事组：只收起这一组（31 行，故事行不在 DOM）',
     fold1.groups.indexOf('story:1') >= 0 &&
-      fold1.rowIds.length === 29 &&
+      fold1.rowIds.length === 31 &&
       fold1.rowIds.indexOf('story') < 0 &&
       storyRowGone &&
       fold1.rowIds.indexOf('nb') >= 0 && fold1.rowIds.indexOf('meal') >= 0,
@@ -213,7 +213,7 @@ try {
   });
   await sleep(300);
   const unfold1 = await snapshot();
-  check('再点一次展开：回到 33 行', unfold1.rowIds.length === 33 && unfold1.groups.indexOf('story:0') >= 0, unfold1.rowIds.length + ' 行');
+  check('再点一次展开：回到 35 行', unfold1.rowIds.length === 35 && unfold1.groups.indexOf('story:0') >= 0, unfold1.rowIds.length + ' 行');
 
   /* ---------- 3. 全部收起 / 全部展开 ---------- */
   await page.evaluate(function () {
@@ -223,9 +223,9 @@ try {
   await sleep(320);
   const allFold = await snapshot();
   check(
-    '点「全部收起」：9 组全折叠、列表 0 行、按钮变「全部展开」',
+    '点「全部收起」：10 组全折叠、列表 0 行、按钮变「全部展开」',
     allFold.rowIds.length === 0 &&
-      allFold.groups.length === 9 &&
+      allFold.groups.length === 10 &&
       allFold.groups.every(function (g) {
         return g.slice(-2) === ':1';
       }) &&
@@ -245,7 +245,7 @@ try {
   });
   await sleep(320);
   const allUnfold = await snapshot();
-  check('点「全部展开」：回到 33 行，按钮变回「全部收起」', allUnfold.rowIds.length === 33 && allUnfold.foldBtn === '全部收起' && allUnfold.foldAttr === '0', allUnfold.foldBtn + '|' + allUnfold.rowIds.length);
+  check('点「全部展开」：回到 35 行，按钮变回「全部收起」', allUnfold.rowIds.length === 35 && allUnfold.foldBtn === '全部收起' && allUnfold.foldAttr === '0', allUnfold.foldBtn + '|' + allUnfold.rowIds.length);
 
   /* ---------- 4. 搜索：标题 + 首页别名都算命中 ---------- */
   await typeSearch('喂养');
@@ -269,8 +269,8 @@ try {
   await clearSearch();
   const cleared = await snapshot();
   check(
-    '清空搜索：输入框清空、9 组 33 行恢复、空态消失',
-    cleared.input === '' && cleared.rowIds.length === 33 && cleared.groups.length === 9 && cleared.empty === '' && cleared.count === '已隐藏 0 项',
+    '清空搜索：输入框清空、10 组 35 行恢复、空态消失',
+    cleared.input === '' && cleared.rowIds.length === 35 && cleared.groups.length === 10 && cleared.empty === '' && cleared.count === '已隐藏 0 项',
     cleared.input + '|' + cleared.rowIds.length
   );
 
@@ -335,8 +335,8 @@ try {
   await clearSearch();
   const afterName = await snapshot();
   check(
-    '清空后：已隐藏 1 项，33 行都在、八字取名保持关闭',
-    afterName.count === '已隐藏 1 项' && afterName.rowIds.length === 33 && afterName.rowIds.indexOf('name') >= 0,
+    '清空后：已隐藏 1 项，35 行都在、八字取名保持关闭',
+    afterName.count === '已隐藏 1 项' && afterName.rowIds.length === 35 && afterName.rowIds.indexOf('name') >= 0,
     afterName.count + '|' + afterName.rowIds.length
   );
   const nameRowAfter = await page.evaluate(function () {
@@ -350,8 +350,8 @@ try {
   await openLayoutSheet();
   const reopen = await snapshot();
   check(
-    '关闭再打开：搜索框为空、33 行、已隐藏 1 项仍在',
-    reopen.input === '' && reopen.rowIds.length === 33 && reopen.count === '已隐藏 1 项' && reopen.groups.length === 9,
+    '关闭再打开：搜索框为空、35 行、已隐藏 1 项仍在',
+    reopen.input === '' && reopen.rowIds.length === 35 && reopen.count === '已隐藏 1 项' && reopen.groups.length === 10,
     reopen.input + '|' + reopen.count + '|' + reopen.rowIds.length
   );
 
@@ -365,7 +365,7 @@ try {
   });
   check(
     '刷新后设置仍在：已隐藏 1 项、八字取名关闭、搜索框为空',
-    reloaded.count === '已隐藏 1 项' && reloaded.input === '' && reloadName === '0' && reloaded.rowIds.length === 33,
+    reloaded.count === '已隐藏 1 项' && reloaded.input === '' && reloadName === '0' && reloaded.rowIds.length === 35,
     reloaded.count + '|' + reloadName
   );
 

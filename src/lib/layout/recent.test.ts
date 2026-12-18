@@ -17,10 +17,13 @@ import {
 } from './recent';
 
 describe('最近使用：路径与首页归类', function () {
-  it('从路由反查入口 id（最长前缀，固定底栏与首页不记）', function () {
+  it('从路由反查入口 id（最长前缀，固定底栏主栏目与首页不记；孕期记录/知识库已可配置）', function () {
     expect(moduleIdOfPath('/')).toBe('');
-    expect(moduleIdOfPath('/log')).toBe('');
+    expect(moduleIdOfPath('/log')).toBe('log');
+    expect(moduleIdOfPath('/timeline')).toBe('');
+    expect(moduleIdOfPath('/func')).toBe('');
     expect(moduleIdOfPath('/me')).toBe('');
+    expect(moduleIdOfPath('/knowledge')).toBe('knowledge');
     expect(moduleIdOfPath('/nb')).toBe('nb');
     expect(moduleIdOfPath('/nb/feed')).toBe('nb-feed');
     expect(moduleIdOfPath('/nb/feed?x=1')).toBe('nb-feed');
@@ -65,7 +68,7 @@ describe('最近使用：清洗与记录', function () {
     const long: string[] = [];
     for (let i = 0; i < RECENT_MAX + 5; i++) long.push('nb-feed');
     expect(cleanRecent({ users: { u: { ids: ['nb', 'log', 'nope', 'nb-feed', 'nb', 3, null], first: true } } })).toEqual({
-      users: { u: { ids: ['nb', 'nb-feed'], first: true } },
+      users: { u: { ids: ['nb', 'log', 'nb-feed'], first: true } },
     });
     expect(cleanRecent({ users: { u: { ids: long } } }).users.u.ids).toEqual(['nb-feed']);
     const many: string[] = [];

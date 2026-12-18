@@ -12,6 +12,7 @@ import { Knowledge, SourcesPage } from './pages/Knowledge';
 import { Metrics } from './pages/Metrics';
 import { RedFlags } from './pages/RedFlags';
 import { Me } from './pages/Me';
+import { FuncCenter } from './pages/FuncCenter';
 import { MealToday, MealPlan, MealShopping, MealKnow, MealDish } from './pages/Meal';
 import { BirthToday, BirthLog, BirthSignals, BirthKnow } from './pages/Birth';
 import { BirthCheckup } from './pages/BirthCheckup';
@@ -46,6 +47,7 @@ function tabOf(path: string): string {
   if (path === '/') return 'home';
   if (path.indexOf('/log') === 0) return 'log';
   if (path.indexOf('/timeline') === 0) return 'timeline';
+  if (path.indexOf('/func') === 0) return 'func';
   if (path.indexOf('/meal') === 0) return 'meal';
   if (path.indexOf('/birth') === 0) return 'birth';
   if (path.indexOf('/nb') === 0) return 'nb';
@@ -195,6 +197,7 @@ function AppInner() {
   let page: ReactNode;
   if (base === '/log') page = <Log go={go} qs={qs} />;
   else if (base === '/timeline') page = <Timeline />;
+  else if (base === '/func') page = <FuncCenter go={go} />;
   else if (base === '/knowledge') page = <Knowledge go={go} qs={qs} />;
   else if (base === '/redflags') page = <RedFlags go={go} />;
   else if (base === '/sources') page = <SourcesPage />;

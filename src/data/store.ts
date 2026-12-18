@@ -9,6 +9,7 @@ import { mergeEvents, pullRemote, pushRemote, remoteAvailable, setUnauthorizedHa
 import {
   adoptLocalUi,
   cleanGroups,
+  cleanNav,
   cleanUi,
   emptyUi,
   hasUi,
@@ -880,14 +881,16 @@ function blockLayoutWrite(what: string): boolean {
   return blockWrite(what);
 }
 
-/** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序/分组顺序，否则模板看不出效果 */
+/** 切换角色模板（个人）：换模板会清掉这个账号之前的逐项显隐/排序/分组顺序，否则模板看不出效果；底栏槽位保留 */
 export async function setLayoutRole(role: RoleKey): Promise<void> {
   if (blockLayoutWrite('切换界面模板')) return;
   const key = layoutUserKey();
+  const cur = state.ui.users[key];
   const now = new Date().toISOString();
   const nextUser = {
     role: role,
     overrides: {},
+    ...(cur && cur.nav ? { nav: cur.nav } : {}),
     updatedAt: now,
     by: state.user ? state.user.username : undefined,
   };
@@ -979,7 +982,49 @@ export async function setLayoutGroupOrder(ids: LayoutGroup[], scope: LayoutScope
   await commitUi({ ...state.ui, users: { ...state.ui.users, [key]: nextUser } });
 }
 
-/** 恢复默认：个人范围连角色模板一并回到「通用」；家庭范围只清家庭覆盖 */
+/** 底部导航槽位（个人 / 家庭）：ids 是 2–5 个候选 id 的完整顺序；非法输入直接忽略 */
+export async function setNav(ids: string[], scope: LayoutScope = 'user'): Promise<void> {
+  if (blockLayoutWrite('调整底部导航')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const nav = cleanNav(ids);
+  if (!nav) return;
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  if (scope === 'family') {
+    await commitUi({ ...state.ui, family: { ...state.ui.family, nav: nav, updatedAt: now, by: by } });
+    return;
+  }
+  const key = layoutUserKey();
+  const cur = state.ui.users[key] || { role: 'general' as RoleKey, overrides: {}, updatedAt: '' };
+  await commitUi({
+    ...state.ui,
+    users: { ...state.ui.users, [key]: { ...cur, nav: nav, updatedAt: now, by: by } },
+  });
+}
+
+/** 底部导航回到默认四格（个人回落家庭 / 家庭回落内置默认），不动显隐与分组顺序 */
+export async function resetNav(scope: LayoutScope = 'user'): Promise<void> {
+  if (blockLayoutWrite('恢复默认底部导航')) return;
+  if (!layoutScopeAllowed(scope)) return;
+  const now = new Date().toISOString();
+  const by = state.user ? state.user.username : undefined;
+  if (scope === 'family') {
+    const cur = state.ui.family;
+    const nextFamily = cur.groups
+      ? { overrides: cur.overrides, groups: cur.groups, updatedAt: now, by: by }
+      : { overrides: cur.overrides, updatedAt: now, by: by };
+    await commitUi({ ...state.ui, family: nextFamily });
+    return;
+  }
+  const key = layoutUserKey();
+  const cur = state.ui.users[key] || { role: 'general' as RoleKey, overrides: {}, updatedAt: '' };
+  const nextUser = cur.groups
+    ? { role: cur.role, overrides: cur.overrides, groups: cur.groups, updatedAt: now, by: by }
+    : { role: cur.role, overrides: cur.overrides, updatedAt: now, by: by };
+  await commitUi({ ...state.ui, users: { ...state.ui.users, [key]: nextUser } });
+}
+
+/** 恢复默认：个人范围连角色模板一并回到「通用」（底栏槽位也回默认）；家庭范围只清家庭覆盖 */
 export async function resetLayout(scope: LayoutScope = 'user'): Promise<void> {
   if (blockLayoutWrite('恢复默认布局')) return;
   if (!layoutScopeAllowed(scope)) return;

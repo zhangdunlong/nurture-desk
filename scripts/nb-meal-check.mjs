@@ -13,8 +13,8 @@ const OUT = new URL('../shots/', import.meta.url).pathname.replace(/^\/([A-Za-z]
 mkdirSync(OUT, { recursive: true });
 const BASE = 'http://127.0.0.1:5199/';
 /** 侧栏分组顺序：0 工作台 / 1 分娩与产褥 / 2 新生儿 / 3 月子 / 4 安全与支持 */
-const NB_GROUP = 2;
-const MEAL_GROUP = 3;
+const NB_GROUP = 3;
+const MEAL_GROUP = 4;
 
 const pad = function (n) {
   return n < 10 ? '0' + n : String(n);
@@ -295,7 +295,7 @@ const tabs = await mob.evaluate(function () {
     return String(n.textContent || '').trim();
   });
 });
-check('手机底部导航仍为 5 项', tabs.length === 5, JSON.stringify(tabs));
+check('手机底部导航为默认四格', tabs.length === 4 && tabs.join('|') === '首页|记录|功能|我的', JSON.stringify(tabs));
 
 const homeCards = await mob.evaluate(function () {
   return String(document.body.innerText || '');

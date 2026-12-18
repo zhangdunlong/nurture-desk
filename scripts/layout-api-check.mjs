@@ -444,6 +444,109 @@ check(
   JSON.stringify({ g: sG4.json.ui.family && sG4.json.ui.family.groups, o: sG4.json.ui.family && sG4.json.ui.family.overrides }),
 );
 
+// ---- 11c. 底部导航槽位：白名单清洗 + 截断 + 最低约束 + 家庭仅发起人可写 + 用户各自按时间取新 ----
+const wNav = await api('/api/state', {
+  method: 'POST',
+  token: T1,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: {
+        overrides: { story: { visible: false } },
+        nav: ['home', 'func', 'log', 'me', 'knowledge', 'story', 'home', 'bogus'],
+        updatedAt: '2026-12-17T17:00:00Z',
+      },
+      users: {
+        mama: { role: 'general', overrides: {}, nav: ['func', 'me'], updatedAt: '2026-12-17T17:00:00Z' },
+      },
+    },
+  },
+});
+check('发起人写入底部导航槽位', wNav.status === 200 && wNav.json.ok === true, JSON.stringify(wNav.json));
+const sN1 = await api('/api/state', { token: T1 });
+check(
+  '底栏槽位清洗：去重保序、未知丢弃、截到 5 个',
+  JSON.stringify(sN1.json.ui.family.nav) === JSON.stringify(['home', 'func', 'log', 'me', 'knowledge']),
+  JSON.stringify(sN1.json.ui.family.nav),
+);
+check(
+  '底栏槽位与显隐覆盖并存（不互相冲掉）',
+  sN1.json.ui.family.overrides.story && sN1.json.ui.family.overrides.story.visible === false,
+  JSON.stringify(sN1.json.ui.family.overrides && sN1.json.ui.family.overrides.story),
+);
+check(
+  '用户自己的底栏槽位被保存（2 格即可）',
+  JSON.stringify(sN1.json.ui.users.mama.nav) === JSON.stringify(['func', 'me']),
+  JSON.stringify(sN1.json.ui.users.mama && sN1.json.ui.users.mama.nav),
+);
+await api('/api/state', {
+  method: 'POST',
+  token: T1,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: { overrides: {}, nav: ['func', 'me'], updatedAt: '2026-12-17T16:00:00Z' },
+    },
+  },
+});
+const sN1b = await api('/api/state', { token: T1 });
+check(
+  '旧时间戳的底栏槽位不覆盖新值',
+  JSON.stringify(sN1b.json.ui.family.nav) === JSON.stringify(['home', 'func', 'log', 'me', 'knowledge']),
+  JSON.stringify(sN1b.json.ui.family.nav),
+);
+await api('/api/state', {
+  method: 'POST',
+  token: T2,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: { overrides: {}, nav: ['story', 'pick', 'me'], updatedAt: '2026-12-17T18:00:00Z' },
+      users: {
+        baba: { role: 'partner', overrides: {}, nav: ['home', 'func', 'nb', 'meal'], updatedAt: '2026-12-17T18:00:00Z' },
+        mama: { role: 'nanny', overrides: {}, nav: ['func', 'meal', 'me'], updatedAt: '2026-12-17T18:00:00Z' },
+      },
+    },
+  },
+});
+const sN2 = await api('/api/state', { token: T2 });
+check(
+  '成员不能改家庭底栏槽位',
+  JSON.stringify(sN2.json.ui.family.nav) === JSON.stringify(['home', 'func', 'log', 'me', 'knowledge']),
+  JSON.stringify(sN2.json.ui.family.nav),
+);
+check(
+  '成员自己的底栏槽位被保存',
+  JSON.stringify(sN2.json.ui.users.baba.nav) === JSON.stringify(['home', 'func', 'nb', 'meal']),
+  JSON.stringify(sN2.json.ui.users.baba && sN2.json.ui.users.baba.nav),
+);
+check(
+  '成员不能改发起人的底栏槽位',
+  JSON.stringify(sN2.json.ui.users.mama.nav) === JSON.stringify(['func', 'me']),
+  JSON.stringify(sN2.json.ui.users.mama && sN2.json.ui.users.mama.nav),
+);
+const wNavBad = await api('/api/state', {
+  method: 'POST',
+  token: T1,
+  body: {
+    profile: sampleProfile,
+    events: [],
+    ui: {
+      family: { overrides: { story: { visible: false } }, nav: ['home', 'timeline'], updatedAt: '2026-12-17T19:00:00Z' },
+    },
+  },
+});
+check('没有设置入口的底栏写入不报错', wNavBad.status === 200, String(wNavBad.status));
+const sN3 = await api('/api/state', { token: T1 });
+check(
+  '缺少功能/我的入口时丢弃底栏（不改已有覆盖）',
+  !sN3.json.ui.family.nav && sN3.json.ui.family.overrides.story && sN3.json.ui.family.overrides.story.visible === false,
+  JSON.stringify({ nav: sN3.json.ui.family && sN3.json.ui.family.nav, o: sN3.json.ui.family && sN3.json.ui.family.overrides }),
+);
+
 // ---- 12. 成员不能整库替换 ----
 const wRep2 = await api('/api/state?mode=replace', {
   method: 'POST',

@@ -77,6 +77,8 @@ const PATHS: Record<string, string[]> = {
   ],
   // 图片相框：名称与图标入口
   image: ['M4 5h16v14H4z', 'M4 15.5l4.6-4.6 3.1 3.1L15 11l5 5', 'M9.4 9.8a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z'],
+  // 四宫格：功能中心 / 底栏「功能」
+  grid: ['M4.5 4.5h6v6h-6z', 'M13.5 4.5h6v6h-6z', 'M4.5 13.5h6v6h-6z', 'M13.5 13.5h6v6h-6z'],
 };
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {

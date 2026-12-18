@@ -113,8 +113,9 @@ EMPTY_STATE = {"format": "nurture-desk-state", "schemaVersion": 1,
                "updatedAt": ""}
 
 # 界面入口白名单：必须与前端 src/lib/layout/core.ts 的 LAYOUT_MODULES 同口径。
-# 只存「可配置」的入口（底栏 5 个固定 + 红线/依据/来源/协作 受保护，不接受覆盖）。
+# 只存「可配置」的入口（工作台主栏目固定 + 红线/依据/来源/协作 受保护，不接受覆盖）。
 LAYOUT_IDS = frozenset((
+    "log", "knowledge",
     "birth", "birth-log", "birth-checkup", "birth-nanny", "birth-signals",
     "nb", "nb-feed", "nb-sleep", "nb-diaper", "nb-growth", "nb-care",
     "nb-check", "nb-shift", "nb-plan", "nb-know",
@@ -127,12 +128,20 @@ LAYOUT_IDS = frozenset((
 ))
 LAYOUT_ROLES = frozenset(("", "general", "mom", "partner", "grandparent", "nanny"))
 # 大分类（分组）顺序白名单：必须与前端 core.ts 的 REORDER_GROUPS 同口径。
-# 工作台（底栏 5 项）固定最前，不进白名单；可拖动的 9 组按任意排列保存。
+# 工作台（主栏目）固定最前，不进白名单；可拖动的 10 组按任意排列保存。
 LAYOUT_GROUPS = frozenset((
-    "birth", "nb", "meal", "growth", "pick", "story", "name", "coop", "extra",
+    "daily", "birth", "nb", "meal", "growth", "pick", "story", "name", "coop", "extra",
 ))
 LAYOUT_MAX_OVERRIDES = 200
-LAYOUT_MAX_GROUPS = 9
+LAYOUT_MAX_GROUPS = 10
+# 底部导航候选与槽位上下限：必须与前端 core.ts 的 NAV_CATALOG / NAV_MIN / NAV_MAX 同口径。
+# 只收这 14 个候选（主栏目 + 阶段工具），至少 2 个、最多 5 个，且必须留「功能」或「我的」。
+NAV_IDS = frozenset((
+    "home", "timeline", "func", "knowledge", "me",
+    "log", "birth", "nb", "meal", "growth", "pick", "story", "name", "coop",
+))
+NAV_MIN = 2
+NAV_MAX = 5
 
 # 主题与背景白名单：必须与前端 src/lib/theme/core.ts 的预设/校验同口径。
 # 只收白名单里的预设 id、达标的自定义色和合法 data:image 背景图；其余一律丢弃。
@@ -427,7 +436,7 @@ def _clean_layout_overrides(raw):
 
 
 def _clean_layout_groups(raw):
-    """分组顺序：只收白名单里的 9 个大分类，去重、保序、最多 9 个；其它一律丢弃。"""
+    """分组顺序：只收白名单里的 10 个大分类，去重、保序、最多 10 个；其它一律丢弃。"""
     if not isinstance(raw, list):
         return []
     out = []
@@ -436,6 +445,23 @@ def _clean_layout_groups(raw):
             break
         if isinstance(k, str) and k in LAYOUT_GROUPS and k not in out:
             out.append(k)
+    return out
+
+
+def _clean_nav(raw):
+    """底部导航槽位：只收 14 个候选 id，去重保序、截到 5 个；不足 2 个或没有设置入口返回空。"""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for k in raw:
+        if len(out) >= NAV_MAX:
+            break
+        if isinstance(k, str) and k in NAV_IDS and k not in out:
+            out.append(k)
+    if len(out) < NAV_MIN:
+        return []
+    if "func" not in out and "me" not in out:
+        return []
     return out
 
 
@@ -450,6 +476,9 @@ def _clean_layout_scope(raw, with_role=False):
     groups = _clean_layout_groups(raw.get("groups"))
     if groups:
         out["groups"] = groups
+    nav = _clean_nav(raw.get("nav"))
+    if nav:
+        out["nav"] = nav
     if with_role:
         r = raw.get("role", "")
         out["role"] = r if isinstance(r, str) and r in LAYOUT_ROLES else ""
@@ -486,8 +515,8 @@ def _merge_ui(current_raw, incoming_raw, name, is_owner, stamp):
             if not nf["updatedAt"]:
                 nf["updatedAt"] = stamp
             cur_ts = str(cur_family.get("updatedAt") or "")
-            inc_has = bool(nf["overrides"] or nf.get("groups"))
-            cur_has = bool(cur_family.get("overrides") or cur_family.get("groups"))
+            inc_has = bool(nf["overrides"] or nf.get("groups") or nf.get("nav"))
+            cur_has = bool(cur_family.get("overrides") or cur_family.get("groups") or cur_family.get("nav"))
             if (not cur_family_raw
                     or nf["updatedAt"] > cur_ts
                     or (nf["updatedAt"] == cur_ts and (inc_has or not cur_has))):

@@ -12,7 +12,7 @@ import { useEffect, useRef, type RefObject } from 'react';
  */
 
 export interface SortableDragView {
-  kind: 'group' | 'row';
+  kind: 'group' | 'row' | 'nav';
   id: string;
   group: string;
   /** true=已过长按进入拖动；false=按住等待中（把手高亮） */
@@ -25,7 +25,7 @@ export interface SortableDragView {
 }
 
 export interface SortableDrop {
-  kind: 'group' | 'row';
+  kind: 'group' | 'row' | 'nav';
   id: string;
   group: string;
   /** 除被拖项以外的兄弟项顺序（提交时把 id 插到 dropIndex） */
@@ -51,7 +51,7 @@ interface ItemRef {
 }
 
 interface Session {
-  kind: 'group' | 'row';
+  kind: 'group' | 'row' | 'nav';
   id: string;
   group: string;
   pointerId: number;
@@ -146,9 +146,9 @@ export function useSortableDrag(opts: Options): void {
         }, 400);
       }
 
-      function ghostText(itemEl: HTMLElement, kind: 'group' | 'row') {
-        const titleSel = kind === 'group' ? '.layout-group__title' : '.layout-row__title';
-        const subSel = kind === 'group' ? '.layout-group__meta' : '.layout-row__sub';
+      function ghostText(itemEl: HTMLElement, kind: 'group' | 'row' | 'nav') {
+        const titleSel = kind === 'group' ? '.layout-group__title' : kind === 'nav' ? '.nav-slot__title' : '.layout-row__title';
+        const subSel = kind === 'group' ? '.layout-group__meta' : kind === 'nav' ? '.nav-slot__sub' : '.layout-row__sub';
         const t = itemEl.querySelector(titleSel);
         const sub = itemEl.querySelector(subSel);
         const title = t ? String(t.textContent || '').trim() : '';
@@ -159,7 +159,7 @@ export function useSortableDrag(opts: Options): void {
       function makeGhost(s: Session) {
         const txt = ghostText(s.itemEl, s.kind);
         const g = document.createElement('div');
-        g.className = 'drag-ghost drag-ghost--' + s.kind;
+        g.className = 'drag-ghost drag-ghost--' + (s.kind === 'nav' ? 'row' : s.kind);
         const grip = document.createElement('span');
         grip.className = 'drag-ghost__grip';
         grip.textContent = '⋮⋮';
@@ -319,11 +319,11 @@ export function useSortableDrag(opts: Options): void {
         if (!target || !target.closest) return;
         const handle = target.closest('[data-drag-handle]') as HTMLElement | null;
         const head = target.closest('[data-layout-group-toggle]') as HTMLElement | null;
-        let kind: 'group' | 'row';
+        let kind: 'group' | 'row' | 'nav';
         let grabbed: HTMLElement | null = null;
         if (handle) {
           const k = handle.getAttribute('data-drag-handle');
-          if (k !== 'group' && k !== 'row') return;
+          if (k !== 'group' && k !== 'row' && k !== 'nav') return;
           kind = k;
           grabbed = handle;
         } else if (head) {
@@ -347,6 +347,17 @@ export function useSortableDrag(opts: Options): void {
             if (handle && id === handle.getAttribute('data-drag-id')) itemEl = el;
             if (!handle && el.contains(head)) itemEl = el;
           }
+        } else if (kind === 'nav') {
+          /* 底栏槽位：独立于分组拖动，只收集 [data-nav-slot] */
+          groupKey = 'nav';
+          const els = Array.prototype.slice.call(root.querySelectorAll('[data-nav-slot]')) as HTMLElement[];
+          for (let i = 0; i < els.length; i++) {
+            const el = els[i];
+            const id = el.getAttribute('data-nav-slot') || '';
+            if (!id) continue;
+            items.push({ id: id, el: el });
+            if (handle && id === handle.getAttribute('data-drag-id')) itemEl = el;
+          }
         } else {
           const gEl = grabbed.closest('.layout-group') as HTMLElement | null;
           if (!gEl) return;
@@ -366,7 +377,12 @@ export function useSortableDrag(opts: Options): void {
           }
         }
         if (!itemEl || items.length < 2) return;
-        const id = kind === 'group' ? itemEl.getAttribute('data-layout-group') || '' : itemEl.getAttribute('data-layout-id') || '';
+        const id =
+          kind === 'group'
+            ? itemEl.getAttribute('data-layout-group') || ''
+            : kind === 'nav'
+              ? itemEl.getAttribute('data-nav-slot') || ''
+              : itemEl.getAttribute('data-layout-id') || '';
         if (kind === 'group') groupKey = id;
         const startIndex = items.findIndex(function (x) {
           return x.id === id;

@@ -179,10 +179,10 @@ try {
       hash: window.location.hash,
       same: !!(r && cr && Math.abs(r.left + r.width / 2 - (cr.left + cr.width / 2)) <= 2),
       transform: el ? getComputedStyle(el).transform : '',
-      page: !!document.querySelector('.page--log'),
+      page: !!document.querySelector('.page--timeline'),
     };
   });
-  check('点「记录」后指示块滑到第 2 格', ind1.hash.indexOf('/log') >= 0 && ind1.page && ind1.same, ind1.hash + ' / ' + ind1.transform);
+  check('点「记录」后指示块滑到第 2 格', ind1.hash.indexOf('/timeline') >= 0 && ind1.page && ind1.same, ind1.hash + ' / ' + ind1.transform);
 
   /* 光一根 3px 的条滑过去不够显眼：当前格图标同时弹一下，整页也重新入场 */
   const pop = await page.evaluate(function () {

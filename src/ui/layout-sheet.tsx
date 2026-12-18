@@ -4,19 +4,28 @@ import {
   recentFirstFor,
   recentIdsFor,
   resetLayout,
+  resetNav,
   setLayoutGroupOrder,
   setLayoutOrder,
   setLayoutRole,
   setLayoutVisible,
+  setNav,
   setRecentFirst,
   useApp,
 } from '../data/store';
 import {
   LAYOUT_GROUPS,
   LAYOUT_MODULES,
+  NAV_CATALOG,
+  NAV_DEFAULT,
+  NAV_MAX,
+  NAV_MIN,
   ROLE_KEYS,
   ROLE_TEMPLATES,
+  cleanNav,
   moduleOf,
+  navItemOf,
+  userKeyOf,
   type LayoutGroup,
   type LayoutModule,
   type RoleKey,
@@ -30,11 +39,12 @@ import { useSortableDrag, type SortableDragView } from './use-sortable-drag';
 type Scope = 'user' | 'family';
 
 /**
- * 界面布局设置：角色模板 + 入口显隐/排序。
+ * 界面布局设置：底栏槽位 + 角色模板 + 入口显隐/排序。
  *
  * 三层口径在界面上只暴露两层：个人（角色模板 + 逐项覆盖）与家庭（仅发起人，
  * 全家默认）。阶段默认不在这里改，由首页按当前阶段自动排序。
- * 就医红线、依据、权威来源、账号协作与底部 5 个 tab 显示为「固定」——不可隐藏。
+ * 就医红线、依据、权威来源、账号协作显示为「固定」——不可隐藏；
+ * 底部导航是独立的槽位配置（2–5 个候选，默认四格 首页·记录·功能·我的）。
  */
 export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useApp();
@@ -46,6 +56,12 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
   const [dragView, setDragView] = useState<SortableDragView | null>(null);
   const isOwner = Boolean(s.user && s.user.role === 'owner' && s.phase === 'user');
   const activeScope: Scope = isOwner ? scope : 'user';
+  /* 底部导航编辑：家庭范围改家庭默认槽位，个人范围看生效值（个人 > 家庭 > 默认四格） */
+  const ownScope = s.ui.users[userKeyOf(s.user ? s.user.username : '')];
+  const ownNav = ownScope ? cleanNav(ownScope.nav) : undefined;
+  const familyNav = cleanNav(s.ui.family.nav);
+  const navList = activeScope === 'family' ? familyNav || NAV_DEFAULT.slice() : view.nav;
+  const navExplicit = activeScope === 'family' ? Boolean(familyNav) : Boolean(ownNav);
   const recentIds = recentIdsFor(s);
   const recentOn = recentFirstFor(s);
   const recentLabels = recentIds.slice(0, 3).map(function (id) {
@@ -165,6 +181,58 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
     toast(activeScope === 'family' ? '家庭布局已恢复默认' : '你的界面已恢复默认');
   }
 
+  function canRemoveNav(id: string): boolean {
+    if (navList.length <= NAV_MIN) return false;
+    if (id === 'func' || id === 'me') {
+      const other = id === 'func' ? 'me' : 'func';
+      if (navList.indexOf(other) < 0) return false;
+    }
+    return true;
+  }
+
+  let navTip = '至少 2 格、最多 ' + NAV_MAX + ' 格；「功能」与「我的」至少留一个，保证设置入口还在。';
+  if (navList.length >= NAV_MAX) navTip = '已经选满 ' + NAV_MAX + ' 格：先移除一个，再添加新的入口。';
+  else if (navList.length <= NAV_MIN) navTip = '至少保留 2 格；「功能」与「我的」至少留一个。';
+
+  function toggleNav(id: string) {
+    const on = navList.indexOf(id) >= 0;
+    const next = navList.slice();
+    if (on) {
+      if (!canRemoveNav(id)) {
+        toast(navList.length <= NAV_MIN ? '底栏至少保留 2 格' : '「功能」与「我的」至少留一个');
+        return;
+      }
+      next.splice(next.indexOf(id), 1);
+    } else {
+      if (navList.length >= NAV_MAX) {
+        toast('底栏最多 ' + NAV_MAX + ' 格，先移除一个');
+        return;
+      }
+      next.push(id);
+    }
+    void setNav(next, activeScope);
+    const it = navItemOf(id);
+    toast(on ? '已从底栏移除「' + (it ? it.label : id) + '」' : '已把「' + (it ? it.label : id) + '」加到第 ' + next.length + ' 格');
+  }
+
+  function moveNav(id: string, dir: -1 | 1) {
+    const i = navList.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= navList.length) return;
+    const next = navList.slice();
+    next[i] = navList[j];
+    next[j] = id;
+    void setNav(next, activeScope);
+    const it = navItemOf(id);
+    toast('已把「' + (it ? it.label : id) + '」移到第 ' + (j + 1) + ' 格');
+  }
+
+  function doResetNav() {
+    if (!navExplicit) return;
+    void resetNav(activeScope);
+    toast(activeScope === 'family' ? '家庭底部导航已恢复默认四格' : '你的底部导航已恢复默认四格');
+  }
+
   /* 长按拖动：分组重排 & 组内入口重排（松手才写库并弹提示） */
   useSortableDrag({
     rootRef: rootRef,
@@ -175,6 +243,12 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
     onDrop: function (d) {
       const next = d.others.slice();
       next.splice(d.dropIndex, 0, d.id);
+      if (d.kind === 'nav') {
+        void setNav(next, activeScope);
+        const it = navItemOf(d.id);
+        toast('已把「' + (it ? it.label : d.id) + '」移到第 ' + (d.dropIndex + 1) + ' 格');
+        return;
+      }
       if (d.kind === 'group') {
         void setLayoutGroupOrder(next as LayoutGroup[], activeScope);
         const meta = LAYOUT_GROUPS.filter(function (x) {
@@ -199,6 +273,178 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
         data-drag-drop={dragView && dragView.active ? String(dragView.dropIndex) : ''}
         ref={rootRef}
       >
+        <div className="layout-set__block layout-nav" data-nav-block="1">
+          <div className="layout-set__label">底部导航</div>
+          <div className="layout-set__desc">
+            默认四格：首页 · 记录 · 功能 · 我的。可从下面 14 个候选里选 2–5 个（主栏目 + 阶段工具），
+            按槽位顺序排在底栏；点一次添加或移除，↑↓ 或长按左侧 ⋮⋮ 拖动调整第几格。
+          </div>
+          <div
+            className="nav-preview"
+            data-nav-preview={navList.join(',')}
+            data-nav-custom={navExplicit ? '1' : '0'}
+            aria-hidden="true"
+          >
+            {navList.map(function (id, i) {
+              const it = navItemOf(id);
+              if (!it) return null;
+              return (
+                <div className="nav-preview__slot" key={id} data-nav-preview-id={id}>
+                  <span className="nav-preview__idx">{i + 1}</span>
+                  <Icon name={it.icon} size={18} />
+                  <span className="nav-preview__label">{it.label}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="layout-nav__bar">
+            <span className="layout-nav__count" data-nav-count={navList.length}>
+              已选 {navList.length} / {NAV_MAX} 格{navExplicit ? ' · 已自定义' : ' · 默认四格'}
+            </span>
+            <button
+              className="btn btn--sm"
+              type="button"
+              data-nav-reset={activeScope}
+              disabled={!navExplicit}
+              onClick={doResetNav}
+            >
+              恢复默认四格
+            </button>
+          </div>
+          <div className="layout-nav__slots" data-nav-slots="1">
+            {navList.map(function (id, i) {
+              const it = navItemOf(id);
+              if (!it) return null;
+              const dv = dragView;
+              const navSelf = Boolean(dv && dv.active && dv.kind === 'nav' && dv.id === id);
+              const navDropBefore = Boolean(dv && dv.active && dv.kind === 'nav' && dv.dropIndex >= 0 && dv.beforeKey === id);
+              const navDropAfter = Boolean(dv && dv.active && dv.kind === 'nav' && dv.dropIndex >= 0 && dv.afterKey === id);
+              const navArmed = Boolean(dv && !dv.active && dv.kind === 'nav' && dv.id === id);
+              return (
+                <div
+                  className={
+                    'nav-slot' +
+                    (navSelf ? ' nav-slot--dragging' : '') +
+                    (navDropBefore ? ' nav-slot--drop-before' : '') +
+                    (navDropAfter ? ' nav-slot--drop-after' : '')
+                  }
+                  key={id}
+                  data-nav-slot={id}
+                >
+                  <span
+                    className={'nav-slot__grip' + (navArmed ? ' nav-slot__grip--armed' : '')}
+                    data-drag-handle="nav"
+                    data-drag-id={id}
+                    aria-hidden="true"
+                    title="长按拖动调整第几格"
+                  >
+                    ⋮⋮
+                  </span>
+                  <span className="nav-slot__pos">{i + 1}</span>
+                  <span className="nav-slot__main">
+                    <Icon name={it.icon} size={17} />
+                    <span className="nav-slot__text">
+                      <span className="nav-slot__title">{it.label}</span>
+                      <span className="nav-slot__sub">{it.desc}</span>
+                    </span>
+                  </span>
+                  <span className="nav-slot__acts">
+                    <button
+                      type="button"
+                      className="nav-slot__btn"
+                      data-nav-move="up"
+                      data-nav-id={id}
+                      aria-label={it.label + ' 上移一位'}
+                      disabled={i === 0}
+                      onClick={() => moveNav(id, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="nav-slot__btn"
+                      data-nav-move="down"
+                      data-nav-id={id}
+                      aria-label={it.label + ' 下移一位'}
+                      disabled={i === navList.length - 1}
+                      onClick={() => moveNav(id, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="nav-slot__btn nav-slot__remove"
+                      data-nav-remove={id}
+                      aria-label={'从底栏移除 ' + it.label}
+                      disabled={!canRemoveNav(id)}
+                      onClick={() => toggleNav(id)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="nav-cat">
+            <div className="nav-cat__sec">
+              <div className="nav-cat__title">主栏目</div>
+              <div className="nav-cat__grid">
+                {NAV_CATALOG.filter(function (n) {
+                  return n.kind === 'main';
+                }).map(function (n) {
+                  const on = navList.indexOf(n.id) >= 0;
+                  const dis = on ? !canRemoveNav(n.id) : navList.length >= NAV_MAX;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={'nav-cat__item' + (on ? ' nav-cat__item--on' : '')}
+                      data-nav-toggle={n.id}
+                      aria-pressed={on}
+                      disabled={dis}
+                      title={n.desc}
+                      onClick={() => toggleNav(n.id)}
+                    >
+                      <Icon name={on ? 'check' : n.icon} size={15} />
+                      <span>{n.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="nav-cat__sec">
+              <div className="nav-cat__title">阶段工具</div>
+              <div className="nav-cat__grid">
+                {NAV_CATALOG.filter(function (n) {
+                  return n.kind === 'stage';
+                }).map(function (n) {
+                  const on = navList.indexOf(n.id) >= 0;
+                  const dis = on ? !canRemoveNav(n.id) : navList.length >= NAV_MAX;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={'nav-cat__item' + (on ? ' nav-cat__item--on' : '')}
+                      data-nav-toggle={n.id}
+                      aria-pressed={on}
+                      disabled={dis}
+                      title={n.desc}
+                      onClick={() => toggleNav(n.id)}
+                    >
+                      <Icon name={on ? 'check' : n.icon} size={15} />
+                      <span>{n.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="layout-drag-tip nav-tip" data-nav-tip={navList.length >= NAV_MAX ? 'max' : navList.length <= NAV_MIN ? 'min' : 'ok'}>
+            {navTip}
+          </div>
+        </div>
+
         <div className="layout-set__block">
           <div className="layout-set__label">角色模板</div>
           <div className="layout-set__desc">
@@ -254,7 +500,7 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
           </div>
         ) : (
           <div className="layout-set__desc">
-            底栏 5 个频道（首页/记录/时间轴/知识/我的）固定；家庭布局由发起人统一设置，这里改的是你自己的显示。
+            底栏内容与槽位可在上面「底部导航」里按自己的习惯选 2–5 格；家庭布局由发起人统一设置，这里改的是你自己的显示。
           </div>
         )}
 
@@ -532,7 +778,7 @@ export function LayoutSheet({ open, onClose }: { open: boolean; onClose: () => v
         <div className="note">
           <Icon name="info" />
           <span>
-            隐藏只是收起入口，网址直达和「全部功能」里仍然能进。就医红线、依据与来源、免责声明、
+            隐藏只是收起入口，网址直达和「功能中心」里仍然能进。就医红线、依据与来源、免责声明、
             账号与数据出口（备份 / 清空 / 回收站）固定保留，不能隐藏。
           </span>
         </div>

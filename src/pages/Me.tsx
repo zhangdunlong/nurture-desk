@@ -363,6 +363,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
               <span className="row__sub">
                 当前模板：{ROLE_TEMPLATES[layout.role].label}
                 {hiddenByLayout ? ' · 已隐藏 ' + hiddenByLayout + ' 项' : ' · 全部入口可见'}
+                {' · 底栏 ' + layout.nav.length + ' 格'}
               </span>
             </span>
             <span className="row__trail">

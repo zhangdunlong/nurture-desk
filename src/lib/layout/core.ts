@@ -8,10 +8,12 @@
  *    和单元测试用，放在这里只认输入、不碰 DOM 也不碰 store。
  *
  * 红线（不是偏好能改的）：
- *  - 底部 5 个主 tab（首页/记录/时间轴/知识/我的）固定，不进配置；
+ *  - 四个主栏目（首页/记录/功能/我的）固定，不进逐项显隐配置；
+ *  - 底部导航是「槽位配置」：从 14 个候选（主栏目 + 阶段工具）里选 2–5 个并排顺序，
+ *    默认四格 首页 · 记录 · 功能 · 我的；「功能」与「我的」至少留一个（留设置入口）；
  *  - 就医红线 / 依据与红线 / 全站红线 / 权威来源 / 双亲协作 不可隐藏
  *    （`PROTECTED_IDS`，服务端同样拒绝写入）；
- *  - 隐藏只是把入口收起来，路由本身不拦，直链与「全部功能」兜底仍可进。
+ *  - 隐藏只是把入口收起来，路由本身不拦，直链与「功能中心」兜底仍可进。
  *
  * 兼容口径：默认（角色 = general）下**全部入口可见、侧栏分组顺序与项数不变**，
  * 阶段默认只调整首页「更多功能」的先后（置顶当前阶段更常用的），不做隐藏——
@@ -22,6 +24,7 @@ export type RoleKey = 'general' | 'mom' | 'partner' | 'grandparent' | 'nanny';
 export type StageKey = 'pregnancy' | 'postpartum' | 'infant';
 export type LayoutGroup =
   | 'work'
+  | 'daily'
   | 'birth'
   | 'nb'
   | 'meal'
@@ -41,8 +44,10 @@ export interface LayoutOverride {
 export interface LayoutUserScope {
   role?: RoleKey;
   overrides: Record<string, LayoutOverride>;
-  /** 可拖动大分类的新顺序（9 组完整排列；缺省或与默认一致时不存） */
+  /** 可拖动大分类的新顺序（10 组完整排列；缺省或与默认一致时不存） */
   groups?: LayoutGroup[];
+  /** 底部导航槽位（2–5 个候选 id，按第 1 格到最后一格排；缺省用默认四格） */
+  nav?: string[];
   updatedAt: string;
   by?: string;
 }
@@ -50,6 +55,7 @@ export interface LayoutUserScope {
 export interface LayoutFamilyScope {
   overrides: Record<string, LayoutOverride>;
   groups?: LayoutGroup[];
+  nav?: string[];
   updatedAt: string;
   by?: string;
 }
@@ -69,7 +75,7 @@ export interface LayoutModule {
   homeLabel?: string;
   /** 在首页入口网格里出现 */
   home?: boolean;
-  /** 底部 5 个主 tab：固定，不参与配置 */
+  /** 主栏目（工作台四格）：固定，不参与逐项显隐/排序 */
   locked?: boolean;
   /** 医疗红线 / 依据 / 权威来源 / 账号协作：不可隐藏、不可排序 */
   protected?: boolean;
@@ -78,6 +84,7 @@ export interface LayoutModule {
 /** 分组顺序与文案；侧栏和配置页共用，保证两边分组名对得上 */
 export const LAYOUT_GROUPS: { key: LayoutGroup; title: string }[] = [
   { key: 'work', title: '工作台' },
+  { key: 'daily', title: '记录与知识' },
   { key: 'birth', title: '分娩与产褥' },
   { key: 'nb', title: '新生儿' },
   { key: 'meal', title: '月子' },
@@ -94,12 +101,15 @@ export const LAYOUT_GROUPS: { key: LayoutGroup; title: string }[] = [
  * 顺序即默认侧栏顺序；`home` 的项按 HOME_BASE_ORDER 排进首页网格。
  */
 export const LAYOUT_MODULES: LayoutModule[] = [
-  // 工作台（底栏固定）
+  // 工作台（主栏目固定：底栏默认四格 + 侧栏工作台组；可自定义槽位见 NAV_CATALOG）
   { id: 'home', label: '首页', path: '/', icon: 'home', group: 'work', locked: true, protected: true },
-  { id: 'log', label: '记录', path: '/log', icon: 'log', group: 'work', locked: true, protected: true },
   { id: 'timeline', label: '时间轴', path: '/timeline', icon: 'calendar', group: 'work', locked: true, protected: true },
-  { id: 'knowledge', label: '知识', path: '/knowledge', icon: 'book', group: 'work', locked: true, protected: true },
+  { id: 'func', label: '功能', path: '/func', icon: 'grid', group: 'work', locked: true, protected: true },
   { id: 'me', label: '我的', path: '/me', icon: 'user', group: 'work', locked: true, protected: true },
+
+  // 记录与知识（原底栏的孕期记录 / 知识，现在收进「功能」里，也可放回底栏）
+  { id: 'log', label: '孕期记录', path: '/log', icon: 'activity', group: 'daily' },
+  { id: 'knowledge', label: '知识库', path: '/knowledge', icon: 'book', group: 'daily' },
 
   // 分娩与产褥
   { id: 'birth', label: '今日', path: '/birth', icon: 'heart', group: 'birth', home: true, homeLabel: '分娩与产褥' },
@@ -160,7 +170,76 @@ export const LAYOUT_MODULES: LayoutModule[] = [
 ];
 
 /**
- * 可拖动的大分类：工作台（底栏 5 项）固定排最前，其余 9 组可调整先后。
+ * 底部导航候选（主栏目 + 阶段工具）：
+ * 默认四格是 首页 · 记录 · 功能 · 我的（时间轴即「记录」，孕期记录与知识收进「功能」）。
+ * 底栏可以自定义：从这里选 2–5 个排进槽位；「记录」里的 path 指向统一事件流 /timeline。
+ */
+export interface NavCatalogItem {
+  id: string;
+  label: string;
+  icon: string;
+  path: string;
+  kind: 'main' | 'stage';
+  desc: string;
+}
+
+export const NAV_CATALOG: NavCatalogItem[] = [
+  // 主栏目
+  { id: 'home', label: '首页', icon: 'home', path: '/', kind: 'main', desc: '今天做什么 · 阶段任务与快捷记录' },
+  { id: 'timeline', label: '记录', icon: 'log', path: '/timeline', kind: 'main', desc: '统一记录流 · 待办与左滑撤销' },
+  { id: 'func', label: '功能', icon: 'grid', path: '/func', kind: 'main', desc: '全部工具与阶段模块 · 搜索与最近使用' },
+  { id: 'knowledge', label: '知识', icon: 'book', path: '/knowledge', kind: 'main', desc: '科普与反误区 · 证据等级' },
+  { id: 'me', label: '我的', icon: 'user', path: '/me', kind: 'main', desc: '账号 · 界面与导航 · 主题 · 数据' },
+  // 阶段工具
+  { id: 'log', label: '孕期记录', icon: 'activity', path: '/log', kind: 'stage', desc: '产检 · 体征 · 胎动宫缩 · 用药 · 花费' },
+  { id: 'birth', label: '分娩与产褥', icon: 'heart', path: '/birth', kind: 'stage', desc: '入院信号 · 恢复记录 · 42 天复查' },
+  { id: 'nb', label: '新生儿', icon: 'baby', path: '/nb', kind: 'stage', desc: '喂养 · 睡眠 · 尿便 · 体重黄疸' },
+  { id: 'meal', label: '月子餐', icon: 'clock', path: '/meal', kind: 'stage', desc: '42 天六餐 · 全期计划 · 采购' },
+  { id: 'growth', label: '婴儿成长', icon: 'scale', path: '/growth', kind: 'stage', desc: '生长趋势 · 发育标志 · 疫苗' },
+  { id: 'pick', label: '选品清单', icon: 'file', path: '/pick', kind: 'stage', desc: '待产与囤货 · 价格与采购' },
+  { id: 'story', label: '睡前故事', icon: 'moon', path: '/story', kind: 'stage', desc: '每天换 · 全部故事 · 常讲' },
+  { id: 'name', label: '八字取名', icon: 'moon', path: '/name', kind: 'stage', desc: '四柱排盘 · 取字' },
+  { id: 'coop', label: '双亲协作', icon: 'users', path: '/coop', kind: 'stage', desc: '邀请码 · 家人共用记录' },
+];
+
+export const NAV_DEFAULT: string[] = ['home', 'timeline', 'func', 'me'];
+export const NAV_MIN = 2;
+export const NAV_MAX = 5;
+
+const NAV_BY_ID: Record<string, NavCatalogItem> = {};
+NAV_CATALOG.forEach(function (n) {
+  NAV_BY_ID[n.id] = n;
+});
+
+export function isNavId(id: string): boolean {
+  return Boolean(NAV_BY_ID[id]);
+}
+
+export function navItemOf(id: string): NavCatalogItem | undefined {
+  return NAV_BY_ID[id];
+}
+
+/**
+ * 把任意输入收敛成合法底栏槽位：只认候选 id、去重保序、截到 5 个；
+ * 少于 2 个、或「功能」「我的」一个都不剩（没有设置入口）时返回 undefined（回落默认）。
+ */
+export function cleanNav(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = raw[i];
+    if (typeof id !== 'string' || !NAV_BY_ID[id]) continue;
+    if (out.indexOf(id) >= 0) continue;
+    out.push(id);
+    if (out.length >= NAV_MAX) break;
+  }
+  if (out.length < NAV_MIN) return undefined;
+  if (out.indexOf('func') < 0 && out.indexOf('me') < 0) return undefined;
+  return out;
+}
+
+/**
+ * 可拖动的大分类：工作台（主栏目）固定排最前，其余 10 组可调整先后。
  * 默认顺序与 LAYOUT_GROUPS 保持一致。
  */
 export const REORDER_GROUPS: LayoutGroup[] = LAYOUT_GROUPS.map(function (g) {
@@ -170,7 +249,7 @@ export const REORDER_GROUPS: LayoutGroup[] = LAYOUT_GROUPS.map(function (g) {
 });
 
 /**
- * 把任意输入收敛成 9 组完整排列；未知/重复/工作台丢弃，缺的按默认序补在末尾。
+ * 把任意输入收敛成 10 组完整排列；未知/重复/工作台丢弃，缺的按默认序补在末尾。
  * 没有可识别项时返回 undefined（不落库）；只要写过组序（哪怕是默认序）就保留完整排列，
  * 这样「个人显式改回默认」才能压住家庭布局里的自定义组序。
  */
@@ -354,6 +433,8 @@ function cleanFamily(raw: unknown): LayoutFamilyScope {
   if (typeof r.by === 'string' && r.by) out.by = r.by.slice(0, 64);
   const groups = cleanGroups(r.groups);
   if (groups) out.groups = groups;
+  const nav = cleanNav(r.nav);
+  if (nav) out.nav = nav;
   return out;
 }
 
@@ -368,6 +449,8 @@ function cleanUserScope(raw: unknown): LayoutUserScope {
   if (typeof r.by === 'string' && r.by) out.by = r.by.slice(0, 64);
   const groups = cleanGroups(r.groups);
   if (groups) out.groups = groups;
+  const nav = cleanNav(r.nav);
+  if (nav) out.nav = nav;
   return out;
 }
 
@@ -403,8 +486,14 @@ function hasGroups(scope: { groups?: unknown[] } | null | undefined): boolean {
   return Boolean(scope && scope.groups && scope.groups.length);
 }
 
-function hasScopeContent(scope: { overrides?: Record<string, unknown>; groups?: unknown[] } | null | undefined): boolean {
-  return hasOverrides(scope) || hasGroups(scope);
+function hasNav(scope: { nav?: unknown[] } | null | undefined): boolean {
+  return Boolean(scope && scope.nav && scope.nav.length);
+}
+
+function hasScopeContent(
+  scope: { overrides?: Record<string, unknown>; groups?: unknown[]; nav?: unknown[] } | null | undefined
+): boolean {
+  return hasOverrides(scope) || hasGroups(scope) || hasNav(scope);
 }
 
 /** 同一用户/家庭范围取新：时间戳相同则保留有内容的那份，都有内容以远端为准 */
@@ -484,10 +573,14 @@ export interface ResolvedLayout {
   order: Record<string, number>;
   /** 首页「更多功能」的最终顺序（默认按阶段序） */
   homeOrder: Record<string, number>;
-  /** 大分类的最终顺序：工作台固定最前，其余 9 组按个人 > 家庭 > 默认 */
+  /** 大分类的最终顺序：工作台固定最前，其余 10 组按个人 > 家庭 > 默认 */
   groupOrder: LayoutGroup[];
   /** 是否有人显式调过大分类顺序（个人或家庭）。为 false 时首页仍按阶段默认序 */
   groupsCustom: boolean;
+  /** 底部导航槽位（生效值：个人 > 家庭 > 默认四格） */
+  nav: string[];
+  /** 是否有人显式配置过底部导航（个人或家庭） */
+  navCustom: boolean;
 }
 
 /**
@@ -534,7 +627,7 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
   });
 
   const groupIdx: Record<LayoutGroup, number> = {
-    work: 0, birth: 0, nb: 0, meal: 0, growth: 0, pick: 0, story: 0, name: 0, coop: 0, extra: 0,
+    work: 0, daily: 0, birth: 0, nb: 0, meal: 0, growth: 0, pick: 0, story: 0, name: 0, coop: 0, extra: 0,
   };
   const baseOrder: Record<string, number> = {};
   for (let i = 0; i < LAYOUT_MODULES.length; i++) {
@@ -603,7 +696,20 @@ export function resolveLayout(input: { stage: StageKey; ui: unknown; username?: 
       homeOrder[id] = slots[i];
     });
   }
-  return { stage: input.stage, role: role, visible: visible, order: order, homeOrder: homeOrder, groupOrder: groupOrder, groupsCustom: groupsCustom };
+  // 底部导航：个人 > 家庭 > 默认四格（cleanUi 已清洗；这里再兜一次非法值）
+  const navSrc = cleanNav(user.nav) || cleanNav(family.nav);
+  const nav = navSrc ? navSrc.slice() : NAV_DEFAULT.slice();
+  return {
+    stage: input.stage,
+    role: role,
+    visible: visible,
+    order: order,
+    homeOrder: homeOrder,
+    groupOrder: groupOrder,
+    groupsCustom: groupsCustom,
+    nav: nav,
+    navCustom: Boolean(navSrc),
+  };
 }
 
 export interface LayoutView extends ResolvedLayout {
@@ -652,6 +758,8 @@ export function makeView(r: ResolvedLayout): LayoutView {
     homeOrder: r.homeOrder,
     groupOrder: r.groupOrder,
     groupsCustom: r.groupsCustom,
+    nav: r.nav,
+    navCustom: r.navCustom,
     show: function (id: string) {
       if (r.visible[id] === undefined) return true;
       return r.visible[id] !== false;

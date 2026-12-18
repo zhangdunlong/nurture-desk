@@ -196,8 +196,8 @@ try {
   });
   check('弹层标题是「界面与入口」', sheet0 && sheet0.title === '界面与入口', sheet0 && sheet0.title);
   check('5 个角色模板，默认选中通用', sheet0 && sheet0.roles.join(',') === 'general*,mom,partner,grandparent,nanny', sheet0 && sheet0.roles.join(','));
-  check('分组 9 个（工作台底栏固定不列）', sheet0 && sheet0.groups.length === 9, sheet0 && sheet0.groups.join(','));
-  check('可配置开关 33 个 + 固定 6 项 = 39 行', sheet0 && sheet0.boxes === 33 && sheet0.rows === 39, sheet0 && sheet0.boxes + '/' + sheet0.rows);
+  check('分组 10 个（工作台底栏固定不列，含记录与知识）', sheet0 && sheet0.groups.length === 10 && sheet0.groups.indexOf('daily') >= 0, sheet0 && sheet0.groups.join(','));
+  check('可配置开关 35 个 + 固定 6 项 = 41 行', sheet0 && sheet0.boxes === 35 && sheet0.rows === 41, sheet0 && sheet0.boxes + '/' + sheet0.rows);
   check(
     '保护项都标「固定」：红线 / 依据 / 协作 / 来源 / 免责',
     sheet0 &&
@@ -266,7 +266,7 @@ try {
       mealTag: meal && meal.querySelector('.layout-all__tag') ? String(meal.querySelector('.layout-all__tag').innerText).trim() : '',
     };
   });
-  check('「全部功能」列出 44 个入口（含已被隐藏的）', all1.items === 44, String(all1.items));
+  check('「全部功能」列出 45 个入口（含已被隐藏的）', all1.items === 45, String(all1.items));
   check('被收起的 20 项标了「已隐藏」', all1.off === 20, String(all1.off));
   check('月子餐条目标已隐藏', all1.mealOff && all1.mealTag === '已隐藏', JSON.stringify(all1));
   await page.screenshot({ path: OUT + 'layout-all-entries.png', fullPage: false });
@@ -416,7 +416,7 @@ try {
       vw: window.innerWidth,
     };
   });
-  check('桌面侧栏隐藏入口所在分组整体收起（取名 · 民俗）', desk.groups.indexOf('取名 · 民俗') < 0 && desk.count === 9, desk.count + ' 组：' + desk.groups.join('/'));
+  check('桌面侧栏隐藏入口所在分组整体收起（取名 · 民俗）', desk.groups.indexOf('取名 · 民俗') < 0 && desk.count === 10, desk.count + ' 组：' + desk.groups.join('/'));
   check('桌面侧栏故事分组仍在', desk.groups.indexOf('故事 · 睡前') >= 0);
   const deskRows = await page.evaluate(function () {
     const out = [];

@@ -57,9 +57,8 @@ for (const vp of viewports) {
   });
 
   const cases = [
-    ['记录', '/log'],
-    ['时间轴', '/timeline'],
-    ['知识', '/knowledge'],
+    ['记录', '/timeline'],
+    ['功能', '/func'],
     ['我的', '/me'],
     ['首页', '/'],
   ];
@@ -78,7 +77,12 @@ for (const vp of viewports) {
   }
 
   if (vp.label === 'desktop') {
-    for (const c of [['权威来源', '/sources'], ['全站红线', '/redflags']]) {
+    for (const c of [
+      ['孕期记录', '/log'],
+      ['知识库', '/knowledge'],
+      ['权威来源', '/sources'],
+      ['全站红线', '/redflags'],
+    ]) {
       await page.goto(BASE + '#/', { waitUntil: 'networkidle2' });
       await ready(page);
       await clickByText(page, vp.nav, c[0]);

@@ -17,9 +17,10 @@ import { passGate } from './lib/gate.mjs';
 const OUT = new URL('../shots/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 mkdirSync(OUT, { recursive: true });
 const BASE = 'http://127.0.0.1:5199/';
-const DEFAULT_GROUPS = ['birth', 'nb', 'meal', 'growth', 'pick', 'story', 'name', 'coop', 'extra'];
+const DEFAULT_GROUPS = ['daily', 'birth', 'nb', 'meal', 'growth', 'pick', 'story', 'name', 'coop', 'extra'];
 const GROUP_TITLE = {
   work: '工作台',
+  daily: '记录与知识',
   birth: '分娩与产褥',
   nb: '新生儿',
   meal: '月子',
@@ -263,7 +264,7 @@ try {
 
   /* ---------- 1. 初始：分组默认顺序 + 拖动手柄 + 提示 ---------- */
   const g0 = await groupOrder();
-  check('初始分组顺序为默认 9 组', g0.join(',') === DEFAULT_GROUPS.join(','), g0.join(','));
+  check('初始分组顺序为默认 10 组', g0.join(',') === DEFAULT_GROUPS.join(','), g0.join(','));
   const handles = await page.evaluate(function () {
     return {
       group: document.querySelectorAll('[data-drag-handle="group"]').length,
@@ -271,7 +272,7 @@ try {
       tip: document.querySelector('[data-drag-tip]') ? String(document.querySelector('[data-drag-tip]').innerText) : '',
     };
   });
-  check('9 个分组把手 + 33 个入口把手', handles.group === 9 && handles.row === 33, handles.group + '/' + handles.row);
+  check('10 个分组把手 + 35 个入口把手', handles.group === 10 && handles.row === 35, handles.group + '/' + handles.row);
   check('有长按拖动说明', handles.tip.indexOf('长按') >= 0 && handles.tip.indexOf('拖动') >= 0 && handles.tip.indexOf('分组') >= 0, handles.tip.slice(0, 40));
 
   /* ---------- 2. 显隐开关与箭头操作都有提示 ---------- */
@@ -343,10 +344,10 @@ try {
   await clearToast();
   const drag1 = await dragMouse(headBirth, barNb.bottom - 4);
   check('鼠标长按标题进入拖动（有浮层、原项变淡）', drag1.dragging === 1 && drag1.ghosts === 1 && drag1.kind === 'group' && drag1.id === 'birth', JSON.stringify(drag1));
-  check('拖动中出现落点插入线（新生儿之后 = 月子之前）', drag1.drop === '1' && drag1.before.join(',') === 'meal', JSON.stringify(drag1));
+  check('拖动中出现落点插入线（新生儿之后 = 月子之前）', drag1.drop === '2' && drag1.before.join(',') === 'meal', JSON.stringify(drag1));
   const g1 = await groupOrder();
-  check('松手后分组顺序变为「新生儿、分娩与产褥、…」', g1.join(',') === 'nb,birth,meal,growth,pick,story,name,coop,extra', g1.join(','));
-  check('分组拖动有落位提示', (await toastText()).indexOf('已把「分娩与产褥」移到第 2 位') >= 0, await toastText());
+  check('松手后分组顺序变为「记录与知识、新生儿、分娩与产褥、…」', g1.join(',') === 'daily,nb,birth,meal,growth,pick,story,name,coop,extra', g1.join(','));
+  check('分组拖动有落位提示', (await toastText()).indexOf('已把「分娩与产褥」移到第 3 位') >= 0, await toastText());
   const birthFoldedAfter = await page.evaluate(function () {
     const g = document.querySelector('.layout-group[data-layout-group="birth"]');
     return g ? g.getAttribute('data-layout-folded') : '';
@@ -359,17 +360,17 @@ try {
   const barMeal = await rectOf('.layout-group[data-layout-group="meal"] .layout-group__bar');
   const drag2 = await dragTouch(gripExtra, barMeal.y - 6);
   check('触摸长按把手进入拖动', drag2.armed.kind === 'group' && drag2.armed.ghosts === 1, JSON.stringify(drag2.armed));
-  check('触摸拖动落点正确（参考与支持插到月子之前）', drag2.mid.kind === 'group' && drag2.mid.id === 'extra' && drag2.mid.drop === '2' && drag2.mid.before.join(',') === 'meal', JSON.stringify(drag2.mid));
+  check('触摸拖动落点正确（参考与支持插到月子之前）', drag2.mid.kind === 'group' && drag2.mid.id === 'extra' && drag2.mid.drop === '3' && drag2.mid.before.join(',') === 'meal', JSON.stringify(drag2.mid));
   const g2 = await groupOrder();
-  check('触摸松手后组序：参考与支持排第 3', g2.join(',') === 'nb,birth,extra,meal,growth,pick,story,name,coop', g2.join(','));
-  check('触摸拖动有落位提示', (await toastText()).indexOf('已把「参考与支持」移到第 3 位') >= 0, await toastText());
+  check('触摸松手后组序：参考与支持排第 4', g2.join(',') === 'daily,nb,birth,extra,meal,growth,pick,story,name,coop', g2.join(','));
+  check('触摸拖动有落位提示', (await toastText()).indexOf('已把「参考与支持」移到第 4 位') >= 0, await toastText());
   await page.screenshot({ path: OUT + 'layout-drag-groups.png', fullPage: false });
 
   /* ---------- 6. 刷新后分组顺序仍在 ---------- */
   await open('/me');
   await openLayoutSheet();
   const g3 = await groupOrder();
-  check('刷新后分组顺序仍在', g3.join(',') === 'nb,birth,extra,meal,growth,pick,story,name,coop', g3.join(','));
+  check('刷新后分组顺序仍在', g3.join(',') === 'daily,nb,birth,extra,meal,growth,pick,story,name,coop', g3.join(','));
 
   /* ---------- 7. 桌面侧栏跟随分组顺序 ---------- */
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
@@ -379,7 +380,7 @@ try {
       return String(e.innerText).trim();
     });
   });
-  const expectSide = ['工作台', '新生儿', '分娩与产褥', '参考与支持', '月子', '婴儿成长', '准备与采购', '故事 · 睡前', '取名 · 民俗', '账号与协作'];
+  const expectSide = ['工作台', '记录与知识', '新生儿', '分娩与产褥', '参考与支持', '月子', '婴儿成长', '准备与采购', '故事 · 睡前', '取名 · 民俗', '账号与协作'];
   check('桌面侧栏分组顺序跟随配置（工作台固定最前）', side.join('/') === expectSide.join('/'), side.join('/'));
   await page.screenshot({ path: OUT + 'layout-drag-sidebar.png', fullPage: false });
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -427,9 +428,9 @@ try {
   const allItems = await page.$$eval('.layout-all__item', function (els) {
     return els.length;
   });
-  const expectAll = ['工作台', '新生儿', '分娩与产褥', '参考与支持', '月子', '婴儿成长', '准备与采购', '故事 · 睡前', '取名 · 民俗', '账号与协作'];
+  const expectAll = ['工作台', '记录与知识', '新生儿', '分娩与产褥', '参考与支持', '月子', '婴儿成长', '准备与采购', '故事 · 睡前', '取名 · 民俗', '账号与协作'];
   check('全部功能分组顺序跟随配置', allGroups.join('/') === expectAll.join('/'), allGroups.join('/'));
-  check('全部功能仍是 44 项', allItems === 44, String(allItems));
+  check('全部功能仍是 45 项', allItems === 45, String(allItems));
   await closeSheet();
 
   /* ---------- 9. 长按 ⋮⋮ 拖组内入口：把「今天」拖到「全部故事」之后 ---------- */
@@ -507,7 +508,7 @@ try {
       arrowsDisabled: document.querySelectorAll('.layout-row__btn:disabled').length,
     };
   });
-  check('开启后 33 个入口把手禁用、箭头禁用', offGrips.off === 33 && offGrips.arrowsDisabled === 66, JSON.stringify(offGrips));
+  check('开启后 35 个入口把手禁用、箭头禁用', offGrips.off === 35 && offGrips.arrowsDisabled === 70, JSON.stringify(offGrips));
   await scrollIntoCenter(storySel + ' .layout-row[data-layout-id="story"]');
   const beforeRecent = await rowOrder('story');
   const gripRecent = await rectOf(storySel + ' .layout-row[data-layout-id="story"] .layout-row__grip');

@@ -9,7 +9,7 @@ import { copyToClipboard } from '../lib/clipboard';
 import { brandFor, useApp, recentFirstFor, recentIdsFor } from '../data/store';
 import { BrandMark, BrandName } from './brand';
 import { applyRecent } from '../lib/layout/recent';
-import { LAYOUT_GROUPS, type LayoutGroup } from '../lib/layout/core';
+import { LAYOUT_GROUPS, NAV_CATALOG, navItemOf, type LayoutGroup } from '../lib/layout/core';
 import { roleLabel } from '../data/auth';
 import { useLayout } from './layout-hook';
 
@@ -586,13 +586,20 @@ export function Ring({ progress, value, cap }: { progress: number; value: string
   );
 }
 
-/** 导航唯一数据源：path 必须带斜杠，避免底部导航把 key 当路由写入 hash。 */
-export const NAV_ITEMS = [
-  { key: 'home', label: '首页', icon: 'home', path: '/' },
-  { key: 'log', label: '记录', icon: 'log', path: '/log' },
-  { key: 'timeline', label: '时间轴', icon: 'calendar', path: '/timeline' },
-  { key: 'knowledge', label: '知识', icon: 'book', path: '/knowledge' },
-  { key: 'me', label: '我的', icon: 'user', path: '/me' },
+/**
+ * 主栏目（首页/记录/功能/我的）：侧栏「工作台」固定四项。
+ * 知识库归入「记录与知识」分组，不再重复出现在工作台。
+ */
+export const NAV_ITEMS = NAV_CATALOG.filter(function (n) {
+  return n.kind === 'main' && n.id !== 'knowledge';
+}).map(function (n) {
+  return { key: n.id, label: n.label, icon: n.icon, path: n.path };
+});
+
+/** 记录与知识：原底栏的「记录 / 知识」收进功能中心，也可被用户放回底栏槽位 */
+export const DAILY_TABS = [
+  { key: 'log', label: '孕期记录', icon: 'activity', path: '/log' },
+  { key: 'knowledge', label: '知识库', icon: 'book', path: '/knowledge' },
 ];
 
 export const BIRTH_TABS = [
@@ -678,12 +685,13 @@ const SIDE_EXTRA = [
 
 /**
  * 侧栏分组：分组名与 core.ts 的 LAYOUT_GROUPS 一致，分组先后按布局配置的 groupOrder
- * （工作台固定最前，其余 9 组可拖动调整）；组内各项按用户的显隐/排序配置过滤。
- * 「工作台」固定 5 项，不参与配置。
+ * （工作台固定最前，其余 10 组可拖动调整）；组内各项按用户的显隐/排序配置过滤。
+ * 「工作台」固定 4 项（首页/记录/功能/我的），不参与逐项配置；底栏槽位另在配置页选。
  */
 type SideItem = { key: string; label: string; icon: string; path: string };
 const SIDE_GROUP_ITEMS: Record<LayoutGroup, SideItem[]> = {
   work: NAV_ITEMS,
+  daily: DAILY_TABS,
   birth: BIRTH_TABS,
   nb: NB_TABS,
   meal: MEAL_TABS,
@@ -741,23 +749,26 @@ export function SubTabs({
 }
 
 export function TabBar({ current, onGo }: { current: string; onGo: (path: string) => void }) {
-  const idx = NAV_ITEMS.map(function (t) {
-    return t.key;
-  }).indexOf(current);
+  const view = useLayout();
+  const ids = view.nav;
+  const idx = ids.indexOf(current);
   /* 整条底栏共用一根指示块：位置按「第几格」算，用百分比而不是像素，
-     这样桌面/窄屏、tabbar 限宽 460 时都不用重新量。 */
-  const pct = 100 / NAV_ITEMS.length;
+     格数随用户配置 2–5 格变化，指示块宽度也跟着变。 */
+  const pct = 100 / ids.length;
   return (
-    <nav className="tabbar" aria-label="主导航">
+    <nav className="tabbar" aria-label="主导航" data-nav-count={ids.length}>
       <div className="tabbar__inner">
-        {NAV_ITEMS.map(function (t) {
+        {ids.map(function (id) {
+          const t = navItemOf(id);
+          if (!t) return null;
           return (
             <button
-              key={t.key}
+              key={id}
               type="button"
-              className={'tab' + (current === t.key ? ' tab--on' : '')}
+              data-tab-id={id}
+              className={'tab' + (current === id ? ' tab--on' : '')}
               onClick={() => onGo(t.path)}
-              aria-current={current === t.key ? 'page' : undefined}
+              aria-current={current === id ? 'page' : undefined}
             >
               <Icon name={t.icon} size={22} />
               <span>{t.label}</span>
@@ -806,7 +817,7 @@ export function Sidebar({
       </div>
 
       {view.groupOrder.map(function (gk) {
-        // 工作台（底栏 5 项）固定；其余分组按配置顺序渲染，组内按显隐/排序过滤，开启最近使用优先后组内常用项前置
+        // 工作台（4 个主栏目）固定；其余分组按配置顺序渲染，组内按显隐/排序过滤，开启最近使用优先后组内常用项前置
         const fixed = Boolean(SIDE_GROUP_FIXED[gk]);
         const baseItems = SIDE_GROUP_ITEMS[gk] || [];
         const items = fixed ? baseItems : applyRecent(view.arrange(baseItems), recentIds, recentOn);

@@ -430,7 +430,7 @@ try {
     recIds.join(',') === 'meal-plan,nb-diaper,story-all,story,nb-feed',
     recIds.join(',')
   );
-  check('原有 44 个入口仍完整列出（最近使用不混入计数）', allItemCount === 44, String(allItemCount));
+  check('原有 45 个入口仍完整列出（最近使用不混入计数）', allItemCount === 45, String(allItemCount));
   await owner.evaluate(function () {
     const b = document.querySelector('.layout-all [data-recent-id="nb-feed"]');
     if (b) b.click();
