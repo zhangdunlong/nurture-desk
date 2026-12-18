@@ -1,13 +1,22 @@
-import { useApp, birthOf, belongsToActiveBaby, doneNodeIds, recentFirstFor, recentIdsFor } from '../data/store';
+import { useEffect, useState } from 'react';
+import {
+  addEvent,
+  appointmentsOf,
+  belongsToActiveBaby,
+  birthOf,
+  doneNodeIds,
+  recentFirstFor,
+  recentIdsFor,
+  useApp,
+} from '../data/store';
 import { applyRecent, recentHomeKeys } from '../lib/layout/recent';
-import { Fragment, useEffect, useState } from 'react';
-import { PregnancyHero } from './HomeBaby';
+import { BabyWeekBox, BabyWeekSheet, PregnancyHero, RabbitArt } from './HomeBaby';
 import { getToken } from '../data/auth';
 import { daysSince, fetchNews, type NewsItem } from '../data/news';
 import { gestationOf, nextOf, roadmapOf } from '../lib/derive';
-import { diffDays, fmtDot, relDays } from '../lib/date';
+import { fmtDot, hhmmOf, relDays, ymdOf } from '../lib/date';
 import { stateLabel } from '../lib/schedule';
-import { Disclaimer, EvidenceBadge, Ring, SectionHead, SourceChip, StateBadge, todayLabel } from '../ui/components';
+import { Disclaimer, EvidenceBadge, SectionHead, Sheet, SourceChip, todayLabel } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { PreviewChip } from '../ui/preview';
 import { AllEntriesSheet } from '../ui/layout-sheet';
@@ -21,11 +30,15 @@ import {
   CHECKUP_FROM,
   CHECKUP_TO,
   checkupHint,
-  homePhase,
+  homePhaseOfProfile,
   monthProgress,
   puerperiumProgress,
   type HomePhase,
 } from '../lib/home/phase';
+import { QUICK_SETS } from '../lib/quick-record/core';
+import { QuickBar, QuickResume, useQuickRecord } from '../ui/quick-record';
+import { eventTitle } from '../lib/eventTitle';
+import type { Ev } from '../data/db';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -35,6 +48,24 @@ function greeting(): string {
   return '晚上好';
 }
 
+/** 记录项图标：按事件类型给一个可扫读的左图标，不靠猜。 */
+function iconOfType(type: string): string {
+  if (type === 'fetal_movement') return 'heart';
+  if (type === 'contraction') return 'timer';
+  if (type === 'nb_sleep') return 'moon';
+  if (type === 'nb_feed' || type === 'nb_pump') return 'baby';
+  if (type === 'nb_diaper') return 'drop';
+  if (type === 'metric' || type === 'nb_weight' || type === 'birth_vital') return type === 'birth_vital' ? 'activity' : 'scale';
+  if (type === 'birth_lochia') return 'drop';
+  if (type === 'birth_mood') return 'heart';
+  if (type === 'medication') return 'pill';
+  if (type === 'todo') return 'check';
+  if (type === 'check_appt') return 'calendarCheck';
+  if (type === 'check_fee') return 'wallet';
+  if (type === 'node_done') return 'calendarCheck';
+  return 'file';
+}
+
 /** 首页的资讯摘要：只取最近 30 天里热度最高的 3 条。
  *  拉取失败或还没推送过就整块不渲染 —— 首页不该因为外部源挂了多出一张空卡片。 */
 function HomeNews({ go }: { go: (path: string) => void }) {
@@ -42,22 +73,25 @@ function HomeNews({ go }: { go: (path: string) => void }) {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [total, setTotal] = useState(0);
 
-  useEffect(function () {
-    let alive = true;
-    fetchNews(getToken()).then(function (r) {
-      if (!alive) return;
-      const all = (r.payload.items || []).filter(function (it) {
-        const d = daysSince(it.publishedAt, s.today);
-        return d >= 0 && d <= 30;
+  useEffect(
+    function () {
+      let alive = true;
+      fetchNews(getToken()).then(function (r) {
+        if (!alive) return;
+        const all = (r.payload.items || []).filter(function (it) {
+          const d = daysSince(it.publishedAt, s.today);
+          return d >= 0 && d <= 30;
+        });
+        setTotal(all.length);
+        setItems(all.slice(0, 3));
       });
-      setTotal(all.length);
-      setItems(all.slice(0, 3));
-    });
-    return function () {
-      alive = false;
-    };
-    // s.today 变了说明跨天了，重拉一次才有意义
-  }, [s.today]);
+      return function () {
+        alive = false;
+      };
+      // s.today 变了说明跨天了，重拉一次才有意义
+    },
+    [s.today]
+  );
 
   if (!items.length) return null;
 
@@ -80,84 +114,115 @@ function HomeNews({ go }: { go: (path: string) => void }) {
   );
 }
 
-/** 产褥期首屏：产后第几天 + 42 天进度 + 一个主行动。
- *
- *  2026-12-09 v2：底部原本是「宝宝日龄 第 12 天 / 产褥期 还剩 30 天 / 恢复明细」，
- *  而大字已经是「12 天」、环形已是「12/42」、指标块还有一格「产后 12 天」——
- *  同一个数字在一屏里出现三次，等于什么都没强调。删到底部只留主行动。 */
+/** 产褥期首屏：产后天数 + 42 天进度条 + 一个主行动。 */
 function PostpartumHero({ ph, go }: { ph: HomePhase; go: (p: string) => void }) {
+  const pct = Math.max(0, Math.min(100, Math.round(puerperiumProgress(ph) * 100)));
   return (
-    <div className="hero">
-      <div className="hero__row">
-        <div>
-          <span className="hero__label">产褥期{ph.demo ? ' · 预演' : ''}</span>
-          <div className="hero__week">
-            <span className="hero__num">{ph.postDay}</span>
-            <span className="hero__unit">天</span>
-            <span className="hero__month">产后第 {ph.week} 周</span>
+    <div className="hero-wrap" data-hero-kind="postpartum">
+      <section className="hero hero--compact hero--warm" aria-label="阶段概览">
+        <RabbitArt />
+        <div className="hero__copy">
+          <span className="hero__label">
+            <i className="hero__dot" />
+            产褥期{ph.demo ? ' · 预演' : ''}
+          </span>
+          <div className="hero__big">
+            <strong>{ph.postDay}</strong>
+            <span className="hero__big-u">天</span>
+            <span className="hero__big-s">产后第 {ph.week} 周</span>
           </div>
-          <div className="hero__meta">
-            分娩 <strong>{fmtDot(ph.bornAt)}</strong>
-            <span className="hero__meta-sep">·</span>
-            {/* 260px 的文本列里「距产褥期结束 30 天」会把整行挤成两行，
-                而且第 1 行尾只剩一个「·」孤零零挂着。压成「还剩 30 天」。 */}
-            <span className="hero__meta-item">
-              {ph.toEnd > 0 ? '还剩 ' + ph.toEnd + ' 天' : '今天结束'}
+          <div className="hero__sub">
+            分娩 <strong>{fmtDot(ph.bornAt)}</strong> · {ph.toEnd > 0 ? '还剩 ' + ph.toEnd + ' 天' : '今天结束'}
+          </div>
+          <div className="progress" data-puerperium-progress={pct} aria-label={'产褥期进度 ' + pct + '%'}>
+            <span className="track">
+              <i style={{ width: pct + '%' }} />
             </span>
+            <span className="progress__val">{pct}%</span>
           </div>
         </div>
-        <Ring progress={puerperiumProgress(ph)} value={ph.postDay + '/42'} cap="产褥期" />
-      </div>
-      <button className="hero__cta" type="button" onClick={() => go('/birth')}>
-        记今天的恢复情况
-        <Icon name="chevron" size={16} />
-      </button>
+        <button className="hero__more" type="button" data-hero-cta="postpartum" onClick={() => go('/birth')}>
+          <span className="hero__more-k">记今天的恢复情况</span>
+          <span className="hero__more-facts">恶露 · 伤口 · 体温</span>
+          <Icon name="chevron" size={16} />
+        </button>
+        <span className="weeknote">异常信号（大出血、发热 ≥38℃、剧烈头痛）请直接就医。</span>
+      </section>
     </div>
   );
 }
 
-/** 婴儿期首屏：月龄 + 本月进度。不再提孕周与产检。 */
+/** 婴儿期首屏：月龄 + 本月进度条 + 一个主行动。 */
 function InfantHero({ ph, stage, go }: { ph: HomePhase; stage: string; go: (p: string) => void }) {
+  const pct = Math.max(0, Math.min(100, Math.round(monthProgress(ph) * 100)));
   return (
-    <div className="hero">
-      <div className="hero__row">
-        <div>
-          <span className="hero__label">婴儿期{ph.demo ? ' · 预演' : ''}</span>
-          <div className="hero__week">
-            <span className="hero__num">{ph.age.months}</span>
-            <span className="hero__unit">月</span>
-            {ph.age.days > 0 ? <span className="hero__day">{ph.age.days} 天</span> : null}
-            {/* 胶囊留给阶段名：月龄已经在左边讲过了，再写一遍是重复 */}
-            {stage ? <span className="hero__month">{stage}</span> : null}
+    <div className="hero-wrap" data-hero-kind="infant">
+      <section className="hero hero--compact hero--warm" aria-label="阶段概览">
+        <RabbitArt />
+        <div className="hero__copy">
+          <span className="hero__label">
+            <i className="hero__dot" />
+            婴儿期{ph.demo ? ' · 预演' : ''}
+          </span>
+          <div className="hero__big">
+            <strong>{ph.age.months}</strong>
+            <span className="hero__big-u">月</span>
+            {ph.age.days > 0 ? <span className="hero__big-s">{ph.age.days} 天</span> : null}
+            {stage ? <span className="hero__pill">{stage}</span> : null}
           </div>
-          <div className="hero__meta">
-            出生 <strong>{fmtDot(ph.bornAt)}</strong>
+          <div className="hero__sub">
+            出生 <strong>{fmtDot(ph.bornAt)}</strong> · 共 {ph.age.totalDays} 天
+          </div>
+          <div className="progress" data-month-progress={pct} aria-label={'本月进度 ' + pct + '%'}>
+            <span className="track">
+              <i style={{ width: pct + '%' }} />
+            </span>
+            <span className="progress__val">{pct}%</span>
           </div>
         </div>
-        <Ring progress={monthProgress(ph)} value={ph.age.months + ' 月'} cap="本月进度" />
-      </div>
-      <button className="hero__cta" type="button" onClick={() => go('/growth')}>
-        看本阶段该做什么
-        <Icon name="chevron" size={16} />
-      </button>
+        <button className="hero__more" type="button" data-hero-cta="infant" onClick={() => go('/growth')}>
+          <span className="hero__more-k">看本阶段该做什么</span>
+          <span className="hero__more-facts">{ageLabel(ph.age)}</span>
+          <Icon name="chevron" size={16} />
+        </button>
+        <span className="weeknote">发育有个体差异；出现预警信号请及时儿保就诊。</span>
+      </section>
     </div>
   );
 }
 
 export function Home({ go }: { go: (path: string) => void }) {
   const s = useApp();
+  const q = useQuickRecord();
   const g = gestationOf(s.profile, s.today);
   const nodes = roadmapOf(s.profile, s.today, doneNodeIds());
   const next = nextOf(nodes);
-  const todos = s.events.filter(function (e) {
-    return e.type === 'todo' && !e.deletedAt;
-  });
-  /* 今日已记：只数落在预览日期当天的记录。
-     预览日期 ≠ 真实日期时，用户看的是「那天记了什么」，所以跟 s.today 走。 */
-  const todayCount = s.events.filter(function (e) {
-    /* 多宝时只数当前宝宝的：两个孩子各记两笔就是 4 笔，首页不该显示成「今日 4 条」 */
-    return !e.deletedAt && belongsToActiveBaby(e) && String(e.at || '').slice(0, 10) === s.today;
-  }).length;
+  const appts = appointmentsOf();
+  const appt = next ? appts[next.id] : null;
+
+  const todos = s.events
+    .filter(function (e) {
+      return e.type === 'todo' && !e.deletedAt && belongsToActiveBaby(e);
+    })
+    .slice()
+    .sort(function (a, b) {
+      return String(a.at || '') < String(b.at || '') ? -1 : String(a.at || '') > String(b.at || '') ? 1 : 0;
+    });
+
+  /* 今日已记：始终按「真实今天」统计，不跟预览日期走。
+     预览日期只用来预演阶段与安排；快捷记录写的是真实时刻（nowISO / s.realToday），
+     这里若跟着预览日期过滤，拨过预览后保存会看不到刚记的那条，等于把预览日期
+     当成了记录日期。预览日期下当天历史仍可在时间轴里按日期回看。 */
+  const todayEvents = s.events
+    .filter(function (e) {
+      return !e.deletedAt && belongsToActiveBaby(e) && ymdOf(e.at) === s.realToday;
+    })
+    .slice()
+    .sort(function (a, b) {
+      return String(a.at || '') < String(b.at || '') ? 1 : String(a.at || '') > String(b.at || '') ? -1 : 0;
+    });
+  const todayCount = todayEvents.length;
+
   const myth = KNOWLEDGE.filter(function (k) {
     return k.kind === 'myth';
   })[0];
@@ -165,21 +230,14 @@ export function Home({ go }: { go: (path: string) => void }) {
   const nbB = birthOf(s.profile);
   const bornReal = (nbB && nbB.bornAt) || (s.profile.birth && s.profile.birth.at) || '';
   const hasBorn = /^\d{4}-\d{2}-\d{2}/.test(bornReal);
-  // 与成长页同口径：没登记出生日期但预览日期已过预产期 → 按预产期预演
   const eddHome = !hasBorn && /^\d{4}-\d{2}-\d{2}/.test(s.profile.lmp || '') ? gestationOf(s.profile, s.realToday).edd : '';
-  const gDemo = Boolean(eddHome && s.previewDate && diffDays(eddHome, s.previewDate) >= 0);
+  const gDemo = Boolean(eddHome && s.previewDate && s.today && eddHome <= s.today);
   const bornAt = hasBorn ? bornReal : gDemo ? eddHome : '';
   const gp = /^\d{4}-\d{2}-\d{2}/.test(bornAt) ? pickStage(bornAt, s.today) : null;
   const gStage = gp && gp.kind === 'stage' && gp.stage ? stageOf(gp.stage) : null;
-  /* 首屏胶囊要短：STAGE_SPANS 的 span 是「42 天—6 月」，name 是「产后 42 天 — 6 月龄」，
-     后者在 390 屏上会把「1 月 29 天」这一行挤到换行。 */
   const gSpan = gp && gp.kind === 'stage' && gp.stage
     ? STAGE_SPANS.filter(function (x) { return x.key === gp.stage; })[0] || null
     : null;
-  /* 成长入口的一行副标题。
-     原来是整段 SectionHead 的 sub，句子更长（「预演 · 按预产期看这一段（不含真实记录）」）；
-     收进入口格后一行只有约 150px，13px 中文约 11 字，所以按语义各留最短的说法：
-     没登记 / 预演 / 正常，完整的阶段名在页内，首屏不重复。 */
   const gSub = !/^\d{4}-\d{2}-\d{2}/.test(bornAt)
     ? '登记后按月龄'
     : gDemo
@@ -190,14 +248,18 @@ export function Home({ go }: { go: (path: string) => void }) {
           ? '先走新生儿'
           : '阶段 · 辅食 · 疫苗';
 
-  /* 阶段判定只在这里做一次，后面的首屏、指标块、下一步、快捷记录都从 ph 取，
-     避免「某一块还是孕期、某一块已经产后」这种拼接错位。 */
-  const ph = homePhase({ bornAt: bornReal, edd: g.edd, today: s.today, previewDate: s.previewDate });
+  /* 阶段判定只走统一入口：与侧栏常用工具、快捷记录、时间轴同口径。 */
+  const ph = homePhaseOfProfile(s.profile, s.today, s.realToday, s.previewDate);
 
-  /* 入口网格：按当前角色/显隐配置过滤排序（默认全部可见、阶段只调整先后）。
-     每个入口 key 与 LAYOUT_MODULES 的 id 对齐，配置页里开关的就是这些。 */
+  /* 入口网格：按当前角色/显隐配置过滤排序（默认全部可见、阶段只调整先后）。 */
   const layout = useLayout();
   const [allOpen, setAllOpen] = useState(false);
+  const [weekOpen, setWeekOpen] = useState(false);
+  const [todoOpen, setTodoOpen] = useState(false);
+  const [todoTitle, setTodoTitle] = useState('');
+  const [todoDate, setTodoDate] = useState(s.today);
+  const [todoBusy, setTodoBusy] = useState(false);
+  const [todoErr, setTodoErr] = useState('');
   const allEntries = [
     {
       key: 'birth',
@@ -224,13 +286,51 @@ export function Home({ go }: { go: (path: string) => void }) {
       badge: '每天换',
     },
   ];
-  /* 最近使用优先（个人开关）：最近打开过的入口（含子页归到所属首页格）排到前面，
-     没用过的保持阶段/模板/手动顺序。默认关闭，家人各记各的。
-     调过大分类顺序后（手机端没侧栏），首页网格跟着大分类的先后重排（同组仍按阶段序）。 */
   const arrangedHome = layout.arrangeHome(allEntries);
   const baseEntries = layout.groupsCustom ? arrangeByGroup(arrangedHome, layout.groupOrder) : arrangedHome;
   const entries = applyRecent(baseEntries, recentHomeKeys(recentIdsFor(s)), recentFirstFor(s));
   const hiddenEntries = allEntries.length - entries.length;
+
+  function recordPath(kind: HomePhase['kind']): string {
+    return kind === 'pregnancy' ? '/log' : kind === 'postpartum' ? '/birth/log' : '/nb';
+  }
+
+  function nextHint(): string {
+    if (!next) return '按孕周保持记录即可';
+    const win = '检查窗口 ' + fmtDot(next.start) + '–' + fmtDot(next.end);
+    if (appt) return '已预约 ' + fmtDot(appt.date) + ' ' + appt.time + (appt.place ? ' · ' + appt.place : '');
+    if (next.state === 'active') return '进行中 · ' + win;
+    if (next.state === 'overdue') return '已逾期 · ' + win + ' · 尽快补检';
+    return stateLabel(next.state) + ' · ' + win + ' · ' + relDays(next.start, s.today);
+  }
+
+  function checkupText(): string {
+    if (ph.checkup === 'before') return '产后第 ' + CHECKUP_FROM + ' 天起 · 还有 ' + (CHECKUP_FROM - ph.postDay) + ' 天';
+    if (ph.checkup === 'due') return '产后 ' + CHECKUP_FROM + '–' + CHECKUP_TO + ' 天窗口 · 现在可安排';
+    return '已过窗口 · 尽快补上';
+  }
+
+  async function saveTodo() {
+    if (todoBusy || !todoTitle.trim()) return;
+    setTodoBusy(true);
+    setTodoErr('');
+    try {
+      const ev = await addEvent('todo', { title: todoTitle.trim() }, todoDate || s.today);
+      if (!ev.id) {
+        setTodoErr('当前账号是只读成员或尚未登录，待办没有保存。');
+        return;
+      }
+      setTodoTitle('');
+      setTodoOpen(false);
+    } catch (e) {
+      void e;
+      setTodoErr('保存没有成功，内容还在，请再试一次。');
+    } finally {
+      setTodoBusy(false);
+    }
+  }
+
+  const firstQuick = QUICK_SETS[ph.kind][0];
 
   return (
     <div className="page page--home">
@@ -249,387 +349,327 @@ export function Home({ go }: { go: (path: string) => void }) {
         </div>
       </div>
 
-      {/* 信息区：孕期 / 产褥期 / 婴儿期三套首屏 */}
-      {ph.kind === 'postpartum' ? (
-        <PostpartumHero ph={ph} go={go} />
-      ) : ph.kind === 'infant' ? (
-        <InfantHero ph={ph} stage={gSpan ? gSpan.span : ''} go={go} />
-      ) : (
-        /* 孕期首屏（2026-12-17 合并重设计）：孕周/进度环/预产期/CTA 与「宝宝这一周」
-           合成一张卡（桌面左右两栏、手机上下两区），不再上下堆两张整宽卡。 */
-        <PregnancyHero
-          weeks={g.weeks}
-          dayInWeek={g.dayInWeek}
-          today={s.today}
-          trimester={g.trimester}
-          monthLabel={g.monthLabel}
-          edd={g.edd}
-          remaining={g.remaining}
-          progress={g.progress}
-          go={go}
-        />
-      )}
-
-      {/* 桌面端两列：左列「今天」，右列「其他入口」。
-          移动端 .home-cols 是普通块级，阅读顺序与之前一致。 */}
-      <div className="home-cols">
-      <div className="home-col">
-
-      <div className="section">
-        <div className="tiles">
-          {/* 第一格三阶段统一成「今天记了几条」。
-              原来孕期写「当前孕周 25 周」、产褥期写「产后 12 天」、婴儿期写「月龄 3 月」——
-              三处都是把上面大字又说了一遍，而首页真正缺的那个数（今天有没有记）反而没有。 */}
-          <button
-            className={'tile' + (todayCount > 0 ? ' tile--on' : '')}
-            type="button"
-            onClick={() => go(ph.kind === 'pregnancy' ? '/log' : ph.kind === 'postpartum' ? '/birth/log' : '/nb')}
-          >
-            <div className="tile__label">今天已记</div>
-            <div className="tile__value">
-              {todayCount}
-              <span className="tile__unit">条</span>
-            </div>
-            <div className="tile__sub">{todayCount > 0 ? '点开可补记' : '还没记录'}</div>
-          </button>
-
-          <button className="tile" type="button" onClick={() => go('/timeline')}>
-            <div className="tile__label">待办</div>
-            <div className="tile__value">
-              {todos.length}
-              <span className="tile__unit">项</span>
-            </div>
-            <div className="tile__sub">{todos.length ? '点开看时间' : '暂无'}</div>
-          </button>
-
-          {ph.kind === 'pregnancy' ? (
-            <button className="tile" type="button" onClick={() => go('/log')}>
-              <div className="tile__label">产检完成</div>
-              <div className="tile__value">
-                {nodes.filter(function (n) {
-                  return n.state === 'done';
-                }).length}
-                <span className="tile__unit">/{nodes.length}</span>
-              </div>
-              <div className="tile__sub">{next ? relDays(next.start, s.today) : '已全部完成'}</div>
-            </button>
-          ) : ph.kind === 'postpartum' ? (
-            <button className="tile" type="button" onClick={() => go('/birth/checkup')}>
-              <div className="tile__label">42 天复查</div>
-              {/* 大字位必须放数字或明确的短词。原来这里放 '未到'，在 --fs-xl 的
-                  数字位里显示成一个大号形容词，既不像指标也不像状态。 */}
-              <div className="tile__value">
-                {ph.checkup === 'before' ? CHECKUP_FROM - ph.postDay : ph.checkup === 'due' ? '本周' : '已过'}
-                {ph.checkup === 'before' ? <span className="tile__unit">天</span> : null}
-              </div>
-              <div className="tile__sub">
-                {ph.checkup === 'before'
-                  ? '产后第 ' + CHECKUP_FROM + ' 天起'
-                  : ph.checkup === 'due'
-                    ? CHECKUP_FROM + '–' + CHECKUP_TO + ' 天窗口'
-                    : '尽快补上'}
-              </div>
-            </button>
+      <div className="home-grid">
+        <div className="home-hero">
+          {ph.kind === 'postpartum' ? (
+            <PostpartumHero ph={ph} go={go} />
+          ) : ph.kind === 'infant' ? (
+            <InfantHero ph={ph} stage={gSpan ? gSpan.span : ''} go={go} />
           ) : (
-            <button className="tile" type="button" onClick={() => go('/growth')}>
-              <div className="tile__label">出生天数</div>
-              <div className="tile__value">
-                {ph.age.totalDays}
-                <span className="tile__unit">天</span>
-              </div>
-              <div className="tile__sub">{ageLabel(ph.age)}</div>
-            </button>
+            <PregnancyHero
+              weeks={g.weeks}
+              dayInWeek={g.dayInWeek}
+              trimester={g.trimester}
+              monthLabel={g.monthLabel}
+              edd={g.edd}
+              remaining={g.remaining}
+              progress={g.progress}
+              onOpenWeek={() => setWeekOpen(true)}
+            />
           )}
         </div>
-      </div>
 
-      {/* 任务区：孕检路线图只在孕期有意义，产后要换成当前阶段该做的事 */}
-      <div className="section">
-        <SectionHead
-          title={ph.kind === 'pregnancy' ? '下一步' : '现在该做'}
-          sub={
-            ph.kind === 'pregnancy'
-              ? '按孕周窗口自动排序'
-              : ph.kind === 'postpartum'
-                ? '产褥期 · 恢复与复查'
-                : '按月龄给的阶段任务'
-          }
-          action="全部"
-          onAction={() => go(ph.kind === 'pregnancy' ? '/log' : ph.kind === 'postpartum' ? '/birth' : '/growth')}
-        />
-        <div className="card card--flush">
-          {ph.kind === 'pregnancy' && next ? (
-            <button className="row" type="button" onClick={() => go('/log')}>
-              <span className="row__icon">
-                <Icon name="calendarCheck" size={19} />
-              </span>
-              <span className="row__body">
-                <span className="row__title">
-                  {next.name}
-                  <StateBadge state={next.state} />
-                </span>
-                <span className="row__sub">
-                  {stateLabel(next.state)} · {fmtDot(next.start)} – {fmtDot(next.end)} · {relDays(next.start, s.today)}
-                </span>
-              </span>
-              <span className="row__trail">
-                <Icon name="chevron" size={16} />
-              </span>
+        <section className="home-quick" aria-label="快捷记录" data-home-quick="1">
+          <div className="home-box__head">
+            <h2>快捷记录</h2>
+            <button className="box-link" type="button" data-quick-all="1" onClick={() => go(recordPath(ph.kind))}>
+              全部记录项
+              <Icon name="chevron" size={14} />
             </button>
-          ) : null}
+          </div>
+          <QuickBar />
+          <QuickResume />
+        </section>
 
-          {ph.kind === 'postpartum' ? (
-            <button className="row" type="button" onClick={() => go('/birth')}>
-              <span className="row__icon">
-                <Icon name="heart" size={19} />
-              </span>
-              <span className="row__body">
-                <span className="row__title">今日恢复：恶露 · 伤口 · 体温</span>
-                <span className="row__sub">产后第 {ph.postDay} 天 · 异常信号会直接标红</span>
-              </span>
-              <span className="row__trail">
-                <Icon name="chevron" size={16} />
-              </span>
+        <section className="box home-agenda" aria-label="下一步" data-home-agenda="1">
+          <div className="home-box__head">
+            <h2>下一步</h2>
+            <button className="box-link" type="button" onClick={() => go(ph.kind === 'infant' ? '/growth' : ph.kind === 'postpartum' ? '/birth/checkup' : '/log')}>
+              全部安排
+              <Icon name="chevron" size={14} />
             </button>
-          ) : null}
+          </div>
 
-          {ph.kind === 'postpartum' && ph.checkup !== 'before' ? (
-            <button className="row" type="button" onClick={() => go('/birth/checkup')}>
-              <span className="row__icon">
-                <Icon name="calendar" size={19} />
+          {ph.kind === 'pregnancy' ? (
+            <button className="next-card" type="button" data-next-card="pregnancy" onClick={() => go('/log')}>
+              <span className={'next-card__date' + (appt ? ' next-card__date--on' : '')}>
+                {appt ? (
+                  <>
+                    <b>{appt.date.slice(8, 10)}</b>
+                    <small>{Number(appt.date.slice(5, 7))} 月</small>
+                  </>
+                ) : (
+                  <Icon name="calendarCheck" size={20} />
+                )}
               </span>
-              <span className="row__body">
-                <span className="row__title">42 天复查：妈妈 12 项 · 宝宝 11 项</span>
-                <span className="row__sub">{checkupHint(ph)}</span>
+              <span className="next-card__body">
+                <b>{next ? next.name : '产检节点已全部完成'}</b>
+                <small>{nextHint()}</small>
               </span>
-              <span className="row__trail">
-                <Icon name="chevron" size={16} />
-              </span>
+              <Icon name="chevron" size={16} />
             </button>
-          ) : null}
-
-          {ph.kind === 'infant' ? (
-            <button className="row" type="button" onClick={() => go('/growth')}>
-              <span className="row__icon">
-                <Icon name="activity" size={19} />
+          ) : ph.kind === 'postpartum' ? (
+            <button className="next-card" type="button" data-next-card="postpartum" onClick={() => go('/birth/checkup')}>
+              <span className="next-card__date">
+                <Icon name="calendar" size={20} />
               </span>
-              <span className="row__body">
-                <span className="row__title">本阶段任务：发育与喂养</span>
-                <span className="row__sub">
+              <span className="next-card__body">
+                <b>42 天复查：妈妈 12 项 · 宝宝 11 项</b>
+                <small>{checkupText()}</small>
+              </span>
+              <Icon name="chevron" size={16} />
+            </button>
+          ) : (
+            <button className="next-card" type="button" data-next-card="infant" onClick={() => go('/growth')}>
+              <span className="next-card__date">
+                <Icon name="activity" size={20} />
+              </span>
+              <span className="next-card__body">
+                <b>本阶段任务：发育与喂养</b>
+                <small>
                   {gSpan ? gSpan.span + ' · ' : ''}
                   {ageLabel(ph.age)}
-                </span>
+                </small>
               </span>
-              <span className="row__trail">
-                <Icon name="chevron" size={16} />
-              </span>
+              <Icon name="chevron" size={16} />
             </button>
-          ) : null}
+          )}
 
-          {todos.slice(0, 2).map(function (t) {
-            return (
-              <button className="row" key={t.id} type="button" onClick={() => go('/timeline')}>
-                <span className="row__icon">
-                  <Icon name="bell" size={18} />
-                </span>
-                <span className="row__body">
-                  <span className="row__title">{String(t.payload.title || '待办')}</span>
-                  <span className="row__sub">{relDays(t.at, s.today)}</span>
-                </span>
-                <span className="row__trail">
-                  <Icon name="chevron" size={16} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          <div className="home-todo">
+            <div className="home-todo__k">今日待办</div>
+            {todos.length ? (
+              todos.slice(0, 3).map(function (t) {
+                return (
+                  <button className="todo-row" key={t.id} type="button" onClick={() => go('/timeline')}>
+                    <span className="todo-row__box" aria-hidden="true" />
+                    <span className="todo-row__text">{String((t.payload && t.payload.title) || '待办')}</span>
+                    <small>{relDays(ymdOf(t.at), s.today)}</small>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="home-todo__empty">暂无待办，去「记录」里添加。</div>
+            )}
+            <button className="todo-add" type="button" data-home-todo-add="1" onClick={() => setTodoOpen(true)}>
+              <Icon name="plus" size={16} /> 添加待办
+            </button>
+          </div>
+        </section>
 
-      {/* 工具区：记录项按阶段换，产后不再出现「胎动」「宫缩」 */}
-      <div className="section">
-        <SectionHead
-          title="快捷记录"
-          sub={ph.kind === 'pregnancy' ? '单手可达，247 拇指区' : ph.kind === 'postpartum' ? '产后重点：恶露、体温、情绪' : '喂养、尿便、体重'}
-        />
-        <div className="tiles">
-          {ph.kind === 'pregnancy' ? (
-            <Fragment>
-              <button className="tile" type="button" onClick={() => go('/log')}>
-                <div className="tile__label">
-                  <Icon name="heart" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  胎动
-                </div>
-              </button>
-              <button className="tile" type="button" onClick={() => go('/log')}>
-                <div className="tile__label">
-                  <Icon name="timer" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  宫缩
-                </div>
-              </button>
-              <button className="tile" type="button" onClick={() => go('/log')}>
-                <div className="tile__label">
-                  <Icon name="scale" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  体重血压
-                </div>
-              </button>
-            </Fragment>
-          ) : ph.kind === 'postpartum' ? (
-            <Fragment>
-              <button className="tile" type="button" onClick={() => go('/birth/log')}>
-                <div className="tile__label">
-                  <Icon name="drop" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  恶露
-                </div>
-              </button>
-              <button className="tile" type="button" onClick={() => go('/birth/log')}>
-                <div className="tile__label">
-                  <Icon name="activity" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  体温
-                </div>
-              </button>
-              <button className="tile" type="button" onClick={() => go('/birth/log')}>
-                <div className="tile__label">
-                  <Icon name="heart" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  情绪
-                </div>
-              </button>
-            </Fragment>
+        <section className="box home-today" aria-label="今天已记" data-home-today="1">
+          <div className="home-box__head">
+            <h2>
+              今天已记 <span className="home-today__total" data-today-count={todayCount}>{todayCount} 条</span>
+            </h2>
+            <button className="box-link" type="button" data-today-all="1" onClick={() => go('/timeline')}>
+              查看全部
+              <Icon name="chevron" size={14} />
+            </button>
+          </div>
+          {todayCount > 0 ? (
+            <div className="today-list">
+              {todayEvents.slice(0, 3).map(function (e: Ev, i: number) {
+                return (
+                  <button
+                    className={'today-row' + (i === 2 ? ' today-row--third' : '')}
+                    key={e.id}
+                    type="button"
+                    data-today-row={i + 1}
+                    onClick={() => go('/timeline')}
+                  >
+                    <span className="today-row__ico">
+                      <Icon name={iconOfType(e.type)} size={18} />
+                    </span>
+                    <span className="today-row__body">
+                      <b>{eventTitle(e)}</b>
+                      <small>{e.source === 'seed' ? '演示数据' : '本人录入'}</small>
+                    </span>
+                    <time>{hhmmOf(e.at) || '全天'}</time>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <Fragment>
-              <button className="tile" type="button" onClick={() => go('/nb/feed')}>
-                <div className="tile__label">
-                  <Icon name="timer" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  喂养
-                </div>
+            <div className="today-empty" data-today-empty="1">
+              <span>今天还没有记录。</span>
+              <button className="box-link" type="button" data-today-first="1" onClick={() => q.open(firstQuick)}>
+                记第一条
+                <Icon name="chevron" size={14} />
               </button>
-              <button className="tile" type="button" onClick={() => go('/nb/diaper')}>
-                <div className="tile__label">
-                  <Icon name="drop" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  尿便
-                </div>
+            </div>
+          )}
+        </section>
+
+        <div className="home-week-slot">
+          {ph.kind === 'pregnancy' ? (
+            <BabyWeekBox weeks={g.weeks} onOpen={() => setWeekOpen(true)} />
+          ) : ph.kind === 'postpartum' ? (
+            <section className="box home-week" data-home-week="1">
+              <div className="home-box__head">
+                <h2>本周恢复</h2>
+                <button className="box-link" type="button" onClick={() => go('/birth/log')}>
+                  记录恢复
+                  <Icon name="chevron" size={14} />
+                </button>
+              </div>
+              <p>
+                产后第 <strong>{ph.postDay}</strong> 天 · 第 {ph.week} 周
+              </p>
+              <p className="small muted">{checkupHint(ph)}</p>
+              <div className="footnote">恶露量突然增多、发热 ≥38℃、剧烈头痛或伤口红肿渗液，请立即就医。</div>
+            </section>
+          ) : (
+            <section className="box home-week" data-home-week="1">
+              <div className="home-box__head">
+                <h2>本周成长</h2>
+                <button className="box-link" type="button" onClick={() => go('/growth')}>
+                  本阶段
+                  <Icon name="chevron" size={14} />
+                </button>
+              </div>
+              <p>
+                {gSpan ? gSpan.span + ' · ' : ''}
+                {ageLabel(ph.age)}
+              </p>
+              <p className="small muted">用体重、睡眠和喂养记录，回看宝宝最近的变化。</p>
+              <button className="btn btn--soft btn--block mt2" type="button" onClick={() => go('/growth/chart')}>
+                看生长趋势
               </button>
-              <button className="tile" type="button" onClick={() => go('/nb/growth')}>
-                <div className="tile__label">
-                  <Icon name="scale" size={18} />
-                </div>
-                <div className="tile__value" style={{ fontSize: 14 }}>
-                  体重
-                </div>
-              </button>
-            </Fragment>
+            </section>
           )}
         </div>
       </div>
 
-      </div>
-      <div className="home-col">
-
-      {/* 更多功能：8 个二级页入口合成一个网格。
-          2026-12-09 v2：原来这里是 7 组「区块标题 + 单行卡片」，每组约 100px、
-          7 组就是 700px 的纯导航，把「今天该做什么」挤到第二屏之后；
-          其中「今日恢复」「42 天复查」在「现在该做」里已经各有一条，重复了两遍。 */}
-      <div className="section">
-        <SectionHead title="更多功能" sub="按当前阶段可进" />
-        <div className="entries">
-          {entries.map(function (e) {
-            return (
-              <button
-                key={e.key}
-                className={'entry' + (e.wide ? ' entry--wide' : '')}
-                type="button"
-                data-entry={e.key}
-                onClick={() => go(e.path)}
-              >
-                <span className="entry__head">
-                  <span className="entry__icon">
-                    <Icon name={e.icon} size={18} />
-                  </span>
-                  <span className="entry__title">{e.title}</span>
-                  {e.badge ? <span className="entry__badge">{e.badge}</span> : null}
-                </span>
-                <span className="entry__sub">{e.sub}</span>
-              </button>
-            );
-          })}
-        </div>
-        {/* 全部功能：手机端没有侧栏，这里是唯一能按大分类看全部入口的入口，
-            所以始终显示（有入口被收起时顺带报数）。 */}
-        <button
-          className={'btn btn--block mt2' + (hiddenEntries > 0 ? '' : ' btn--ghost')}
-          type="button"
-          data-all-entries="1"
-          onClick={() => setAllOpen(true)}
-        >
-          {hiddenEntries > 0 ? '全部功能（还有 ' + hiddenEntries + ' 个入口已收起）' : '全部功能'}
-        </button>
-      </div>
-
-      {/* 知识区 */}
-      <div className="section">
-        <SectionHead title="每日一眼" sub="反误区 · 点击看依据" action="知识库" onAction={() => go('/knowledge')} />
-        {myth ? (
-          <div className="card">
-            <div className="kcard__top">
-              <div className="kcard__title">{myth.title}</div>
-              <EvidenceBadge evidence={myth.evidence} />
-            </div>
-            <div className="myth mt3">
-              <div className="myth__tag">流传说法</div>
-              <div className="myth__wrong">{myth.claim}</div>
-              <div className="myth__right">{myth.correct}</div>
-            </div>
-            <div className="kcard__foot">
-              <SourceChip sourceId={myth.sourceId} locator={myth.sourceLocator} reviewedAt={myth.reviewedAt} />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {/* 资讯——内容来自外部媒体，只在首页露 3 条，避免喧宾夺主 */}
-      <HomeNews go={go} />
-
-      {/* 就医红线 */}
-      <div className="section">
-        <SectionHead title="出现这些情况，别等" action="红线速查" onAction={() => go('/redflags')} />
-        <div className="redcard">
-          <div className="redcard__head">
-            <Icon name="alert" />
-            立即就医信号
-          </div>
-          <div className="redcard__list">
-            {reds.map(function (r, i) {
+      <div className="home-extra">
+        <div className="section">
+          <SectionHead title="更多功能" sub="按当前阶段可进" />
+          <div className="entries">
+            {entries.map(function (e) {
               return (
-                <div className="redcard__item" key={r.id}>
-                  <span className="redcard__idx">{i + 1}</span>
-                  <span>{r.label}</span>
-                </div>
+                <button
+                  key={e.key}
+                  className={'entry' + (e.wide ? ' entry--wide' : '')}
+                  type="button"
+                  data-entry={e.key}
+                  onClick={() => go(e.path)}
+                >
+                  <span className="entry__head">
+                    <span className="entry__icon">
+                      <Icon name={e.icon} size={18} />
+                    </span>
+                    <span className="entry__title">{e.title}</span>
+                    {e.badge ? <span className="entry__badge">{e.badge}</span> : null}
+                  </span>
+                  <span className="entry__sub">{e.sub}</span>
+                </button>
               );
             })}
           </div>
+          <button
+            className={'btn btn--block mt2' + (hiddenEntries > 0 ? '' : ' btn--ghost')}
+            type="button"
+            data-all-entries="1"
+            onClick={() => setAllOpen(true)}
+          >
+            {hiddenEntries > 0 ? '全部功能（还有 ' + hiddenEntries + ' 个入口已收起）' : '全部功能'}
+          </button>
+        </div>
+
+        <div className="section">
+          <SectionHead title="每日一眼" sub="反误区 · 点击看依据" action="知识库" onAction={() => go('/knowledge')} />
+          {myth ? (
+            <div className="card">
+              <div className="kcard__top">
+                <div className="kcard__title">{myth.title}</div>
+                <EvidenceBadge evidence={myth.evidence} />
+              </div>
+              <div className="myth mt3">
+                <div className="myth__tag">流传说法</div>
+                <div className="myth__wrong">{myth.claim}</div>
+                <div className="myth__right">{myth.correct}</div>
+              </div>
+              <div className="kcard__foot">
+                <SourceChip sourceId={myth.sourceId} locator={myth.sourceLocator} reviewedAt={myth.reviewedAt} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <HomeNews go={go} />
+
+        <div className="section">
+          <SectionHead title="出现这些情况，别等" action="红线速查" onAction={() => go('/redflags')} />
+          <div className="redcard">
+            <div className="redcard__head">
+              <Icon name="alert" />
+              立即就医信号
+            </div>
+            <div className="redcard__list">
+              {reds.map(function (r, i) {
+                return (
+                  <div className="redcard__item" key={r.id}>
+                    <span className="redcard__idx">{i + 1}</span>
+                    <span>{r.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
-      </div>
-      </div>
-
       <Disclaimer />
+
+      <BabyWeekSheet
+        open={weekOpen}
+        onClose={() => setWeekOpen(false)}
+        weeks={g.weeks}
+        dayInWeek={g.dayInWeek}
+        today={s.today}
+      />
       <AllEntriesSheet open={allOpen} onClose={() => setAllOpen(false)} go={go} />
+      <Sheet open={todoOpen} title="添加待办" onClose={() => setTodoOpen(false)}>
+        <div className="stack">
+          <div className="field">
+            <label className="field__label" htmlFor="home-todo-title">
+              要做什么
+            </label>
+            <input
+              id="home-todo-title"
+              className="input"
+              value={todoTitle}
+              onChange={(e) => setTodoTitle(e.target.value)}
+              placeholder="如：预约小排畸超声"
+            />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor="home-todo-date">
+              日期
+            </label>
+            <input
+              id="home-todo-date"
+              className="input"
+              type="date"
+              value={todoDate}
+              onChange={(e) => setTodoDate(e.target.value)}
+            />
+          </div>
+          {todoErr ? (
+            <div className="note note--danger" role="alert">
+              <Icon name="alert" />
+              <span>{todoErr}</span>
+            </div>
+          ) : null}
+          <button
+            className="btn btn--primary btn--block"
+            type="button"
+            disabled={!todoTitle.trim() || todoBusy}
+            onClick={saveTodo}
+          >
+            保存
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

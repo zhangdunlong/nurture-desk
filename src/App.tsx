@@ -37,6 +37,7 @@ import { Setup } from './pages/Setup';
 import { hasProfile } from './data/seed';
 import { UpdateBar } from './ui/update';
 import { ToastHost } from './ui/toast';
+import { QuickRecordHost, QuickRecordProvider } from './ui/quick-record';
 
 function currentPath(): string {
   const h = window.location.hash.replace(/^#/, '');
@@ -276,21 +277,26 @@ function AppInner() {
   if (s.phase !== 'anon' && s.ready && !hasProfile(s.profile) && !s.pulling) return <Setup />;
 
   return (
-    <div className="app-shell">
-      <Sidebar current={tab} path={path} onGo={go} />
-      <main className="app">
-        <GuestBar go={go} />
-        <ReadOnlyBar />
-        <BabyBar />
-        {s.ready ? page : <Pulling pulling={s.pulling} hasLocal={hasProfile(s.profile)} />}
-        <TabBar current={tab} onGo={go} />
-        {/* 提示条放在 .app 里：fixed 定位要避开 .page 的入场动画（它带 transform，
-            会把 fixed 后代钉在页面里而不是视口上），.app 上没有动画，安全。 */}
-        <WriteGate go={go} />
-        {/* 轻提示也在 .app 里：同样要避开 .page 的入场动画（那条动画带 transform，
-            会把 fixed 后代钉在页面里）。 */}
-        <ToastHost />
-      </main>
-    </div>
+    <QuickRecordProvider go={go}>
+      <div className="app-shell">
+        <Sidebar current={tab} path={path} onGo={go} />
+        <main className="app">
+          <GuestBar go={go} />
+          <ReadOnlyBar />
+          <BabyBar />
+          {s.ready ? page : <Pulling pulling={s.pulling} hasLocal={hasProfile(s.profile)} />}
+          <TabBar current={tab} onGo={go} />
+          {/* 提示条放在 .app 里：fixed 定位要避开 .page 的入场动画（它带 transform，
+              会把 fixed 后代钉在页面里而不是视口上），.app 上没有动画，安全。 */}
+          <WriteGate go={go} />
+          {/* 轻提示也在 .app 里：同样要避开 .page 的入场动画（那条动画带 transform，
+              会把 fixed 后代钉在页面里）。 */}
+          <ToastHost />
+          {/* 快捷记录面板挂在壳层一次：首页/时间轴共用同一份草稿与面板，
+              手机从底部弹出、桌面从右侧打开（见 app.css 的 .sheet 规则）。 */}
+          <QuickRecordHost />
+        </main>
+      </div>
+    </QuickRecordProvider>
   );
 }

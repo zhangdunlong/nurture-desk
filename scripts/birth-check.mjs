@@ -150,30 +150,56 @@ async function docWidth(page) {
 const desk = await newPage({ label: 'desktop', width: 1440, height: 900, mobile: false });
 await goto(desk, '/');
 
-const groups = await desk.evaluate(function () {
-  return Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (n) {
+/* 2026-12-18 暖橙改版：桌面侧栏不再铺开「分娩与产褥 / 新生儿 / 月子」等长分组，
+   只保留 工作台 4 项 + 常用工具 3 项 + 就医红线（原型确认稿）。
+   旧断言「侧栏出现分娩与产褥分组 / 侧栏可点今日、入院信号、依据与红线」因此失效：
+   不是入口没了，而是入口改由「功能中心」承载。这里改为验证：
+     1) 侧栏结构就是新布局（两个分组 + 红线，不再有旧长分组）
+     2) 三个旧侧栏入口在功能中心里能搜到并点进正确路由 */
+const side = await desk.evaluate(function () {
+  const groups = Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (n) {
     return String(n.textContent || '').trim();
   });
+  return {
+    groups: groups,
+    items: document.querySelectorAll('.sidebar__item').length,
+    red: !!document.querySelector('.sidebar__item--red'),
+    legacy: groups.some(function (g) {
+      return g === '分娩与产褥' || g === '新生儿' || g === '月子';
+    }),
+  };
 });
-check('桌面侧栏出现「分娩与产褥」分组', groups.indexOf('分娩与产褥') >= 0, JSON.stringify(groups));
+check(
+  '桌面侧栏为改版后的短结构：工作台 + 常用工具 + 就医红线',
+  !side.legacy && side.groups.length === 2 && side.red && side.items <= 9,
+  JSON.stringify(side)
+);
 
 const pages = [
-  ['今日', '/birth'],
-  ['入院信号', '/birth/signals'],
-  ['依据与红线', '/birth/know'],
+  ['今日', '/birth', '分娩与产褥', 'birth'],
+  ['入院信号', '/birth/signals', '入院信号', 'birth-signals'],
+  ['依据与红线', '/birth/know', '依据与红线', 'birth-know'],
 ];
 for (const p of pages) {
-  await goto(desk, '/');
-  const ok = await desk.evaluate(function (label) {
-    const nodes = Array.prototype.slice.call(document.querySelectorAll('.sidebar__item'));
-    const el = nodes.filter(function (n) {
-      return String(n.textContent || '').trim().indexOf(label) >= 0;
-    })[0];
+  await goto(desk, '/func');
+  const found = await desk.evaluate(function (query, id) {
+    const el = document.querySelector('[data-func-search]');
     if (!el) return false;
-    el.click();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, query);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
-  }, p[0]);
-  check('桌面侧栏可点「' + p[0] + '」', ok);
+  }, p[2], p[3]);
+  await new Promise(function (r) {
+    setTimeout(r, 400);
+  });
+  const ok = await desk.evaluate(function (id) {
+    const b = document.querySelector('[data-all-id="' + id + '"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  }, p[3]);
+  check('功能中心可搜到并点「' + p[0] + '」', found && ok);
   if (!ok) continue;
   await new Promise(function (r) {
     setTimeout(r, 400);

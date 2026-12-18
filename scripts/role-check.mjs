@@ -415,6 +415,111 @@ try {
   });
   check('服务端只留下成员降级前那 1 条收藏', favEvents.length === 1, 'story_fav=' + favEvents.length);
 
+  /* ---------- 7b. 只读成员从记录页快捷记录写胎动也被数据层挡下 ---------- */
+  await waitFor(
+    member,
+    function () {
+      return document.querySelector('[data-viewer-gate]') === null;
+    },
+    7000,
+  );
+  await gotoHash(member, '#/timeline');
+  await member.waitForSelector('[data-tl-quick]', { timeout: 8000 });
+  await sleep(400);
+  await member.evaluate(function () {
+    const b = document.querySelector('[data-tl-quick] [data-quick="fetal"]');
+    if (b) {
+      b.focus();
+      b.click();
+    }
+  });
+  await member.waitForSelector('[data-quick-panel="fetal"]', { timeout: 5000 });
+  await sleep(350);
+  await member.evaluate(function () {
+    const plus = Array.prototype.slice.call(document.querySelectorAll('[data-quick-panel="fetal"] button')).filter(function (b) {
+      return String(b.innerText || '').indexOf('记一次') >= 0;
+    })[0];
+    if (plus) plus.click();
+  });
+  await sleep(220);
+  await member.evaluate(function () {
+    const save = Array.prototype.slice.call(document.querySelectorAll('[data-quick-panel="fetal"] button')).filter(function (b) {
+      return String(b.innerText || '').indexOf('保存本轮') >= 0;
+    })[0];
+    if (save) save.click();
+  });
+  const quickGate = await waitFor(
+    member,
+    function () {
+      const gateEl = document.querySelector('[data-viewer-gate="1"]');
+      const panel = document.querySelector('[data-quick-panel="fetal"]');
+      if (!gateEl || !panel) return null;
+      const alertEl = panel.querySelector('[role="alert"]');
+      return {
+        gateText: String(gateEl.innerText || '').replace(/\s+/g, ' ').trim(),
+        blocked: gateEl.getAttribute('data-blocked'),
+        gateButtons: gateEl.querySelectorAll('button').length,
+        alert: alertEl ? String(alertEl.innerText || '').replace(/\s+/g, ' ').trim() : '',
+        count: String((document.querySelector('[data-fetal-count]') || {}).innerText || '').trim(),
+      };
+    },
+    4000,
+  );
+  check(
+    '只读成员点快捷记录保存被数据层挡下（面板不关、弹出只读说明、无「去登录/本机」按钮）',
+    Boolean(quickGate) && quickGate.blocked === '记录' && quickGate.gateButtons === 0 && quickGate.gateText.indexOf('只读成员') >= 0,
+    quickGate ? quickGate.gateText : 'no gate',
+  );
+  check(
+    '快捷记录面板内同时说明只读未保存，本轮计数不会被清掉',
+    Boolean(quickGate) && quickGate.alert.indexOf('只读成员') >= 0 && quickGate.count === '1',
+    quickGate ? quickGate.alert + ' / 计数 ' + quickGate.count : '',
+  );
+  const stQuick = await api('/api/state', { token: ownerToken });
+  const fetalServer = (stQuick.json.events || []).filter(function (e) {
+    return e.type === 'fetal_movement' && !e.deletedAt;
+  });
+  check('只读成员快捷记录没有写进服务端', fetalServer.length === 0, 'fetal_movement=' + fetalServer.length);
+  const quickLocal = await member.evaluate(async function () {
+    const db = await new Promise(function (res, rej) {
+      const r = indexedDB.open('nurture', 2);
+      r.onsuccess = function () {
+        res(r.result);
+      };
+      r.onerror = function () {
+        rej(r.error);
+      };
+    });
+    const all = await new Promise(function (res, rej) {
+      const q = db.transaction('events', 'readonly').objectStore('events').getAll();
+      q.onsuccess = function () {
+        res(q.result || []);
+      };
+      q.onerror = function () {
+        rej(q.error);
+      };
+    });
+    db.close();
+    return all.filter(function (e) {
+      return e.type === 'fetal_movement' && !e.deletedAt;
+    }).length;
+  });
+  check('只读成员快捷记录本机库也没有多出胎动', quickLocal === 0, '本机 fetal_movement=' + quickLocal);
+  await member.evaluate(function () {
+    const b = document.querySelector('[data-sheet="1"] .sheet__close');
+    if (b) b.click();
+  });
+  await sleep(400);
+  check(
+    '关闭面板后仍留在记录页原路由',
+    (await member.evaluate(function () {
+      return window.location.hash;
+    })) === '#/timeline',
+    await member.evaluate(function () {
+      return window.location.hash;
+    }),
+  );
+
   /* ---------- 8. 成员仍可调自己的界面布局（本机生效、刷新仍在） ---------- */
   await waitFor(
     member,

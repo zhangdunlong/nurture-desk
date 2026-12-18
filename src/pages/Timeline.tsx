@@ -3,6 +3,7 @@ import { addEvent, belongsToActiveBaby, deleteEvent, useApp } from '../data/stor
 import { Disclaimer, SectionHead, Sheet, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { SwipeRow } from '../ui/swipe-row';
+import { QuickBar, QuickResume } from '../ui/quick-record';
 import { fmtCN, hhmmOf, relDays, ymdOf } from '../lib/date';
 import { gestationOf } from '../lib/derive';
 import { eventTitle } from '../lib/eventTitle';
@@ -28,6 +29,8 @@ export function Timeline() {
   const [swiped, setSwiped] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(s.today);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const g = gestationOf(s.profile, s.today);
 
   const all = s.events
@@ -41,6 +44,36 @@ export function Timeline() {
       return a.at < b.at ? 1 : a.at > b.at ? -1 : 0;
     });
 
+  /* 按日期分组回看：同一天的记录归到同一组，组头写清日期、相对天数和条数。 */
+  const groups: { date: string; items: typeof all }[] = [];
+  const shown = all.slice(0, 80);
+  shown.forEach(function (e) {
+    const d = ymdOf(e.at);
+    const last = groups[groups.length - 1];
+    if (last && last.date === d) last.items.push(e);
+    else groups.push({ date: d, items: [e] });
+  });
+
+  async function saveTodo() {
+    if (busy || !title.trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const ev = await addEvent('todo', { title: title.trim() }, when || s.today);
+      if (!ev.id) {
+        setErr('当前账号是只读成员或尚未登录，待办没有保存。');
+        return;
+      }
+      setTitle('');
+      setOpen(false);
+    } catch (e) {
+      void e;
+      setErr('保存没有成功，内容还在，请再试一次。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="page page--timeline">
       <div className="topbar">
@@ -48,18 +81,34 @@ export function Timeline() {
           <div className="topbar__eyebrow">
             孕 {g.weeks} 周 {g.dayInWeek} 天（{g.monthLabel}）· 统一事件流
           </div>
-          <h1 className="topbar__title">时间轴</h1>
+          <h1 className="topbar__title">记录</h1>
         </div>
         <div className="topbar__actions">
           {/* 撤销点错了才需要这里；放一个图标而不是文字，避免和「添加待办」抢注意力 */}
           <button className="iconbtn" type="button" aria-label="回收站" data-trash-open="1" onClick={() => setTrash(true)}>
             <Icon name="trash" size={20} />
           </button>
-          <button className="iconbtn" type="button" aria-label="添加待办" onClick={() => setOpen(true)}>
-            <Icon name="plus" size={20} />
+          <button
+            className="btn btn--soft tl-add"
+            type="button"
+            aria-label="添加待办"
+            data-tl-todo-add="1"
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="plus" size={16} /> 添加待办
           </button>
         </div>
       </div>
+
+      {/* 快捷记录：与首页同一套面板与草稿；收起后下面按日期回看 */}
+      <section className="home-quick tl-quick" aria-label="快捷记录" data-tl-quick="1">
+        <div className="home-box__head">
+          <h2>快捷记录</h2>
+          <span className="small muted">点一下直接记，保存后可在下方回看</span>
+        </div>
+        <QuickBar />
+        <QuickResume />
+      </section>
 
       {/* 8 个筛选项在 360px 下换成两行，不做横滚：横滚右侧会切掉半个芯片，
           且没有滑动指示，看着像渲染坏了。 */}
@@ -85,52 +134,66 @@ export function Timeline() {
 
       <div className="section">
         <SectionHead title="事件" sub={all.length ? `${all.length} 条 · 记错了左滑撤销` : '还没有记录'} />
-        <div className="card card--flush">
-          {all.length ? (
-            <div className="tl">
-              {all.slice(0, 80).map(function (e) {
-                const name = eventTitle(e);
-                /* 撤销是两段式（第一下只亮成「确认撤销」），划开后才够得着；
-                   行尾不再常驻按钮，名字和日期不再被挤窄 */
-                return (
-                  <SwipeRow
-                    key={e.id}
-                    className="tl__item"
-                    open={swiped === e.id}
-                    onOpenChange={function (next) {
-                      setSwiped(next ? e.id : null);
-                    }}
-                    actions={
-                      <UndoBtn
-                        className="swipe__act"
-                        label={name}
-                        onUndo={function () {
-                          setSwiped(null);
-                          void deleteEvent(e.id);
-                        }}
-                      />
-                    }
-                  >
-                    <span className="tl__rail" />
-                    <span className={'tl__dot ' + (e.type === 'node_done' ? 'tl__dot--done' : 'tl__dot--active')} />
-                    <div className="tl__body">
-                      <div className="tl__head">
-                        <span className="tl__name">{name}</span>
-                      </div>
-                      <div className="tl__when">
-                        {fmtCN(ymdOf(e.at))}
-                        {hhmmOf(e.at) ? ' ' + hhmmOf(e.at) : ''} · {relDays(ymdOf(e.at), s.today)} ·{' '}
-                        {e.source === 'seed' ? '演示数据' : '本人录入'}
-                      </div>
-                    </div>
-                  </SwipeRow>
-                );
-              })}
-            </div>
-          ) : (
+        {groups.length ? (
+          groups.map(function (grp) {
+            return (
+              <div className="tl-group" key={grp.date} data-tl-date={grp.date}>
+                <div className="tl-group__date">
+                  <span>{fmtCN(grp.date)}</span>
+                  <small>
+                    {relDays(grp.date, s.today)} · {grp.items.length} 条
+                  </small>
+                </div>
+                <div className="card card--flush">
+                  <div className="tl">
+                    {grp.items.map(function (e) {
+                      const name = eventTitle(e);
+                      /* 撤销是两段式（第一下只亮成「确认撤销」），划开后才够得着；
+                         行尾不再常驻按钮，名字和日期不再被挤窄 */
+                      return (
+                        <SwipeRow
+                          key={e.id}
+                          className="tl__item"
+                          open={swiped === e.id}
+                          onOpenChange={function (next) {
+                            setSwiped(next ? e.id : null);
+                          }}
+                          actions={
+                            <UndoBtn
+                              className="swipe__act"
+                              label={name}
+                              onUndo={function () {
+                                setSwiped(null);
+                                void deleteEvent(e.id);
+                              }}
+                            />
+                          }
+                        >
+                          <span className="tl__rail" />
+                          <span className={'tl__dot ' + (e.type === 'node_done' ? 'tl__dot--done' : 'tl__dot--active')} />
+                          <div className="tl__body">
+                            <div className="tl__head">
+                              <span className="tl__name">{name}</span>
+                            </div>
+                            <div className="tl__when">
+                              {fmtCN(ymdOf(e.at))}
+                              {hhmmOf(e.at) ? ' ' + hhmmOf(e.at) : ''} · {relDays(ymdOf(e.at), s.today)} ·{' '}
+                              {e.source === 'seed' ? '演示数据' : '本人录入'}
+                            </div>
+                          </div>
+                        </SwipeRow>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          <div className="card card--flush">
             <div className="empty">这个筛选下还没有记录。</div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <Disclaimer />
@@ -147,15 +210,17 @@ export function Timeline() {
             <label className="field__label" htmlFor="todo-date">日期</label>
             <input id="todo-date" className="input" type="date" value={when} onChange={(e) => setWhen(e.target.value)} />
           </div>
+          {err ? (
+            <div className="note note--danger" role="alert">
+              <Icon name="alert" />
+              <span>{err}</span>
+            </div>
+          ) : null}
           <button
             className="btn btn--primary btn--block"
             type="button"
-            disabled={!title.trim()}
-            onClick={async () => {
-              await addEvent('todo', { title: title.trim() }, when);
-              setTitle('');
-              setOpen(false);
-            }}
+            disabled={!title.trim() || busy}
+            onClick={saveTodo}
           >
             保存
           </button>

@@ -450,15 +450,28 @@ try {
     homeOn2.slice(0, 3).join(',')
   );
 
-  /* ---------- 6. 桌面侧栏：分组内最近用过的排在组内最前 ---------- */
+  /* ---------- 6. 桌面侧栏：常用工具里最近用过的排在最前（2026-12-18 暖橙改版） ----------
+     旧断言验证「侧栏新生儿 / 月子 / 故事分组内最近用过的排最前」。
+     改版后桌面侧栏只保留 工作台 + 常用工具（按阶段 3 项） + 就医红线，不再列新生儿/月子/故事组；
+     「最近使用优先」在侧栏的落点改为常用工具这 3 项，完整 45 项的最近使用前置仍在
+     「全部功能」弹层与「功能中心」顶部（上面第 5 节已验）。这里验证常用工具的排序：
+     当前是孕周默认档案，常用工具原顺序为 孕期记录 / 选品清单 / 今天，最近看过「故事」后
+     「今天」应前置，另外两项保持原相对顺序。 */
   await owner.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
   await sleep(420);
-  const sideNb = await sideGroup(owner, '新生儿');
-  const sideMeal = await sideGroup(owner, '月子');
-  const sideStory = await sideGroup(owner, '故事');
-  check('桌面侧栏新生儿组：喂养 / 尿与便 前置', sideNb.slice(0, 2).join(',') === '喂养,尿与便', sideNb.slice(0, 4).join(','));
-  check('桌面侧栏月子组：全期计划前置', sideMeal[0] === '全期计划', sideMeal.slice(0, 3).join(','));
-  check('桌面侧栏故事组：全部故事前置', sideStory[0] === '全部故事', sideStory.slice(0, 4).join(','));
+  const sideTools = await sideGroup(owner, '常用工具');
+  check('桌面侧栏常用工具：最近看过的「今天」前置', sideTools.slice(0, 1).join(',') === '今天', sideTools.join(','));
+  check(
+    '桌面侧栏常用工具其余两项保持原顺序（孕期记录 → 选品清单）',
+    sideTools.slice(1).join(',') === '孕期记录,选品清单',
+    sideTools.join(',')
+  );
+  const sideShape = await owner.evaluate(function () {
+    return Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (g) {
+      return String(g.innerText || '').trim();
+    });
+  });
+  check('桌面侧栏保持改版后的短结构（工作台 / 常用工具 + 就医红线）', sideShape.join('/') === '工作台/常用工具' && (await owner.$('.sidebar__item--red')) !== null, sideShape.join('/'));
   const deskOverflow = await owner.evaluate(function () {
     return { docW: document.documentElement.scrollWidth, vw: window.innerWidth };
   });

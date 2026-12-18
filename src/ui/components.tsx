@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from './icons';
 // 循环引用（components ⇄ preview）是安全的：两边都只在渲染期调用函数声明，模块初始化期不互相取值
 import { PreviewChip } from './preview';
@@ -9,9 +9,10 @@ import { copyToClipboard } from '../lib/clipboard';
 import { brandFor, useApp, recentFirstFor, recentIdsFor } from '../data/store';
 import { BrandMark, BrandName } from './brand';
 import { applyRecent } from '../lib/layout/recent';
-import { LAYOUT_GROUPS, NAV_CATALOG, navItemOf, type LayoutGroup } from '../lib/layout/core';
+import { NAV_CATALOG, moduleOf, navItemOf } from '../lib/layout/core';
 import { roleLabel } from '../data/auth';
 import { useLayout } from './layout-hook';
+import { stageFor } from '../lib/layout/stage';
 
 export const DISCLAIMER = '本工具仅作记录与科普参考，不构成医疗建议；任何异常请以来院面诊为准。';
 
@@ -179,6 +180,29 @@ export function Sheet({
   );
   const [calm, setCalm] = useState(calmRef.current);
 
+  /* 桌面端（>=900）弹层是右侧整高抽屉：位移改走 X 轴，也不再支持往下拖关闭
+     （鼠标拖动是误触，触屏在桌面上也没必要把整高抽屉往下拖）。 */
+  const wideRef = useRef(
+    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 900px)').matches : false
+  );
+  const [wide, setWide] = useState(wideRef.current);
+
+  useEffect(function () {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 900px)');
+    function sync() {
+      wideRef.current = mq.matches;
+      setWide(mq.matches);
+    }
+    sync();
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+    else mq.addListener(sync);
+    return function () {
+      if (mq.removeEventListener) mq.removeEventListener('change', sync);
+      else mq.removeListener(sync);
+    };
+  }, []);
+
   useEffect(function () {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -233,7 +257,7 @@ export function Sheet({
   );
 
   function grabStart(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.pointerType === 'mouse') return;
+    if (wideRef.current || e.pointerType === 'mouse') return;
     if (grab.current.on) return;
     const panel = dialogRef.current;
     const h = panel ? panel.getBoundingClientRect().height : 0;
@@ -312,9 +336,13 @@ export function Sheet({
      退场滑出屏幕，其余滑到 0。混用百分比与 px 在两个值之间切换会闪一下。 */
   const shift = dragging
     ? 'translateY(' + Math.round(dragY) + 'px)'
-    : leaving || !entered
-      ? 'translateY(100%)'
-      : 'translateY(0px)';
+    : wide
+      ? leaving || !entered
+        ? 'translateX(100%)'
+        : 'translateX(0px)'
+      : leaving || !entered
+        ? 'translateY(100%)'
+        : 'translateY(0px)';
   /* 这里是内联的 transition，样式表里的 @media 降级压不住它（同优先级下内联赢），
      所以「减弱动态效果」必须在 JS 里就把时长去掉 —— 只写 CSS 那条规则是空的。 */
   const move = calm
@@ -671,43 +699,6 @@ export const STORY_TABS = [
   { key: 'story-picture', label: '有声绘本', icon: 'bell', path: '/story/picture' },
 ];
 
-const SIDE_EXTRA = [
-  // 功能介绍：既是游客的落地页，也是登录用户「推荐给朋友」时发的链接
-  { key: 'tour', label: '功能介绍', icon: 'book', path: '/tour' },
-  // 指标参考：产检节点详情里的「指标参考」是它的深链入口，这里给一个平级入口，
-  // 免得只有点开某个节点才找得到（孕晚期常要反复对同一组数）。
-  { key: 'metrics', label: '指标参考', icon: 'activity', path: '/metrics' },
-  { key: 'news', label: '母婴资讯', icon: 'rss', path: '/news' },
-  { key: 'sources', label: '权威来源', icon: 'shield', path: '/sources' },
-  // 与「新生儿 · 就医红线」区分：这里是孕期/产褥/新生儿三域汇总页
-  { key: 'redflags', label: '全站红线', icon: 'alert', path: '/redflags' },
-];
-
-/**
- * 侧栏分组：分组名与 core.ts 的 LAYOUT_GROUPS 一致，分组先后按布局配置的 groupOrder
- * （工作台固定最前，其余 10 组可拖动调整）；组内各项按用户的显隐/排序配置过滤。
- * 「工作台」固定 4 项（首页/记录/功能/我的），不参与逐项配置；底栏槽位另在配置页选。
- */
-type SideItem = { key: string; label: string; icon: string; path: string };
-const SIDE_GROUP_ITEMS: Record<LayoutGroup, SideItem[]> = {
-  work: NAV_ITEMS,
-  daily: DAILY_TABS,
-  birth: BIRTH_TABS,
-  nb: NB_TABS,
-  meal: MEAL_TABS,
-  growth: GROWTH_TABS,
-  pick: PICK_TABS,
-  story: STORY_TABS,
-  name: NAME_TABS,
-  coop: COOP_TABS,
-  extra: SIDE_EXTRA,
-};
-const SIDE_GROUP_FIXED: Record<string, boolean> = { work: true };
-const SIDE_GROUP_TITLE: Record<string, string> = {};
-LAYOUT_GROUPS.forEach(function (g) {
-  SIDE_GROUP_TITLE[g.key] = g.title;
-});
-
 /**
  * 模块内子导航。移动端隐藏侧边栏，子页之间必须有一条可切换的条，
  * 否则从「今日」进入「喂养」后无法回到同模块其他页（只能靠浏览器后退）。
@@ -789,7 +780,7 @@ export function TabBar({ current, onGo }: { current: string; onGo: (path: string
 
 /** PC 主控台侧边导航：移动端隐藏，桌面端替代底部 Tab。 */
 export function Sidebar({
-  current,
+  current: _current,
   path,
   onGo,
 }: {
@@ -806,6 +797,24 @@ export function Sidebar({
   const view = useLayout();
   const recentIds = recentIdsFor(app);
   const recentOn = recentFirstFor(app);
+  const stage = stageFor(app.profile, app.today, app.realToday, app.previewDate);
+  /* 常用工具按阶段给 3 项（沿用原型的阶段取舍），再经过同一份布局视图过滤显隐、
+     按个人/家庭排序，并在开启「最近使用优先」时把最近用过的排前面。 */
+  const toolIds: Record<string, string[]> = {
+    pregnancy: ['log', 'pick', 'story'],
+    postpartum: ['birth', 'meal', 'nb'],
+    infant: ['growth', 'nb', 'story'],
+  };
+  const toolDefs = (toolIds[stage] || toolIds.pregnancy)
+    .map(function (id) {
+      const m = moduleOf(id);
+      return m ? { key: m.id, label: m.label, icon: m.icon, path: m.path } : null;
+    })
+    .filter(function (x): x is { key: string; label: string; icon: string; path: string } {
+      return Boolean(x);
+    });
+  const tools = applyRecent(view.arrange(toolDefs), recentIds, recentOn);
+
   return (
     <aside className="sidebar" aria-label="侧边导航">
       <div className="sidebar__brand">
@@ -816,36 +825,59 @@ export function Sidebar({
         </div>
       </div>
 
-      {view.groupOrder.map(function (gk) {
-        // 工作台（4 个主栏目）固定；其余分组按配置顺序渲染，组内按显隐/排序过滤，开启最近使用优先后组内常用项前置
-        const fixed = Boolean(SIDE_GROUP_FIXED[gk]);
-        const baseItems = SIDE_GROUP_ITEMS[gk] || [];
-        const items = fixed ? baseItems : applyRecent(view.arrange(baseItems), recentIds, recentOn);
-        if (!items.length) return null;
-        const title = SIDE_GROUP_TITLE[gk] || gk;
-        return (
-          <Fragment key={gk}>
-            <div className="sidebar__group" data-side-group={gk}>{title}</div>
-            <nav className="sidebar__nav">
-              {items.map(function (t) {
-                const on = fixed ? current === t.key : basePath === t.path;
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
-                    onClick={() => onGo(t.path)}
-                    aria-current={on ? 'page' : undefined}
-                  >
-                    <Icon name={t.icon} size={19} />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </Fragment>
-        );
-      })}
+      <div className="sidebar__group" data-side-group="work">工作台</div>
+      <nav className="sidebar__nav" aria-label="主导航">
+        {NAV_ITEMS.map(function (t) {
+          const on = basePath === t.path || (t.path === '/' && basePath === '/');
+          return (
+            <button
+              key={t.key}
+              type="button"
+              className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
+              data-side-id={t.key}
+              onClick={() => onGo(t.path)}
+              aria-current={on ? 'page' : undefined}
+            >
+              <Icon name={t.icon} size={19} />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {tools.length ? (
+        <>
+          <div className="sidebar__group sidebar__group--tools" data-side-group="tools">常用工具</div>
+          <nav className="sidebar__nav sidebar__nav--tools" aria-label="常用工具">
+            {tools.map(function (t) {
+              const on = basePath === t.path;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={'sidebar__item' + (on ? ' sidebar__item--on' : '')}
+                  data-side-id={t.key}
+                  onClick={() => onGo(t.path)}
+                  aria-current={on ? 'page' : undefined}
+                >
+                  <Icon name={t.icon} size={19} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      ) : null}
+
+      <button
+        className="sidebar__item sidebar__item--red"
+        type="button"
+        data-side-red="1"
+        onClick={() => onGo('/redflags')}
+      >
+        <Icon name="shield" size={19} />
+        <span>就医红线</span>
+      </button>
 
       <div className="sidebar__foot">
         <div className="sidebar__foot-title">

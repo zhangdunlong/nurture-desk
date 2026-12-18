@@ -14,7 +14,9 @@
  *    并全程标注 `demo`，避免把预演的日龄当成真实记录。
  */
 import { addDays, diffDays } from '../date';
+import { gestationOf } from '../derive';
 import { ageLabel, monthAgeOf, type MonthAge } from '../growth/core';
+import type { Profile } from '../../data/db';
 
 export type HomePhaseKind = 'pregnancy' | 'postpartum' | 'infant';
 
@@ -137,6 +139,47 @@ export function homePhase(input: HomePhaseInput): HomePhase {
     label: '婴儿期 · ' + ageLabel(age),
     note: '出生第 ' + age.totalDays + ' 天 · 出生日 ' + bornAt.replace(/-/g, '.') + tail,
   };
+}
+
+/** 当前宝宝的真实出生日：与 store 的 birthOf 同口径（多宝取 activeBaby，单宝宝走 nbBirth，最后兜底分娩记录）。 */
+export function realBornAtOfProfile(p: Profile): string {
+  const list = p.babies;
+  let active: { birth?: { bornAt?: string } } | null = null;
+  if (list && list.length) {
+    const id = p.activeBabyId || list[0].id;
+    active = list[0];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) {
+        active = list[i];
+        break;
+      }
+    }
+  }
+  const b = active ? active.birth && active.birth.bornAt : p.nbBirth && p.nbBirth.bornAt;
+  const v = ymd(b) || ymd(p.birth && p.birth.at);
+  return v;
+}
+
+/**
+ * 首页 / 快捷记录 / 时间轴共用的阶段判定：直接吃 store 的 profile + 日期，
+ * 统一走 `homePhase`，不要在页面里各拼一套 bornAt / edd。
+ */
+export function homePhaseOfProfile(
+  profile: Profile,
+  today: string,
+  realToday: string,
+  previewDate?: string | null
+): HomePhase {
+  const born = realBornAtOfProfile(profile);
+  let edd = '';
+  if (!born && /^\d{4}-\d{2}-\d{2}$/.test(profile.lmp || '')) {
+    try {
+      edd = gestationOf(profile, realToday || today).edd || '';
+    } catch {
+      edd = '';
+    }
+  }
+  return homePhase({ bornAt: born, edd: edd, today: today, previewDate: previewDate || null });
 }
 
 /** 42 天复查窗口的人话（首页只用来做一行提示，详细卡片在分娩产褥页） */

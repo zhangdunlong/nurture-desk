@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { addEvent, deleteEvent, eventsOf, updateProfile, useApp } from '../data/store';
 import { SectionHead, Sheet, SourceChip, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
+import { toastSaved } from '../ui/toast';
 import { LineChart } from '../ui/Chart';
 import { fmtCN } from '../lib/date';
 import { gestationOf } from '../lib/derive';
@@ -294,7 +295,7 @@ function formTitle(kind: Kind): string {
   return '记一次体重';
 }
 
-function MetricForm({ kind, onDone }: { kind: Kind; onDone: () => void }) {
+export function MetricForm({ kind, onDone }: { kind: Kind; onDone: () => void }) {
   const s = useApp();
   const [date, setDate] = useState(s.realToday);
   const [a, setA] = useState('');
@@ -332,25 +333,45 @@ function MetricForm({ kind, onDone }: { kind: Kind; onDone: () => void }) {
     return bad ? '血糖常见 3.5–11 mmol/L，现在这个数超出范围，确认一下小数点。' : '';
   })();
 
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
   async function save(): Promise<void> {
-    if (!canSave) return;
-    if (kind === 'weight') {
-      const patch: { preWeightKg?: number; heightCm?: number } = {};
-      if (np !== null && plausible('preWeight', np)) patch.preWeightKg = np;
-      if (nh !== null && plausible('height', nh)) patch.heightCm = nh;
-      if (Object.keys(patch).length) await updateProfile(patch);
-      await addEvent('metric', { kind: 'weight', value: na }, date);
-    } else if (kind === 'bp') {
-      await addEvent('metric', { kind: 'bp', sys: na, dia: nb }, date);
-    } else {
-      /* value 留给空腹：老图表、事件流都按 value 读，OGTT 另外两项走 f1h / f2h。 */
-      const payload: Record<string, unknown> = { kind: 'glucose' };
-      if (na !== null) payload.value = na;
-      if (nb !== null) payload.f1h = nb;
-      if (nc !== null) payload.f2h = nc;
-      await addEvent('metric', payload, date);
+    if (!canSave || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      let ev;
+      if (kind === 'weight') {
+        const patch: { preWeightKg?: number; heightCm?: number } = {};
+        if (np !== null && plausible('preWeight', np)) patch.preWeightKg = np;
+        if (nh !== null && plausible('height', nh)) patch.heightCm = nh;
+        if (Object.keys(patch).length) await updateProfile(patch);
+        ev = await addEvent('metric', { kind: 'weight', value: na }, date);
+      } else if (kind === 'bp') {
+        ev = await addEvent('metric', { kind: 'bp', sys: na, dia: nb }, date);
+      } else {
+        /* value 留给空腹：老图表、事件流都按 value 读，OGTT 另外两项走 f1h / f2h。 */
+        const payload: Record<string, unknown> = { kind: 'glucose' };
+        if (na !== null) payload.value = na;
+        if (nb !== null) payload.f1h = nb;
+        if (nc !== null) payload.f2h = nc;
+        ev = await addEvent('metric', payload, date);
+      }
+      if (!ev.id) {
+        setErr('当前账号是只读成员或尚未登录，记录没有保存。');
+        return;
+      }
+      onDone();
+      if (kind === 'weight') toastSaved('体重 · ' + na + ' kg', ev.id);
+      else if (kind === 'bp') toastSaved('血压 · ' + na + '/' + nb + ' mmHg', ev.id);
+      else toastSaved('血糖记录', ev.id);
+    } catch (e) {
+      void e;
+      setErr('保存没有成功，输入还在，请再试一次。');
+    } finally {
+      setBusy(false);
     }
-    onDone();
   }
 
   return (
@@ -503,7 +524,13 @@ function MetricForm({ kind, onDone }: { kind: Kind; onDone: () => void }) {
         </span>
       </div>
 
-      <button className="btn btn--primary btn--block" type="button" disabled={!canSave} onClick={save}>
+      {err ? (
+        <div className="note note--danger" role="alert">
+          <Icon name="alert" />
+          <span>{err}</span>
+        </div>
+      ) : null}
+      <button className="btn btn--primary btn--block" type="button" disabled={!canSave || busy} onClick={save}>
         保存
       </button>
       <div className="note">

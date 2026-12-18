@@ -140,20 +140,44 @@ for (const h of HOSTS) {
 
   if (got.state === 'home-baby') {
     await sleep(600);
-    const home = await page.evaluate(function () {
+    /* 2026-12-18 暖橙改版：首页孕期卡收成摘要行（宝宝这一周 · 孕 N 周 ≈ 物品 · 身长 · 体重），
+       物品插图与身长/体重的完整数值在点开的「宝宝这一周」面板里。
+       所以这里改成：先验摘要行有真实的孕周/物品/身长/体重，再点开面板验插图与身长数值。 */
+    const summary = await page.evaluate(function () {
       const b = document.querySelector('[data-babynow]');
-      const svg = b ? b.querySelector('.babynow__hero .iart svg') : null;
-      const len = b ? b.querySelector('[data-baby-len]') : null;
+      const all = b ? b.querySelector('[data-baby-all]') : null;
+      return {
+        text: all ? String(all.innerText || '').replace(/\s+/g, ' ').trim() : '',
+        bar: b ? !!b.querySelector('[data-preg-progress] .track i') : false,
+      };
+    });
+    const sm = summary.text.match(/宝宝这一周.*?≈\s*(.+?)\s*·\s*([\d.]+\s*cm)\s*·\s*(.+)$/);
+    check(
+      h.host + ' 首页孕期卡有进度条与摘要（物品 · 身长 · 体重）',
+      summary.bar && /孕 \d+ 周/.test(summary.text) && !!sm,
+      summary.text.slice(0, 60)
+    );
+    await page.evaluate(function () {
+      const all = document.querySelector('[data-baby-all]');
+      if (all) all.click();
+    });
+    await sleep(700);
+    const home = await page.evaluate(function () {
+      const sheet = document.querySelector('[data-sheet="1"]');
+      const svg = sheet ? sheet.querySelector('.iart svg') : null;
+      const len = sheet ? sheet.querySelector('[data-baby-len]') : null;
       return {
         art: !!svg,
         shapes: svg ? svg.children.length : 0,
         len: len ? String(len.innerText).trim() : '',
-        week: b ? String((b.querySelector('.babynow__week') || {}).innerText || '').trim() : '',
+        week: sheet ? String((sheet.querySelector('.babynow__week') || {}).innerText || '').trim() : '',
       };
     });
     check(h.host + ' 物品插图在线上（有图形）', home.art && home.shapes >= 3, home.week + ' · ' + home.shapes + ' 个图形');
     check(h.host + ' 身长是真实数字', /cm$/.test(home.len), home.len);
     await page.screenshot({ path: OUT + 'live-' + h.tag + '-home.png' });
+    await page.keyboard.press('Escape');
+    await sleep(450);
 
     await page.evaluate(function () {
       window.location.hash = '#/tour';

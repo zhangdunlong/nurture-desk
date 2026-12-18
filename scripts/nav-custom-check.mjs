@@ -546,13 +546,14 @@ try {
     return {
       count: count ? String(count.innerText).replace(/\s+/g, ' ').trim() : '',
       countKind: count ? count.getAttribute('data-func-count') : '',
-      ids: root ? Array.prototype.slice.call(root.querySelectorAll('.layout-all__item')).map(function (b) { return b.getAttribute('data-all-id'); }) : [],
+      ids: root ? Array.prototype.slice.call(root.querySelectorAll('.layout-all__item')).map(function (b) { return b.getAttribute('data-all-id'); }).filter(Boolean) : [],
+      quick: root ? Array.prototype.slice.call(root.querySelectorAll('.layout-all__item--quick')).map(function (b) { return b.getAttribute('data-func-quick'); }) : [],
       recent: root ? root.querySelectorAll('[data-recent-group]').length : 0,
     };
   });
   check(
-    '功能中心搜索「喂养」：匹配 2 项（nb / nb-feed），搜索态不显示最近使用',
-    fc1.count === '匹配 2 项' && fc1.countKind === 'match' && fc1.ids.join(',') === 'nb,nb-feed' && fc1.recent === 0,
+    '功能中心搜索「喂养」：模块匹配 2 项（nb / nb-feed）+ 直接记录「喂养」快捷面板，搜索态不显示最近使用',
+    fc1.count === '匹配 2 项' && fc1.countKind === 'match' && fc1.ids.join(',') === 'nb,nb-feed' && fc1.quick.join(',') === 'feed' && fc1.recent === 0,
     JSON.stringify(fc1)
   );
   await setInput(pageA, '[data-func-search]', 'zzz不存在');

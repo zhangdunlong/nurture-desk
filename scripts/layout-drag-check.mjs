@@ -372,7 +372,12 @@ try {
   const g3 = await groupOrder();
   check('刷新后分组顺序仍在', g3.join(',') === 'daily,nb,birth,extra,meal,growth,pick,story,name,coop', g3.join(','));
 
-  /* ---------- 7. 桌面侧栏跟随分组顺序 ---------- */
+  /* ---------- 7. 桌面侧栏与功能中心跟随分组顺序（2026-12-18 暖橙改版） ----------
+     旧断言要求桌面侧栏把 11 个大分类按拖动后的顺序全列出来。
+     改版后侧栏固定为 工作台 + 常用工具 + 就医红线，不再承载大分类顺序；
+     大分类顺序的统一落点变成「功能中心」的分组列表。这里分别验证：
+       1) 桌面侧栏确实是新的短结构（不再随分组重排）；
+       2) 功能中心的分组顺序与拖动后的配置一致，且 11 组都在。 */
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
   await open('/');
   const side = await page.$$eval('.sidebar__group', function (els) {
@@ -380,8 +385,15 @@ try {
       return String(e.innerText).trim();
     });
   });
-  const expectSide = ['工作台', '记录与知识', '新生儿', '分娩与产褥', '参考与支持', '月子', '婴儿成长', '准备与采购', '故事 · 睡前', '取名 · 民俗', '账号与协作'];
-  check('桌面侧栏分组顺序跟随配置（工作台固定最前）', side.join('/') === expectSide.join('/'), side.join('/'));
+  check('桌面侧栏不随大分类重排（固定 工作台 / 常用工具 + 就医红线）', side.join('/') === '工作台/常用工具' && (await page.$('.sidebar__item--red')) !== null, side.join('/'));
+  await open('/func');
+  const funcOrder = await page.$$eval('[data-func-center] [data-all-group]', function (els) {
+    return els.map(function (e) {
+      return e.getAttribute('data-all-group');
+    });
+  });
+  const expectSide = ['work', 'daily', 'nb', 'birth', 'extra', 'meal', 'growth', 'pick', 'story', 'name', 'coop'];
+  check('功能中心分组顺序跟随拖动配置（工作台固定最前、共 11 组）', funcOrder.join(',') === expectSide.join(','), funcOrder.join(','));
   await page.screenshot({ path: OUT + 'layout-drag-sidebar.png', fullPage: false });
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 

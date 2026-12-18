@@ -753,3 +753,349 @@
     line-height: 1.45;
   }
 }
+
+/* ============================================================
+   2026-12-18 暖橙改版：紧凑阶段概览卡（孕期 / 产褥期 / 婴儿期）
+   ------------------------------------------------------------
+   原「孕期大卡 + 宝宝这一周」合并为一张约 210px 的卡：
+     · 左侧（整宽）阶段标签 + 大号周数/天数 + 预产期 + 进度条
+     · 右侧内联橙瓣小兔插画（装饰、不挡点击）
+     · 底部整行「宝宝这一周」打开完整面板（37 行全孕周表仍在面板里）
+   旧 .preg__* / .hero--preg .hero__cta 规则不再命中新 DOM，保留不删（旧测试钩子无引用）。
+   ============================================================ */
+
+.hero-wrap {
+  min-width: 0;
+}
+
+.page--home .hero--preg,
+.page--home .hero--compact {
+  position: relative;
+  display: block;
+  grid-template-columns: none;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 24px 26px 0;
+  border: 1px solid rgba(var(--primary-rgb), 0.14);
+  border-radius: 23px;
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    118deg,
+    rgba(var(--primary-rgb), 0.16) 0%,
+    rgba(var(--primary-rgb), 0.05) 60%,
+    rgba(var(--primary-rgb), 0.14) 100%
+  );
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+}
+
+.page--home .hero--preg .hero__art,
+.page--home .hero--compact .hero__art {
+  position: absolute;
+  right: 1%;
+  top: 0;
+  z-index: 0;
+  width: 45%;
+  height: 83%;
+  pointer-events: none;
+}
+
+.page--home .hero--preg .hero__copy,
+.page--home .hero--compact .hero__copy,
+.page--home .hero--preg .hero__more,
+.page--home .hero--compact .hero__more,
+.page--home .hero--preg .weeknote,
+.page--home .hero--compact .weeknote {
+  position: relative;
+  z-index: 1;
+}
+
+.hero--preg .hero__label,
+.hero--compact .hero__label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  line-height: 1.4;
+}
+
+.hero__dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.hero--preg .hero__big,
+.hero--compact .hero__big {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: 9px 0 10px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.22;
+  color: var(--text);
+}
+
+.hero--preg .hero__big strong,
+.hero--compact .hero__big strong {
+  margin-right: 4px;
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -1.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero--preg .hero__big-u,
+.hero--compact .hero__big-u {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.hero--preg .hero__big-s,
+.hero--compact .hero__big-s {
+  margin-left: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.hero__pill {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hero--preg .hero__sub,
+.hero--compact .hero__sub {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.hero__sub strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 进度条（原进度环 → 原型进度条）：宽度保留原型 52%，数字贴在右侧 */
+.progress {
+  display: flex;
+  align-items: center;
+  width: 52%;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.progress .track {
+  flex: 1 1 auto;
+  height: 7px;
+  margin-right: 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+}
+
+.progress .track i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--accent), var(--primary));
+  transition: width 0.55s ease;
+}
+
+.progress__val {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 底部整行「宝宝这一周」入口（孕期）/ 阶段行动（产褥期、婴儿期） */
+.page--home .hero .hero__more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 55px;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid rgba(var(--primary-rgb), 0.16);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.page--home .hero .hero__more:active {
+  background: rgba(var(--primary-rgb), 0.06);
+}
+
+.hero__more-k {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.hero__more-k .babynow__week {
+  margin-left: 8px;
+}
+
+.hero__more-facts {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.hero__more > svg {
+  flex: none;
+  margin-left: 6px;
+  color: var(--text-3);
+}
+
+/* 参考值提醒：桌面收在弹层里，手机卡片底部保留一行 */
+.weeknote {
+  display: none;
+}
+
+/* 手机（<900）：紧凑重排，整卡约 210px */
+@media (max-width: 899px) {
+  .page--home .hero--preg,
+  .page--home .hero--compact {
+    padding: 15px 17px 0;
+    border-radius: 21px;
+  }
+
+  .page--home .hero--preg .hero__art,
+  .page--home .hero--compact .hero__art {
+    right: 0;
+    top: -2%;
+    width: 41%;
+    height: 79%;
+  }
+
+  .hero--preg .hero__label,
+  .hero--compact .hero__label {
+    font-size: 12px;
+    letter-spacing: 0.05em;
+  }
+
+  .hero__dot {
+    width: 5px;
+    height: 5px;
+    margin-right: 5px;
+  }
+
+  .hero--preg .hero__big,
+  .hero--compact .hero__big {
+    margin: 4px 0 5px;
+    font-size: 16px;
+  }
+
+  .hero--preg .hero__big strong,
+  .hero--compact .hero__big strong {
+    font-size: 36px;
+    letter-spacing: -1px;
+    margin-right: 4px;
+  }
+
+  .hero--preg .hero__big-u,
+  .hero--compact .hero__big-u {
+    font-size: 16px;
+  }
+
+  .hero--preg .hero__big-s,
+  .hero--compact .hero__big-s {
+    margin-left: 8px;
+    font-size: 12px;
+  }
+
+  .hero__pill {
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  .hero--preg .hero__sub,
+  .hero--compact .hero__sub {
+    font-size: 12px;
+  }
+
+  .progress {
+    height: 26px;
+    font-size: 12px;
+  }
+
+  .progress .track {
+    height: 6px;
+    margin-right: 8px;
+    border-radius: 3px;
+  }
+
+  .progress .track i {
+    border-radius: 3px;
+  }
+
+  .page--home .hero .hero__more {
+    min-height: 46px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .hero__more-facts {
+    font-size: 12px;
+  }
+
+  .weeknote {
+    display: block;
+    margin-top: -4px;
+    padding-bottom: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+}
+
+@media (max-width: 365px) {
+  .page--home .hero--preg,
+  .page--home .hero--compact {
+    padding: 14px 13px 0;
+  }
+
+  .page--home .hero--preg .hero__art,
+  .page--home .hero--compact .hero__art {
+    width: 38%;
+  }
+
+  .hero--preg .hero__big strong,
+  .hero--compact .hero__big strong {
+    font-size: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress .track i {
+    transition: none;
+  }
+}

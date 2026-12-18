@@ -389,56 +389,61 @@ try {
   });
   check('「我的」入口副标题显示已隐藏 1 项', meSub.indexOf('当前模板：通用') >= 0 && meSub.indexOf('已隐藏 1 项') >= 0, meSub.slice(0, 60));
 
-  /* ---------- 9. 桌面侧栏 ---------- */
+  /* ---------- 9. 桌面侧栏（2026-12-18 暖橙改版：短侧栏 + 功能中心承载全部分组） ----------
+     旧断言验证「侧栏镜像 10/11 个布局分组、故事组在侧栏内换位、隐藏入口所在分组整体收起」。
+     改版后桌面侧栏只保留 工作台 4 项 + 常用工具 3 项 + 就医红线，分组不再常驻侧栏，
+     谈「侧栏里整组消失 / 故事组在侧栏内的顺序」已无从谈起。这些偏好没有失效，只是换了落地处：
+       1) 侧栏本身不再是长分组列表（2 个分组头、工作台 4 项、常用工具 3 项 + 红线）；
+       2) 隐藏的「八字取名」不在常用工具里，也不出现在 功能中心 以外的侧栏里；
+       3) 故事组内换位仍按配置生效 —— 改到「功能中心」的故事分组里逐项核对顺序；
+       4) 「取名 · 民俗」分组在功能中心仍可整组看到（隐藏项标「已隐藏」），入口没有被删。 */
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
   await open('/');
   const desk = await page.evaluate(function () {
-    const out = [];
-    const groups = Array.prototype.slice.call(document.querySelectorAll('.sidebar__group'));
-    groups.forEach(function (g) {
-      const nav = g.nextElementSibling;
-      const items = nav && nav.className.indexOf('sidebar__nav') >= 0 ? Array.prototype.slice.call(nav.querySelectorAll('.sidebar__item')).map(function (b) { return String(b.innerText).trim(); }) : [];
-      out.push({ title: String(g.innerText).trim(), items: items });
+    const groups = Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (g) {
+      return String(g.innerText).trim();
     });
-    const story = out.filter(function (g) { return g.title.indexOf('故事') >= 0; })[0];
-    let storyOrder = [];
-    if (story) {
-      const kids = Array.prototype.slice.call(document.querySelectorAll('.sidebar__item')).filter(function (b) {
-        return ['故事', '故事集', '我的收藏', '看图讲故事'].indexOf(String(b.innerText).trim()) >= 0;
-      });
-      storyOrder = kids.map(function (b) { return String(b.innerText).trim(); });
-    }
+    const work = Array.prototype.slice.call(document.querySelectorAll('.sidebar__nav[aria-label="主导航"] .sidebar__item')).map(function (b) {
+      return String(b.innerText).trim();
+    });
+    const tools = Array.prototype.slice.call(document.querySelectorAll('.sidebar__nav[aria-label="常用工具"] .sidebar__item')).map(function (b) {
+      return String(b.innerText).trim();
+    });
     return {
-      groups: out.map(function (g) { return g.title; }),
-      count: out.length,
-      storyOrder: storyOrder,
+      groups: groups,
+      work: work,
+      tools: tools,
+      red: !!document.querySelector('.sidebar__item--red'),
       docW: document.documentElement.scrollWidth,
       vw: window.innerWidth,
     };
   });
-  check('桌面侧栏隐藏入口所在分组整体收起（取名 · 民俗）', desk.groups.indexOf('取名 · 民俗') < 0 && desk.count === 10, desk.count + ' 组：' + desk.groups.join('/'));
-  check('桌面侧栏故事分组仍在', desk.groups.indexOf('故事 · 睡前') >= 0);
-  const deskRows = await page.evaluate(function () {
-    const out = [];
-    const groups = Array.prototype.slice.call(document.querySelectorAll('.sidebar__group'));
-    groups.forEach(function (g) {
-      if (String(g.innerText).trim().indexOf('故事') < 0) return;
-      const nav = g.nextElementSibling;
-      if (nav && nav.className.indexOf('sidebar__nav') >= 0) {
-        Array.prototype.slice.call(nav.querySelectorAll('.sidebar__item')).forEach(function (b) {
-          out.push(String(b.innerText).trim());
-        });
-      }
-    });
-    return out;
-  });
   check(
-    '桌面侧栏故事组顺序按调整后排列',
-    deskRows.join(',') === '全部故事,今天,常讲,有声绘本',
-    deskRows.join('/')
+    '桌面侧栏为短结构：工作台 + 常用工具两个分组 + 就医红线',
+    desk.groups.join('/') === '工作台/常用工具' && desk.red,
+    JSON.stringify(desk.groups)
   );
+  check('工作台固定 4 项（首页 / 记录 / 功能 / 我的）', desk.work.join('/') === '首页/记录/功能/我的', desk.work.join('/'));
+  check('常用工具按阶段给 3 项且不含已隐藏的八字取名', desk.tools.length === 3 && desk.tools.indexOf('八字取名') < 0, desk.tools.join('/'));
   check('桌面无横向溢出', desk.docW <= desk.vw + 1, desk.docW + '/' + desk.vw);
   await page.screenshot({ path: OUT + 'layout-desktop-sidebar.png', fullPage: false });
+
+  await open('/func');
+  const fc = await page.evaluate(function () {
+    const story = Array.prototype.slice.call(document.querySelectorAll('[data-all-group="story"] .layout-all__item')).map(function (b) {
+      return b.getAttribute('data-all-id');
+    });
+    const nameItem = document.querySelector('[data-all-group="name"] [data-all-id="name"]');
+    return {
+      groups: document.querySelectorAll('[data-all-group]').length,
+      story: story,
+      nameOff: nameItem ? nameItem.className.indexOf('layout-all__item--off') >= 0 : false,
+      nameTag: nameItem && nameItem.querySelector('.layout-all__tag') ? String(nameItem.querySelector('.layout-all__tag').innerText).trim() : '',
+    };
+  });
+  check('功能中心仍列出 11 个分组（旧侧栏分组全部在此可找）', fc.groups === 11, String(fc.groups));
+  check('故事组内换位在功能中心按配置顺序排列', fc.story.join(',') === 'story-all,story,story-mine,story-picture', fc.story.join(','));
+  check('隐藏的八字取名在功能中心标「已隐藏」', fc.nameOff && fc.nameTag === '已隐藏', JSON.stringify(fc));
 
   /* 收尾：恢复默认，别把设置留给后续脚本 */
   await open('/me');

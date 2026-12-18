@@ -198,24 +198,35 @@ try {
   check('当前格图标切换时弹一下', pop.anim === 'tab-pop' && !noneZero(pop.dur), pop.anim + ' ' + pop.dur);
   check('换页整页入场过渡保持可见节奏', pop.pageAnim === 'fade-up' && parseFloat(pop.pageDur) >= 0.26, pop.pageAnim + ' ' + pop.pageDur);
 
-  /* ============ 2. 首页进度环 ============ */
+  /* ============ 2. 首页进度条（2026-12-18 暖橙改版：进度环 → 原型进度条） ============
+     旧断言量的是 .ring__arc 的 stroke-dasharray/dashoffset。改版按确认稿把进度环换成
+     52% 宽的细进度条（.progress[data-preg-progress] > .track > i），DOM 里不再有圆环。
+     这里改为验证同一件事：宽度有过渡（换周/拨预览时平滑走到新值）、落点与 aria 写的
+     百分比一致、减弱动态时不过渡。 */
   await open('/');
-  const ring = await page.evaluate(function () {
-    const el = document.querySelector('.ring');
-    const arc = el ? el.querySelector('.ring__arc') : null;
-    if (!el || !arc) return null;
-    const cs = getComputedStyle(arc);
-    const c = Number(arc.getAttribute('stroke-dasharray'));
-    const off = Number(arc.getAttribute('stroke-dashoffset'));
-    const m = String(el.getAttribute('aria-label') || '').match(/(\d+)%/);
-    return { transition: cs.transitionDuration, c: c, off: off, pct: m ? Number(m[1]) : -1 };
+  const bar = await page.evaluate(function () {
+    const box = document.querySelector('[data-preg-progress]');
+    const fill = box ? box.querySelector('.track i') : null;
+    if (!box || !fill) return null;
+    const cs = getComputedStyle(fill);
+    const pct = Number(box.getAttribute('data-preg-progress'));
+    const w = parseFloat(fill.style.width || '');
+    const tw = box.querySelector('.track') ? box.querySelector('.track').getBoundingClientRect().width : 0;
+    const fw = fill.getBoundingClientRect().width;
+    const aria = String(box.getAttribute('aria-label') || '');
+    return { transition: cs.transitionDuration, pct: pct, w: w, tw: tw, fw: fw, aria: aria };
   });
-  check('首页进度环有入场过渡', !!ring && ring.c > 0 && !noneZero(ring.transition), ring && ring.transition);
-  const wantOff = ring ? ring.c * (1 - Math.min(1, Math.max(0, ring.pct / 100))) : -1;
+  check('首页进度条有宽度过渡', !!bar && !noneZero(bar.transition), bar && bar.transition);
   check(
-    '进度环落点与百分比一致',
-    !!ring && ring.pct >= 0 && Math.abs(ring.off - wantOff) <= 1.5,
-    ring && 'pct=' + ring.pct + '% off=' + ring.off.toFixed(1) + '/' + ring.c.toFixed(1)
+    '进度条落点与百分比一致（样式宽度 + 实际像素宽度 + aria）',
+    !!bar &&
+      bar.pct >= 0 &&
+      bar.pct <= 100 &&
+      Math.abs(bar.w - bar.pct) < 0.5 &&
+      bar.tw > 0 &&
+      Math.abs(bar.fw - (bar.tw * bar.pct) / 100) <= 1.5 &&
+      bar.aria.indexOf(bar.pct + '%') >= 0,
+    bar && 'pct=' + bar.pct + '% w=' + bar.w + '% px=' + bar.fw.toFixed(1) + '/' + bar.tw.toFixed(1)
   );
 
   /* ============ 3. 花费页：柱条生长 + 总额 pop ============ */
@@ -389,10 +400,12 @@ try {
 
   await open('/');
   const calmHome = await page.evaluate(function () {
-    const arc = document.querySelector('.ring__arc');
+    const fill = document.querySelector('.progress .track i');
     const ind = document.querySelector('.tabbar__ind');
+    const quick = document.querySelector('.quick-action');
     return {
-      arcT: arc ? getComputedStyle(arc).transitionDuration : '',
+      barT: fill ? getComputedStyle(fill).transitionDuration : '',
+      quickT: quick ? getComputedStyle(quick).transitionDuration : '',
       indT: ind ? getComputedStyle(ind).transitionDuration : '',
       pageAnim: (function () {
         const p = document.querySelector('.page');
@@ -400,7 +413,8 @@ try {
       })(),
     };
   });
-  check('减弱动态：进度环不过渡', noneZero(calmHome.arcT), calmHome.arcT);
+  check('减弱动态：进度条不过渡', noneZero(calmHome.barT), calmHome.barT);
+  check('减弱动态：快捷记录格不缩放过渡', noneZero(calmHome.quickT), calmHome.quickT);
   check('减弱动态：底栏指示块不滑', noneZero(calmHome.indT), calmHome.indT);
   check('减弱动态：页面不淡入', calmHome.pageAnim === 'none', calmHome.pageAnim);
 

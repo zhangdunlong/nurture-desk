@@ -220,31 +220,66 @@ async function clickSel(page, sel, idx) {
 
 const desk = await newPage({ label: 'desktop', width: 1440, height: 900, mobile: false });
 await goto(desk, '/');
-const sideGroups = await desk.evaluate(function () {
-  return Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (n) {
+/* 2026-12-18 暖橙改版：桌面侧栏由 5 组长分组收成 工作台(4) + 常用工具(3) + 就医红线，
+   「新生儿」「月子」分组不再常驻侧栏；旧断言「侧栏出现新生儿/月子分组」「侧栏逐页可点」
+   「侧栏共 15 项」因此失效。入口没有删，改由「功能中心」检索并进入。
+   这里改为验证：侧栏是新短结构；下列每个旧侧栏入口在功能中心能搜到（命中正确 id）并点进正确路由。 */
+const sideShape = await desk.evaluate(function () {
+  const groups = Array.prototype.slice.call(document.querySelectorAll('.sidebar__group')).map(function (n) {
     return String(n.textContent || '').trim();
   });
+  return {
+    groups: groups,
+    items: document.querySelectorAll('.sidebar__item').length,
+    red: !!document.querySelector('.sidebar__item--red'),
+  };
 });
-check('桌面侧栏出现「新生儿」「月子」分组', sideGroups.indexOf('新生儿') >= 0 && sideGroups.indexOf('月子') >= 0, JSON.stringify(sideGroups));
+check(
+  '桌面侧栏为改版后的短结构（工作台 / 常用工具 + 就医红线，不再铺开新生儿、月子分组）',
+  sideShape.groups.length === 2 && sideShape.groups[0] === '工作台' && sideShape.groups[1] === '常用工具' && sideShape.red && sideShape.items <= 9,
+  JSON.stringify(sideShape)
+);
+
+/** 从功能中心搜索关键词，再点指定模块 id —— 验证旧侧栏入口仍可达且路由正确 */
+async function reachByFunc(page, query, id) {
+  await goto(page, '/func');
+  await page.evaluate(function (q) {
+    const el = document.querySelector('[data-func-search]');
+    if (!el) return;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, q);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, query);
+  await new Promise(function (r) {
+    setTimeout(r, 380);
+  });
+  return page.evaluate(function (mid) {
+    const b = document.querySelector('[data-all-id="' + mid + '"]');
+    if (!b) return false;
+    b.click();
+    return true;
+  }, id);
+}
+
+const sideGroups = sideShape.groups;
+void sideGroups;
 
 const nbPages = [
-  ['今日', '/nb'],
-  ['喂养', '/nb/feed'],
-  ['尿与便', '/nb/diaper'],
-  ['体重·黄疸', '/nb/growth'],
-  ['今日核查', '/nb/check'],
-  ['清单', '/nb/plan'],
-  ['依据', '/nb/know'],
-  ['就医红线', '/nb/red'],
+  ['今日', '/nb', '新生儿喂养', 'nb'],
+  ['喂养', '/nb/feed', '喂养', 'nb-feed'],
+  ['尿与便', '/nb/diaper', '尿与便', 'nb-diaper'],
+  ['体重·黄疸', '/nb/growth', '体重·黄疸', 'nb-growth'],
+  ['今日核查', '/nb/check', '今日核查', 'nb-check'],
+  ['清单', '/nb/plan', '清单', 'nb-plan'],
+  ['依据', '/nb/know', '依据', 'nb-know'],
+  ['就医红线', '/nb/red', '新生儿红线', 'nb-red'],
 ];
 for (const p of nbPages) {
-  await goto(desk, '/');
-  await clickSel(desk, '.sidebar__item', 0); // 先离开首页，保证点击是真跳转
-  const ok = await clickSide(desk, NB_GROUP, p[0]);
-  check('桌面侧栏可点「' + p[0] + '」', ok);
+  const ok = await reachByFunc(desk, p[2], p[3]);
+  check('功能中心可搜到并点「' + p[0] + '」', ok);
   if (!ok) continue;
   await new Promise(function (r) {
-    setTimeout(r, 400);
+    setTimeout(r, 420);
   });
   const hash = await desk.evaluate(function () {
     return window.location.hash;
@@ -257,19 +292,17 @@ for (const p of nbPages) {
 }
 
 const mealPages = [
-  ['今日月子餐', '/meal'],
-  ['全期计划', '/meal/plan'],
-  ['采购清单', '/meal/list'],
-  ['依据与红线', '/meal/know'],
+  ['今日月子餐', '/meal', '月子餐', 'meal'],
+  ['全期计划', '/meal/plan', '全期计划', 'meal-plan'],
+  ['采购清单', '/meal/list', '采购清单', 'meal-list'],
+  ['依据与红线', '/meal/know', '依据与红线', 'meal-know'],
 ];
 for (const p of mealPages) {
-  await goto(desk, '/');
-  await clickSel(desk, '.sidebar__item', 0);
-  const ok = await clickSide(desk, MEAL_GROUP, p[0]);
-  check('桌面侧栏可点「' + p[0] + '」', ok);
+  const ok = await reachByFunc(desk, p[2], p[3]);
+  check('功能中心可搜到并点「' + p[0] + '」', ok);
   if (!ok) continue;
   await new Promise(function (r) {
-    setTimeout(r, 400);
+    setTimeout(r, 420);
   });
   const hash = await desk.evaluate(function () {
     return window.location.hash;
@@ -278,12 +311,6 @@ for (const p of mealPages) {
   const d = await docWidth(desk);
   check('桌面「' + p[0] + '」无横向溢出', d.docW <= d.vw + 1, JSON.stringify(d));
 }
-
-/* 桌面子导航按设计隐藏（侧栏已覆盖全部入口），此处只校验侧栏项数 */
-const sideNb = await desk.evaluate(function () {
-  return Array.prototype.slice.call(document.querySelectorAll('.sidebar__item')).length;
-});
-check('桌面侧栏共 15 项（5 主 + 8 新生 + 4 月子 中的可见项）', sideNb >= 15, String(sideNb));
 
 /* ---------------- 2. 手机 ---------------- */
 

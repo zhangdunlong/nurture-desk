@@ -1340,7 +1340,22 @@ export async function addEvent(
   if (blockWrite('记录')) return { ...ev, id: '' };
   state = { ...state, events: state.events.concat([ev]) };
   emit();
-  if (state.storage === 'idb') await write('events', ev);
+  if (state.storage === 'idb') {
+    try {
+      await write('events', ev);
+    } catch (e) {
+      /* 落库失败就把刚乐观加进去的这条撤回：调用方会保留输入并提示重试，
+         不撤回的话重试会再 addEvent 一次，内存里留下两条同样的记录。 */
+      state = {
+        ...state,
+        events: state.events.filter(function (x) {
+          return x.id !== ev.id;
+        }),
+      };
+      emit();
+      throw e;
+    }
+  }
   schedulePush();
   return ev;
 }
