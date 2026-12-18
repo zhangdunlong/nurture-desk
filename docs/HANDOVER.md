@@ -92,7 +92,7 @@ docs/                   已有：10-newborn-feeding-module.md、security-audit-2
   - 排序：`REORDER_GROUPS` 默认 `daily,birth,nb,meal,growth,pick,story,name,coop,extra`；个人 `groups` 覆盖家庭；未调分组时首页维持阶段默认序（`arrangeHome`），调过分组后首页「更多功能」跟随分组序（`arrangeByGroup`）；恢复默认清空自选组序。
   - 底部导航：`NAV_CATALOG` 14 项（5 主栏目 home/timeline/func/knowledge/me + 9 阶段工具 log/birth/nb/meal/growth/pick/story/name/coop）；`NAV_DEFAULT = ['home','timeline','func','me']`；`NAV_MIN=2`、`NAV_MAX=5`；`cleanNav` 去重保序截 5，少于 2 或同时缺少 func/me 返回 undefined（回落默认/上级）；解析优先级：个人 `user.nav` > 家庭 `family.nav` > 默认四格。
   - 改字段时必须同步修改：`src/lib/layout/core.ts`（类型/清洗/合并）、`src/data/store.ts`（setter/提交/推同步）、`deploy/server.py`（`NAV_IDS`、`_clean_layout_scope`、`_merge_ui` 白名单与合并），并补 `scripts/layout-api-check.mjs` / `nav-custom-check.mjs` / `layout-check.mjs` 对应断言。**服务端白名单没有的字段会被静默丢弃**。
-- **主题**：`ThemeDoc { users: Record<name, ThemeScope> }`，**按账号同步**。`updatedAt/by` 参与合并；恢复默认写「带时间戳的空墓碑」；不传 theme 的推送不改动既有主题。限制：7 背景预设 + 7 主色预设 + 自定义色（正文对比度 ≥7、主色对白/底均 ≥4.5）；背景图仅 `data:image/(jpeg|png|webp);base64` 且 ≤ 900000 字符；`scrim` 0–80、`blur` 0–16。`store.ts` 仅 `themeDirty` 时把 `state.theme` 放进 `pushRemote`（背景图很大）；`GET /api/state` 只回调用者自己那份主题。服务端 `_clean_theme_scope` / `_merge_theme` 同口径。viewer 只落本机。
+- **主题**：`ThemeDoc { users: Record<name, ThemeScope> }`，**按账号同步**。`updatedAt/by` 参与合并；恢复默认写「带时间戳的空墓碑」；不传 theme 的推送不改动既有主题。限制：7 背景预设 + 7 主色预设 + 自定义色（正文对比度 ≥7、主色对白/底均 ≥4.5）；背景图仅 `data:image/(jpeg|png|webp);base64` 且 ≤ 900000 字符；`scrim` 0–80、`blur` 0–16。`store.ts` 用 `dirtyThemeUser` 按账号记录待推主题，`pushState` 统一自动/手动/整份替换三条推送路径并校验 `sessionToken`；`pushRemote` 在序列化前用 `themeForAccount` **只保留当前账号条目**（含墓碑，`_local` 不出站），`needsThemePush` 只比当前账号时间戳，避免本机其他账号的新时间戳触发回推。`GET /api/state` 只回调用者自己那份主题。服务端 `_clean_theme_scope` / `_merge_theme` 同口径。viewer 只落本机。
 - **名称与图标（brand）**：**只存本机**（`kv key='brand'`，`BrandDoc { users }`），不推云端、不在 `/api/state`。名称上限 12 字、图标为裁切白底 JPEG data URL ≤240000 字符。`localStorage['nd_brand_cache']` 只做首屏预涂。`applyBrand` 更新标题/侧栏/登录页/介绍页/骨架。
 - **最近使用（recent）**：`kv key='recent'`，按账号记在本机（`最近入口 + 是否优先`），不推送、不影响家庭布局。
 - **选品**：内置条目勾选事件 `pick`，价格挂在原事件 payload（取消已备删除进回收站，带价取消提示可撤销）；自选条目为事件类型 `pick_custom`（一条自选 = 一条事件，可编辑/删除/记价/标记已备）。相关纯函数在 `src/lib/pick/buy.ts`，表单在 `src/pages/PickForms.tsx`。
@@ -156,7 +156,7 @@ npm run build                 # tsc + vite build + boot-loader + prune-assets
 
 ## 7. 测试与验收基线
 
-当前基线（2026-12-18）：`tsc` 通过；`lint:compat` 192 文件 0/0；`vitest` 45 文件 676/676。常用 E2E：
+当前基线（2026-12-18）：`tsc` 通过；`lint:compat` 193 文件 0/0；`vitest` 46 文件 687/687（新增 `src/data/sync.test.ts` 覆盖出站主题过滤）。常用 E2E：
 
 | 脚本 | 关注点 |
 | --- | --- |

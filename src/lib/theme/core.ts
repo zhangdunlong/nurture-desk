@@ -310,7 +310,31 @@ function hasThemeContent(raw: unknown): boolean {
   return Boolean(sc.bg || sc.accent || sc.image);
 }
 
-/** 某个账号主题条目的时间戳（没有条目/没有时间戳返回空串） */
+/** 本机可有多份主题，出站只取已登录账号自己的条目，包括恢复默认的墓碑。 */
+export function themeForAccount(doc: ThemeDoc | null | undefined, username: string): ThemeDoc | undefined {
+  if (
+    !username ||
+    username === '_local' ||
+    !doc ||
+    !doc.users ||
+    !Object.prototype.hasOwnProperty.call(doc.users, username)
+  ) {
+    return undefined;
+  }
+  const own = doc.users[username];
+  if (!own || (!own.updatedAt && !hasThemeContent(own))) return undefined;
+  return { users: { [username]: own } };
+}
+
+/** 比较同一账号，避免其他账号的新时间戳触发回推，或盖住本账号的更新。 */
+export function needsThemePush(local: ThemeDoc, remote: ThemeDoc | null, username: string): boolean {
+  const own = themeForAccount(local, username);
+  if (!own) return false;
+  const cloud = themeForAccount(remote, username);
+  return !cloud || themeStamp(own) > themeStamp(cloud);
+}
+
+/** 文档里所有主题条目的最大时间戳（含墓碑） */
 export function themeStamp(doc: ThemeDoc | null | undefined): string {
   if (!doc || !doc.users) return '';
   let max = '';

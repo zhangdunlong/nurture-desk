@@ -15,6 +15,8 @@
  *             → 手机 A 换回 mama 同步到默认（旧的本地主题被墓碑压过），布局仍隐藏
  *   - 电脑 B 换 baba → 仍是天青 · 绛紫（没被 mama 恢复默认冲掉）
  *   - 电脑 B 本机 IndexedDB 同时记着 mama（空墓碑）与 baba（天青）
+ *   - 捕获实际 POST，换登、手动同步、恢复默认都不能夹带其他账号的主题或图
+ *   - 成员转为 viewer 后改主题只落本机，手动同步也只拉不推
  *   - 名称与图标（brand）继续不推云端（state 里无 brand / nd_brand）
  */
 import puppeteer from 'puppeteer-core';
@@ -50,6 +52,8 @@ process.on('exit', function () {
 
 const results = [];
 const errors = [];
+const accounts = new WeakMap();
+const posts = [];
 function check(name, ok, detail) {
   results.push({ name: name, ok: !!ok, detail: detail || '' });
   console.log((ok ? '  OK   ' : '  FAIL ') + name + (detail ? '  [' + detail + ']' : ''));
@@ -119,6 +123,24 @@ let browserB = null;
 /* ---------------- 页面级帮助函数（都显式传 page，两个浏览器各用各的） ---------------- */
 
 function watch(p, tag) {
+  // 服务端会过滤非本人条目，所以必须在出站时检查。只记录合成账号、大小和字段摘要。
+  p.on('request', function (req) {
+    if (req.method() !== 'POST' || new URL(req.url()).pathname !== '/api/state') return;
+    const raw = req.postData();
+    if (!raw || !req.url().startsWith(BASE)) {
+      errors.push(tag + ' 状态推送未能在本地捕获');
+      return;
+    }
+    const body = JSON.parse(raw);
+    const users = (body.theme && body.theme.users) || {};
+    const who = accounts.get(p);
+    const own = users[who] || {};
+    posts.push({
+      who, hasTheme: 'theme' in body, keys: Object.keys(users).join(','),
+      bg: own.bg, stamp: own.updatedAt, image: (own.image || '').length,
+      anyImage: raw.includes('data:image/'), bytes: Buffer.byteLength(raw),
+    });
+  });
   p.on('pageerror', function (e) {
     errors.push(tag + ' pageerror: ' + e.message);
   });
@@ -165,7 +187,8 @@ async function clickByText(p, sel, text) {
   await sleep(360);
 }
 
-async function submitLogin(p) {
+async function submitLogin(p, username) {
+  accounts.set(p, username);
   await p.evaluate(function () {
     const b = document.querySelector('.login form button[type="submit"]');
     if (b) b.click();
@@ -217,7 +240,7 @@ async function loginAs(p, username) {
   if (regCode) await clickByText(p, '.login__switch button', '已经有账号');
   await setInput(p, 'input[autocomplete="username"]', username);
   await setInput(p, '.login input[type="password"]', PW);
-  await submitLogin(p);
+  await submitLogin(p, username);
   await waitApp(p);
 }
 
@@ -441,7 +464,7 @@ try {
   await setInput(pageA, 'input[autocomplete="username"]', 'mama');
   await setInput(pageA, 'input[placeholder^="例如 妈妈"]', '妈妈');
   await setInput(pageA, '.login input[type="password"]', PW);
-  await submitLogin(pageA);
+  await submitLogin(pageA, 'mama');
   await waitApp(pageA);
   check('手机 A 注册发起人 mama 并进入应用', (await pageA.$('.app')) !== null);
 
@@ -538,7 +561,8 @@ try {
   await setInput(pageA, '.login input[type="password"]', PW);
   await setInput(pageA, 'input[name="regCode"]', rc.code);
   await setInput(pageA, 'input[name="invite"]', hhCode);
-  await submitLogin(pageA);
+  const switchStart = posts.length;
+  await submitLogin(pageA, 'baba');
   await waitApp(pageA);
   check('成员 baba 注册并进入应用', (await pageA.$('.app')) !== null);
   const lgB = await api('/api/auth/login', { method: 'POST', body: { username: 'baba', password: PW, device: 'node' } });
@@ -557,6 +581,10 @@ try {
   await closeSheet(pageA);
 
   /* ---------- 5. 手机 A 上 baba 设自己的主题：樱花粉 + 绛紫 ---------- */
+  const loginPosts = posts.slice(switchStart);
+  check('同设备换登后未改主题，不夹带前一账号的设置或图片',
+    loginPosts.every((r) => !r.hasTheme && !r.anyImage), JSON.stringify(loginPosts));
+  const editStart = posts.length;
   await openTheme(pageA);
   await click(pageA, '[data-theme-bg="rose"]');
   await click(pageA, '[data-theme-accent="plum"]');
@@ -570,6 +598,10 @@ try {
   const tb = ((stBaba && stBaba.theme && stBaba.theme.users) || {}).baba || {};
   check('服务端 baba 主题为 樱花粉 · 绛紫（无图）', tb.bg === 'rose' && tb.accent === 'plum' && !tb.image && Boolean(tb.updatedAt), JSON.stringify({ bg: tb.bg, accent: tb.accent, updatedAt: tb.updatedAt || '' }));
 
+  const edits = posts.slice(editStart);
+  check('成员改色的 POST 只含本人主题，整个请求无背景图',
+    edits.some((r) => r.keys === 'baba' && r.bg === 'rose') && edits.every((r) => !r.anyImage),
+    JSON.stringify(edits));
   const getMama = await api('/api/state', { token: ownerToken });
   const getBaba = await api('/api/state', { token: babaToken });
   const fileNow = readStateFile();
@@ -723,6 +755,43 @@ try {
     JSON.stringify({ mama: bM || null, baba: bB ? { bg: bB.bg, accent: bB.accent } : null })
   );
 
+  check('本人背景图和恢复默认墓碑都能发出',
+    posts.some((r) => r.keys === 'mama' && r.image > 500 && r.image === (tm.image || '').length) &&
+    posts.some((r) => r.keys === 'mama' && r.stamp === tomb.updatedAt && !r.bg && !r.anyImage));
+
+  // mama 的墓碑比 baba 的主题新。不能因为别人的时间戳而重新上传自己的主题。
+  const manualStart = posts.length;
+  await click(pageB, '[data-sync-all]');
+  await pageB.waitForSelector('[data-sync-all]:enabled');
+  const manual = posts.slice(manualStart);
+  check('手动同步确实推送状态，未改主题时省略 theme',
+    manual.length > 0 && manual.every((r) => !r.hasTheme && !r.anyImage), JSON.stringify(manual));
+
+  const role = await api('/api/household/member-role', {
+    method: 'POST', token: ownerToken, body: { username: 'baba', role: 'viewer' },
+  });
+  const viewerStart = posts.length;
+  await pageB.reload({ waitUntil: 'domcontentloaded' });
+  await waitApp(pageB);
+  await pageB.waitForSelector('[data-readonly-bar]');
+  await visit(pageB, '#/me');
+  await openTheme(pageB);
+  await click(pageB, '[data-theme-bg="mint"]');
+  await closeSheet(pageB);
+  await click(pageB, '[data-sync-all]');
+  await pageB.waitForSelector('[data-sync-all]:enabled');
+  await pageB.reload({ waitUntil: 'domcontentloaded' });
+  await waitApp(pageB);
+  await pageB.waitForSelector('[data-readonly-bar]');
+  const local = await idbThemeUsers(pageB);
+  const cloud = await api('/api/state', { token: babaToken });
+  check('viewer 改色、手动同步、刷新只落本机，服务端仍是原主题',
+    role.status === 200 && local.baba.bg === 'mint' && (await look(pageB)).bg === '#eef7f1' &&
+    cloud.json.theme.users.baba.bg === 'sky' && cloud.json.theme.users.baba.updatedAt === skyB.updatedAt);
+  check('viewer 全程零状态推送', posts.length === viewerStart, 'POST=' + (posts.length - viewerStart));
+  const unexpected = posts.filter((r) => !r.who || (r.hasTheme && r.keys !== r.who) || (r.who === 'baba' && r.anyImage));
+  check('两台设备所有状态 POST 都只带当前账号的主题和图', !unexpected.length,
+    'POST=' + posts.length + ' 异常=' + JSON.stringify(unexpected));
   check('全程无脚本错误', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('运行中断：' + (e && e.message ? e.message : String(e)), false);

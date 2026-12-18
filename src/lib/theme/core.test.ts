@@ -27,13 +27,16 @@ import {
   isDefaultTheme,
   mergeTheme,
   mixHex,
+  needsThemePush,
   normalizeHex,
   relativeLuminance,
   resolveTheme,
+  themeForAccount,
   themeScopeOf,
   themeStamp,
   themeSummary,
   themeUserKey,
+  type ThemeDoc,
 } from './core';
 
 const TINY_IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
@@ -402,5 +405,100 @@ describe('主题跨设备同步（时间戳 / 墓碑 / 合并）', function () {
     const local = cleanTheme({ users: { _local: { bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' } } });
     const r = adoptLocalTheme(local, 'mama');
     expect(r.doc.users.mama).toEqual({ bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' });
+  });
+});
+
+describe('主题出站过滤（themeForAccount / needsThemePush）', function () {
+  const both = cleanTheme({
+    users: {
+      mama: { bg: 'mint', accent: 'forest', image: TINY_IMG, updatedAt: '2026-12-18T09:00:00Z' },
+      baba: { bg: 'rose', accent: 'plum', updatedAt: '2026-12-18T12:00:00Z' },
+      _local: { bg: 'sky', updatedAt: '2026-12-18T13:00:00Z' },
+    },
+  });
+
+  it('themeForAccount 只取当前账号那一份，别人的设置不混进来', function () {
+    const own = themeForAccount(both, 'mama');
+    expect(own).toBeDefined();
+    expect(Object.keys(own!.users)).toEqual(['mama']);
+    expect(own!.users.mama).toEqual({
+      bg: 'mint',
+      accent: 'forest',
+      image: TINY_IMG,
+      scrim: 30,
+      blur: 0,
+      updatedAt: '2026-12-18T09:00:00Z',
+    });
+    expect(JSON.stringify(own)).not.toContain('rose');
+    expect(JSON.stringify(own)).not.toContain('plum');
+    expect(JSON.stringify(own)).not.toContain('"sky"');
+    const babaOwn = themeForAccount(both, 'baba');
+    expect(Object.keys(babaOwn!.users)).toEqual(['baba']);
+    expect(JSON.stringify(babaOwn)).not.toContain(TINY_IMG);
+  });
+
+  it('themeForAccount：_local、空账号、不存在账号与空条目都不出站；墓碑与老数据保留', function () {
+    expect(themeForAccount(both, '_local')).toBeUndefined();
+    expect(themeForAccount(both, '')).toBeUndefined();
+    expect(themeForAccount(both, 'cici')).toBeUndefined();
+    expect(themeForAccount(null, 'mama')).toBeUndefined();
+    expect(themeForAccount(undefined, 'mama')).toBeUndefined();
+    expect(themeForAccount({ users: null } as unknown as ThemeDoc, 'mama')).toBeUndefined();
+    expect(themeForAccount({ users: { mama: {} } }, 'mama')).toBeUndefined();
+    expect(themeForAccount({ users: { mama: { updatedAt: 't1' } } }, 'mama')).toEqual({
+      users: { mama: { updatedAt: 't1' } },
+    });
+    expect(themeForAccount({ users: { mama: { bg: 'mint' } } }, 'mama')).toEqual({
+      users: { mama: { bg: 'mint' } },
+    });
+  });
+
+  it('needsThemePush：只比当前账号；别人更新的时间戳不触发回推', function () {
+    const local = cleanTheme({
+      users: {
+        mama: { bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' },
+        baba: { bg: 'rose', updatedAt: '2026-12-18T12:00:00Z' },
+      },
+    });
+    const remote = cleanTheme({
+      users: {
+        mama: { bg: 'sky', updatedAt: '2026-12-18T09:00:00Z' },
+        baba: { accent: 'teal', updatedAt: '2026-12-18T11:00:00Z' },
+      },
+    });
+    expect(needsThemePush(local, remote, 'mama')).toBe(false);
+    expect(needsThemePush(local, remote, 'baba')).toBe(true);
+    // 远端（老服务端）里别人的时间戳比本账号新，也不该让本账号重复上传
+    const remoteBabaNewer = cleanTheme({
+      users: {
+        mama: { bg: 'sky', updatedAt: '2026-12-18T09:00:00Z' },
+        baba: { bg: 'rose', updatedAt: '2026-12-18T23:00:00Z' },
+      },
+    });
+    expect(needsThemePush(local, remoteBabaNewer, 'mama')).toBe(false);
+    // 本机另一个账号的时间戳更新，不影响当前账号的判断
+    const localBabaNewer = cleanTheme({
+      users: {
+        mama: { bg: 'mint', updatedAt: '2026-12-18T08:00:00Z' },
+        baba: { bg: 'rose', updatedAt: '2026-12-18T23:00:00Z' },
+      },
+    });
+    const remoteMamaOlder = cleanTheme({ users: { mama: { bg: 'sky', updatedAt: '2026-12-18T09:00:00Z' } } });
+    expect(needsThemePush(localBabaNewer, remoteMamaOlder, 'mama')).toBe(false);
+  });
+
+  it('needsThemePush：远端没有/本机没有/墓碑恢复默认/时间戳相同', function () {
+    const old = { users: { mama: { bg: 'mint', updatedAt: '2026-12-18T09:00:00Z' } } };
+    const tomb = { users: { mama: { updatedAt: '2026-12-18T10:00:00Z' } } };
+    const newer = { users: { mama: { bg: 'rose', updatedAt: '2026-12-18T11:00:00Z' } } };
+    expect(needsThemePush(old, null, 'mama')).toBe(true);
+    expect(needsThemePush(tomb, null, 'mama')).toBe(true);
+    expect(needsThemePush(old, tomb, 'mama')).toBe(false);
+    expect(needsThemePush(tomb, old, 'mama')).toBe(true);
+    expect(needsThemePush(newer, old, 'mama')).toBe(true);
+    expect(needsThemePush(old, old, 'mama')).toBe(false);
+    expect(needsThemePush({ users: { _local: { bg: 'mint', updatedAt: 't9' } } }, null, 'mama')).toBe(false);
+    expect(needsThemePush(old, null, '_local')).toBe(false);
+    expect(needsThemePush(emptyTheme(), null, 'mama')).toBe(false);
   });
 });

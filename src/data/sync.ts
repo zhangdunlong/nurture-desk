@@ -4,10 +4,10 @@
  * 合并策略与 importBackup 一致：按 id + updatedAt 取新。
  */
 import type { Ev, Profile } from './db';
-import { authHeader } from './auth';
+import { authHeader, type AuthUser } from './auth';
 import { apiUrl, demoteLane, laneOf } from './api';
 import type { UiDoc } from '../lib/layout/core';
-import type { ThemeDoc } from '../lib/theme/core';
+import { themeForAccount, type ThemeDoc } from '../lib/theme/core';
 
 export interface RemoteState {
   format: string;
@@ -63,23 +63,30 @@ export async function pullRemote(): Promise<RemoteState | null> {
 
 /** 推送本地全量状态；服务端做 id+updatedAt 合并，返回合并后的总数。 */
 export async function pushRemote(
+  session: { user: AuthUser | null; token: string },
   profile: Profile,
   events: Ev[],
   replace = false,
   ui?: UiDoc,
   theme?: ThemeDoc
 ): Promise<{ ok: boolean; total?: number; added?: number; updated?: number; unauthorized?: boolean; status?: number }> {
-  if (!remoteAvailable()) return { ok: false };
+  // 防抖期间可能已登出、换号或降为只读。校验与实际发送使用同一份请求头。
+  const { user, token } = session;
+  const headers = authHeader();
+  if (!remoteAvailable() || !user || user.role === 'viewer' || !token || headers.Authorization !== 'Bearer ' + token) {
+    return { ok: false };
+  }
   const path = API + (replace ? '?mode=replace' : '');
   const url = apiUrl(path);
   try {
     const body: Record<string, unknown> = { profile: profile, events: events };
     if (ui) body.ui = ui;
-    /* theme 只在有改动时才传：背景图几百 KB，不是每次推送都值得带上 */
-    if (theme) body.theme = theme;
+    // 普通推送和 replace 都在序列化前过滤，绝不能直接发送本机多账号文档。
+    const ownTheme = themeForAccount(theme, user.username);
+    if (ownTheme) body.theme = ownTheme;
     const resp = await fetch(url, {
       method: 'POST',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, authHeader()),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
       body: JSON.stringify(body),
     });
     if (resp.status === 401) {

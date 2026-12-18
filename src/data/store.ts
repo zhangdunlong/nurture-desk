@@ -39,6 +39,7 @@ import {
   hasTheme,
   isDefaultTheme,
   mergeTheme,
+  needsThemePush,
   themeScopeOf,
   themeStamp,
   themeUserKey,
@@ -303,9 +304,30 @@ function pushableEvents(): Ev[] {
 
 /** 防抖推送：连续记录时合并为一次请求。 */
 let pushTimer: number | null = null;
-/* 主题改过还没推上去：只在有改动时把 theme 塞进推送体。
-   背景图一张几百 KB，事件/布局的每次推送都带上它会把隧道拖慢。 */
-let themeDirty = false;
+// 当前页面确认过的登录会话。其他标签页换号后，不能拿新凭据发送旧页面的状态。
+let sessionToken = '';
+let dirtyThemeUser = '';
+// 每次重读本地/远端数据递增：换号、登出或重试之后，旧请求的结果一律丢弃。
+let loadSeq = 0;
+
+/** 取消还没发出的防抖任务。换号或重读数据前必须做，避免拿新凭据发送旧页面的状态。 */
+function cancelPendingPush(): void {
+  if (pushTimer !== null) {
+    window.clearTimeout(pushTimer);
+    pushTimer = null;
+  }
+}
+
+/** 自动、手动和整份替换共用同一条推送路径。仅在成功且期间主题未改时清掉待推标记。 */
+async function pushState(profile: Profile, events: Ev[], replace = false) {
+  const user = state.user && state.phase === 'user' ? state.user : null;
+  const token = sessionToken;
+  const themeSnap = user && dirtyThemeUser === user.username ? state.theme : undefined;
+  const result = await pushRemote({ user, token }, profile, events, replace, state.ui, themeSnap);
+  if (result.ok && themeSnap && state.theme === themeSnap && sessionToken === token) dirtyThemeUser = '';
+  return result;
+}
+
 function schedulePush(): void {
   if (!remoteAvailable()) return;
   if (!getToken()) return; // 未登录不推；登录后由 loadData 统一补推
@@ -313,10 +335,8 @@ function schedulePush(): void {
   if (pushTimer !== null) window.clearTimeout(pushTimer);
   pushTimer = window.setTimeout(function () {
     pushTimer = null;
-    const themeSnap = themeDirty ? state.theme : undefined;
-    void pushRemote(state.profile, pushableEvents(), false, state.ui, themeSnap).then(function (r) {
+    void pushState(state.profile, pushableEvents()).then(function (r) {
       if (r.ok) {
-        if (themeSnap && state.theme === themeSnap) themeDirty = false;
         state = { ...state, storage: 'synced', lastSync: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
         emit();
         return;
@@ -344,6 +364,8 @@ export async function initStore(): Promise<void> {
 
   // token 过期 / 被服务端清掉：立刻退回登录页，不留半截界面
   setUnauthorizedHandler(function () {
+    sessionToken = '';
+    cancelPendingPush();
     clearToken();
     state = { ...state, phase: 'anon', user: null, ready: false, syncing: false };
     emit();
@@ -362,6 +384,7 @@ export async function initStore(): Promise<void> {
     emit();
   });
 
+  const bootToken = getToken();
   const st = await fetchStatus();
   const localPref = isLocalMode();
   /* 配了远端链路却一条都连不通。注意不能用 serverAvailable 单独判断：
@@ -389,6 +412,7 @@ export async function initStore(): Promise<void> {
   }
 
   if (st.user) {
+    sessionToken = bootToken;
     state = {
       ...state,
       phase: 'user',
@@ -416,6 +440,14 @@ export async function initStore(): Promise<void> {
  * @param withRemote 已登录才为 true；未登录/离线时只读本机 IndexedDB
  */
 async function loadData(withRemote: boolean): Promise<void> {
+  // 旧防抖任务属于上一个页面状态；这次重读结束后会按最新合并结果重新决定要不要推。
+  cancelPendingPush();
+  dirtyThemeUser = '';
+  const seq = ++loadSeq;
+  const startToken = sessionToken;
+  const stale = function (): boolean {
+    return seq !== loadSeq || sessionToken !== startToken;
+  };
   let localEvents: Ev[] = [];
   let saved: Profile | null = null;
   let savedUi: UiDoc = emptyUi();
@@ -440,16 +472,18 @@ async function loadData(withRemote: boolean): Promise<void> {
     if (err instanceof Error) console.warn('本地存储不可用，已切内存模式：' + err.message);
   }
 
+  if (stale()) return; // 读本机期间已经换号/登出/开始了新一轮重读
   const remote = withRemote ? await pullRemote() : null;
+  if (stale()) return; // 拉取期间会话失效（401）或换号：不要把旧会话的远端数据写进当前状态
   const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
   const remoteTheme = remote && remote.theme ? cleanTheme(remote.theme) : null;
-  themeDirty = false;
+  const username = state.user ? state.user.username : '';
   if (
     remote &&
     (remote.events.length ||
       remote.profile ||
       (remoteUi && hasUi(remoteUi)) ||
-      (remoteTheme && hasTheme(remoteTheme)))
+      (remoteTheme && (hasTheme(remoteTheme) || themeStamp(remoteTheme))))
   ) {
     // 服务端有数据：事件按 id 合并，档案按修改时间取新，布局/主题按账号各自取新
     const merged = mergeEvents(localEvents, remote.events);
@@ -488,13 +522,14 @@ async function loadData(withRemote: boolean): Promise<void> {
       await writeMany(merged.events);
       await write('kv', { key: 'ui', value: ui });
       if (adoptedRecent.changed) await write('kv', { key: 'recent', value: adoptedRecent.doc });
-      if (adoptedTheme.changed || themeStamp(theme) !== themeStamp(savedTheme)) {
+      if (adoptedTheme.changed || themeScopeOf(theme, username).updatedAt !== themeScopeOf(savedTheme, username).updatedAt) {
         await write('kv', { key: 'theme', value: theme });
       }
       if (adoptedBrand.changed) await write('kv', { key: 'brand', value: adoptedBrand.doc });
     } catch {
       // 本地写失败不影响远端数据
     }
+    if (stale()) return;
     emit();
     // 服务端还没有档案（首次登录）：只回推「已经建好的」本机档案。
     // 空档案不回推——避免把一台还没建档的设备状态覆盖到别人的档案上。
@@ -502,15 +537,13 @@ async function loadData(withRemote: boolean): Promise<void> {
     const uiLocalNewer = remoteUi
       ? uiStamp(savedUi) > uiStamp(remoteUi)
       : hasUi(savedUi);
-    const themeLocalNewer = remoteTheme
-      ? themeStamp(savedTheme) > themeStamp(remoteTheme)
-      : hasTheme(savedTheme);
-    if (themeLocalNewer || adoptedTheme.changed) themeDirty = true;
+    const needPushTheme = needsThemePush(theme, remoteTheme, username);
+    dirtyThemeUser = needPushTheme ? username : '';
     if (
       (pushable && (!remote.profile || profileStamp(profile) > profileStamp(remote.profile))) ||
       uiLocalNewer ||
       adopted.changed ||
-      themeDirty
+      needPushTheme
     ) {
       schedulePush();
     }
@@ -565,9 +598,13 @@ async function loadData(withRemote: boolean): Promise<void> {
       // 本机写不了就留在内存里，下一次改动会再写
     }
   }
+  if (stale()) return;
   emit();
-  if (withRemote && (adoptedTheme0.changed || hasTheme(state.theme))) themeDirty = true;
-  if (withRemote && (hasProfile(state.profile) || hasUi(state.ui) || hasTheme(state.theme))) schedulePush();
+  if (withRemote) {
+    const needPushTheme = needsThemePush(state.theme, remoteTheme, username);
+    dirtyThemeUser = needPushTheme ? username : '';
+    if (hasProfile(state.profile) || hasUi(state.ui) || needPushTheme) schedulePush();
+  }
 }
 
 /**
@@ -608,6 +645,7 @@ function scheduleCloudSync(): void {
 export async function signIn(username: string, password: string): Promise<string> {
   const r = await apiLogin(username, password, state.profile.deviceName);
   if (!r.ok || !r.data) return r.error || '登录失败';
+  sessionToken = r.data.token;
   state = {
     ...state,
     phase: 'user',
@@ -692,6 +730,7 @@ export async function signUp(input: {
     device: state.profile.deviceName,
   });
   if (!r.ok || !r.data) return r.error || '创建失败';
+  sessionToken = r.data.token;
   state = {
     ...state,
     phase: 'user',
@@ -721,6 +760,8 @@ export async function signUp(input: {
  *  退出后落到游客态 —— 这台设备上已有的记录仍然看得到，但一条也改不了，
  *  也不会再往任何一个家推数据（推送要 token）。 */
 export async function signOut(): Promise<void> {
+  sessionToken = '';
+  cancelPendingPush();
   try {
     await apiLogout();
   } catch {
@@ -742,6 +783,7 @@ export async function signOut(): Promise<void> {
 
 /** 显式选择「仅本机使用」：数据不进服务端，也不受登录限制。 */
 export async function useOfflineMode(): Promise<void> {
+  sessionToken = '';
   enterLocalMode();
   clearToken();
   state = { ...state, phase: 'local', user: null, household: null, ready: false };
@@ -759,8 +801,10 @@ export async function backToLogin(): Promise<void> {
 
 /** 协作页用：重新拉一次家庭成员与数据概况 */
 export async function refreshHousehold(): Promise<void> {
+  const token = getToken();
+  if (!token) return;
   const st = await fetchStatus();
-  if (!st.serverAvailable) return;
+  if (!st.serverAvailable || token !== sessionToken || token !== getToken()) return;
   state = {
     ...state,
     user: st.user || state.user,
@@ -773,10 +817,25 @@ export async function refreshHousehold(): Promise<void> {
 
 /** 手动立即同步：拉取远端合并，再推送本地。未登录时只提示不可用，不发请求。 */
 export async function syncNow(): Promise<void> {
-  if (!getToken() || !remoteAvailable()) return;
+  const startToken = sessionToken;
+  if (!startToken || !getToken() || !remoteAvailable()) return;
+  const startUser = state.user ? state.user.username : '';
+  const stale = function (): boolean {
+    return (
+      sessionToken !== startToken ||
+      getToken() !== startToken ||
+      (state.user ? state.user.username : '') !== startUser
+    );
+  };
   state = { ...state, syncing: true };
   emit();
   const remote = await pullRemote();
+  if (stale()) {
+    // 拉取期间 401 或会话已切换：不再合并、不推送，只把同步中的状态收回来
+    state = { ...state, syncing: false };
+    emit();
+    return;
+  }
   const remoteUi = remote && remote.ui ? cleanUi(remote.ui) : null;
   const remoteTheme = remote && remote.theme ? cleanTheme(remote.theme) : null;
   if (
@@ -784,7 +843,7 @@ export async function syncNow(): Promise<void> {
     (remote.events.length ||
       remote.profile ||
       (remoteUi && hasUi(remoteUi)) ||
-      (remoteTheme && hasTheme(remoteTheme)))
+      (remoteTheme && (hasTheme(remoteTheme) || themeStamp(remoteTheme))))
   ) {
     // 本地参与合并的必须是「活着的 + 墓碑」：只拿活着的去比，
     // 远端那条旧的活记录会因为本地没有对手而胜出，删掉的又回来了
@@ -813,18 +872,23 @@ export async function syncNow(): Promise<void> {
       // 忽略
     }
   }
+  if (stale()) {
+    state = { ...state, syncing: false };
+    emit();
+    return;
+  }
   /* 本机主题比远端新（或者远端还没有）才把 theme 带上去 */
-  const themeLocalNewer = remoteTheme
-    ? themeStamp(state.theme) > themeStamp(remoteTheme)
-    : hasTheme(state.theme);
-  if (themeLocalNewer || (remoteTheme && hasTheme(state.theme) && !hasTheme(remoteTheme))) themeDirty = true;
+  const username = state.user ? state.user.username : '';
+  const needPushTheme = needsThemePush(state.theme, remoteTheme, username);
+  dirtyThemeUser = !isViewer() && needPushTheme ? username : '';
   /* 只读成员只拉不推：上面的合并已经把远端最新拿到本地，推也只会 403 */
-  const themeSnap = !isViewer() && themeDirty ? state.theme : undefined;
   if (!isViewer()) {
-    const res = await pushRemote(state.profile, pushableEvents(), false, state.ui, themeSnap);
-    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
-  } else {
-    themeDirty = false;
+    await pushState(state.profile, pushableEvents());
+  }
+  if (stale()) {
+    state = { ...state, syncing: false };
+    emit();
+    return;
   }
   state = {
     ...state,
@@ -1115,7 +1179,7 @@ export function themeFor(s: AppState): ThemeScope {
 async function commitTheme(next: ThemeDoc): Promise<void> {
   const clean = cleanTheme(next);
   state = { ...state, theme: clean };
-  themeDirty = true;
+  dirtyThemeUser = state.user && !isViewer() ? state.user.username : '';
   emit();
   try {
     await write('kv', { key: 'theme', value: clean });
@@ -1450,9 +1514,7 @@ async function purgeIds(ids: string[]): Promise<number> {
   /* 3. 必须推一次。墓碑在本地已经没了，服务端却还留着那条——
         别的设备下次一拉，这个「已经彻底删掉」的记录就又回来了。 */
   if (getToken() && remoteAvailable()) {
-    const themeSnap = themeDirty ? state.theme : undefined;
-    const res = await pushRemote(state.profile, pushableEvents(), true, state.ui, themeSnap);
-    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
+    await pushState(state.profile, pushableEvents(), true);
   }
   return first.length;
 }
@@ -1990,9 +2052,7 @@ export async function wipeAll(): Promise<void> {
   }
   emit();
   if (getToken()) {
-    const themeSnap = themeDirty ? state.theme : undefined;
-    const res = await pushRemote(keep, [], true, state.ui, themeSnap); // 全量替换服务端事件，档案照旧
-    if (res.ok && themeSnap && state.theme === themeSnap) themeDirty = false;
+    await pushState(keep, [], true); // 全量替换服务端事件，档案照旧
   }
   state = {
     ...state,
