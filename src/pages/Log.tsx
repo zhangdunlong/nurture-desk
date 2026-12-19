@@ -24,6 +24,9 @@ import { addPhotos, listPhotos, photoBytes, photoCounts, removePhoto, PHOTOS_PER
 import type { ScheduledNode } from '../lib/schedule';
 import { metricsOfNode } from '../lib/metrics';
 import { Disclaimer, SectionHead, Sheet, SourceChip, StateBadge, UndoBtn } from '../ui/components';
+import { useFetalSession, useQuickRecord } from '../ui/quick-record';
+import { FetalMeta, FetalOptions, FetalTrend } from '../ui/fetal';
+import { buildFetalBackfill, fetalEventTag, fetalSummary } from '../lib/fetal/core';
 import { Icon } from '../ui/icons';
 import { Stepper } from '../ui/stepper';
 import { KNOWLEDGE } from '../knowledge/items';
@@ -832,57 +835,209 @@ function PhotoView({ photo, onClose, onGone }: { photo: FileRec | null; onClose:
 
 function CountTab() {
   const s = useApp();
-  const [count, setCount] = useState(0);
-  const [start, setStart] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  const q = useQuickRecord();
+  const f = useFetalSession({ closeOnSave: false });
+  const [cStart, setCStart] = useState<number | null>(null);
+  const [cElapsed, setCElapsed] = useState(0);
   const timerRef = useRef<number | null>(null);
   const kicks = eventsOf('fetal_movement');
   const contractions = eventsOf('contraction');
   const g = gestationOf(s.profile, s.today);
+  const sum = fetalSummary(kicks, s.today, 7);
+  const realToday = q.todayDate || s.today;
 
-  function tick() {
-    if (start) setElapsed(Math.floor((Date.now() - start) / 1000));
+  /* 补记一轮：漏保存时按真实日期 + 时间补上，时段按时间自动带出 */
+  const [bfOpen, setBfOpen] = useState(false);
+  const [bfDate, setBfDate] = useState(realToday);
+  const [bfTime, setBfTime] = useState(function () {
+    const d = new Date();
+    const p = function (n: number) {
+      return n < 10 ? '0' + n : String(n);
+    };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  });
+  const [bfCount, setBfCount] = useState('1');
+  const [bfBusy, setBfBusy] = useState(false);
+  const [bfErr, setBfErr] = useState('');
+  const bfLock = useRef(false);
+
+  useEffect(
+    function () {
+      return function () {
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      };
+    },
+    []
+  );
+
+  async function saveBackfill() {
+    if (bfLock.current) return;
+    const built = buildFetalBackfill({ date: bfDate, time: bfTime, count: Number(bfCount), today: realToday });
+    if (!built.ok) {
+      setBfErr(built.err);
+      return;
+    }
+    bfLock.current = true;
+    setBfBusy(true);
+    setBfErr('');
+    try {
+      const ev = await addEvent('fetal_movement', built.payload, built.at);
+      if (!ev.id) {
+        setBfErr('当前账号是只读成员或尚未登录，记录没有保存。');
+        return;
+      }
+      toastSaved('胎动 · ' + built.count + ' 次', ev.id);
+      setBfOpen(false);
+      setBfCount('1');
+      setBfDate(realToday);
+    } catch (e) {
+      setBfErr('保存没有成功，记录还在，请再试一次。');
+    } finally {
+      bfLock.current = false;
+      setBfBusy(false);
+    }
+  }
+
+  function startContraction() {
+    if (cStart !== null) return;
+    const t0 = Date.now();
+    setCStart(t0);
+    setCElapsed(0);
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    timerRef.current = window.setInterval(function () {
+      setCElapsed(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
   }
 
   return (
     <div className="stack">
       <div className="section" style={{ marginTop: 12 }}>
         <SectionHead title="胎动计数" sub={g.weeks >= 28 ? '已到每日自数胎动窗口' : `${28 - g.weeks} 周后开始每日计数`} />
-        <div className="card">
-          <div className="hero__week" style={{ justifyContent: 'center' }}>
-            <span className="hero__num">{count}</span>
-            <span className="hero__unit">次</span>
+        <div className="card fetal-card">
+          <div className="quick-count" aria-live="polite">
+            <span data-fetal-count={f.count}>{f.count}</span>
+            <small>次</small>
           </div>
-          <div className="btnrow mt3">
-            <button className="btn btn--primary" type="button" onClick={() => setCount(count + 1)}>
+          <FetalMeta draft={f.draft} now={f.now} />
+          <div className="quick-counter">
+            <button
+              className="btn btn--soft quick-counter__minus"
+              type="button"
+              aria-label="减少一次"
+              disabled={f.count <= 0 || f.busy}
+              onClick={f.untap}
+            >
+              −
+            </button>
+            <button className="btn btn--primary quick-counter__plus" type="button" disabled={f.busy} onClick={f.tap}>
               <Icon name="plus" size={17} /> 记一次
             </button>
-            <button
-              className="btn"
-              type="button"
-              onClick={async () => {
-                if (!count) return;
-                /* 带上时刻：一天里要数好几轮，只记日期的话「最近记录」里两轮胎动
-                   看起来一模一样，分不清是上午数的还是刚才数的，撤错也看不出来。 */
-                const ev = await addEvent('fetal_movement', { count: count }, nowISO());
-                /* 提示带撤销：数完胎动手指还停在「保存本轮」上，
-                   点错了要能当场撤回，不必去时间轴里翻。 */
-                toastSaved('胎动 · ' + count + ' 次', ev.id);
-                setCount(0);
-              }}
-            >
-              保存本轮
-            </button>
+          </div>
+          <button
+            className="btn quick-save btn--block"
+            type="button"
+            disabled={f.count <= 0 || f.busy}
+            onClick={() => {
+              void f.save();
+            }}
+          >
+            {f.busy ? '保存中…' : f.err ? '重试保存' : '保存本轮'}
+          </button>
+          {f.err ? (
+            <div className="note note--danger" role="alert">
+              <Icon name="alert" />
+              <span>{f.err}</span>
+            </div>
+          ) : null}
+          <FetalOptions draft={f.draft} onPeriod={f.choosePeriod} onWindow={f.chooseWindow} disabled={f.busy} />
+          <div className="small muted fetal-card__rule">
+            连续动作间隔约 5 分钟内按 1 次估算「有效约」，仅供参考；具体数法以产检医院要求为准。
           </div>
           <div className="note note--danger">
             <Icon name="alert" />
             <span>胎动较平日明显减少或长时间无胎动，立即就医，不用甜食或活动“刺激”后继续观察。</span>
           </div>
+          <button
+            className="btn btn--ghost btn--block fetal-card__backfill-btn"
+            type="button"
+            aria-expanded={bfOpen}
+            onClick={() => {
+              setBfOpen(!bfOpen);
+              setBfErr('');
+            }}
+          >
+            {bfOpen ? '收起补记' : '忘了当时保存？补记一轮'}
+          </button>
+          {bfOpen ? (
+            <div className="fetal-backfill" data-fetal-backfill="1">
+              <div className="fetal-backfill__row">
+                <div className="field">
+                  <label className="field__label" htmlFor="fetal-bf-date">
+                    日期
+                  </label>
+                  <input
+                    id="fetal-bf-date"
+                    className="input"
+                    type="date"
+                    max={realToday}
+                    value={bfDate}
+                    onChange={(e) => setBfDate(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="fetal-bf-time">
+                    时间
+                  </label>
+                  <input
+                    id="fetal-bf-time"
+                    className="input"
+                    type="time"
+                    value={bfTime}
+                    onChange={(e) => setBfTime(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="fetal-bf-count">
+                  次数（1–999）
+                </label>
+                <input
+                  id="fetal-bf-count"
+                  className="input input--num"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="999"
+                  value={bfCount}
+                  onChange={(e) => setBfCount(e.target.value)}
+                />
+              </div>
+              {bfErr ? (
+                <div className="note note--danger" role="alert">
+                  <Icon name="alert" />
+                  <span>{bfErr}</span>
+                </div>
+              ) : null}
+              <button
+                className="btn btn--soft btn--block fetal-backfill__save"
+                type="button"
+                disabled={bfBusy}
+                onClick={() => {
+                  void saveBackfill();
+                }}
+              >
+                {bfBusy ? '保存中…' : bfErr ? '重试保存补记' : '保存补记'}
+              </button>
+              <div className="small muted">补记按所选时间记一轮，时段按时间自动带出；只能补真实今天及更早的日期。</div>
+            </div>
+          ) : null}
           <div className="kcard__foot">
             <span className="small muted">已记录 {kicks.length} 轮</span>
             <SourceChip sourceId="CMA-2018" label="依据" />
           </div>
         </div>
+        <SectionHead title="近 7 天" sub="每日胎动次数 · 只和自己平日比" />
+        <FetalTrend summary={sum} />
         <SectionHead title="最近记录" sub={kicks.length ? '记错了点行尾撤销' : undefined} />
         <RecentList list={kicks.slice(-6).reverse()} today={s.today} empty="还没有记过胎动。一轮数完点「保存本轮」。" />
       </div>
@@ -891,46 +1046,45 @@ function CountTab() {
         <div className="card">
           <div className="hero__week" style={{ justifyContent: 'center' }}>
             <span className="hero__num" style={{ fontSize: 34 }}>
-              {start ? Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0') : '0:00'}
+              {cStart ? Math.floor(cElapsed / 60) + ':' + String(cElapsed % 60).padStart(2, '0') : '0:00'}
             </span>
           </div>
           <div className="btnrow mt3">
-            <button
-              className={'btn ' + (start ? '' : 'btn--primary')}
-              type="button"
-              onClick={() => {
-                if (start) return;
-                setStart(Date.now());
-                setElapsed(0);
-                if (timerRef.current !== null) window.clearInterval(timerRef.current);
-                timerRef.current = window.setInterval(tick, 1000);
-              }}
-            >
+            <button className={'btn ' + (cStart ? '' : 'btn--primary')} type="button" onClick={startContraction}>
               开始
             </button>
             <button
-              className={'btn ' + (start ? 'btn--danger' : '')}
+              className={'btn ' + (cStart ? 'btn--danger' : '')}
               type="button"
-              disabled={!start}
+              disabled={cStart === null}
               onClick={async () => {
-                if (!start) return;
+                if (cStart === null) return;
                 if (timerRef.current !== null) {
                   window.clearInterval(timerRef.current);
                   timerRef.current = null;
                 }
-                const dur = Math.floor((Date.now() - start) / 1000);
+                const dur = Math.floor((Date.now() - cStart) / 1000);
                 const prev = contractions.length ? contractions[contractions.length - 1] : null;
-                const gapMin = prev && prev.endAt ? Math.max(0, Math.floor((new Date(start).getTime() - new Date(prev.endAt).getTime()) / 60000)) : 0;
+                const gapMin =
+                  prev && prev.endAt
+                    ? Math.max(0, Math.floor((new Date(cStart).getTime() - new Date(prev.endAt).getTime()) / 60000))
+                    : 0;
                 /* 间隔不足 1 分钟就当作没有：要么是同一次宫缩点了两下，要么是误记，
                    写「间隔 0 分钟」比不写更容易让人误判成「几乎没有间歇」。 */
                 const gap = gapMin > 0 ? gapMin : undefined;
                 /* `at` 记**开始**时刻、`endAt` 记结束时刻。以前 `at` 只写日期，
                    列表里只能看到「12月10日 周四」，一天十几次宫缩全是同一行样子，
                    间隔算得对不对也没法核对；现在能并排看到「09:31 → 09:35 · 间隔 6 分钟」。 */
-                const ev = await addEvent('contraction', { durationSec: dur, gapMin: gap }, nowISO(start), gap ? `间隔 ${gap} 分钟` : undefined, nowISO());
+                const ev = await addEvent(
+                  'contraction',
+                  { durationSec: dur, gapMin: gap },
+                  nowISO(cStart),
+                  gap ? `间隔 ${gap} 分钟` : undefined,
+                  nowISO()
+                );
                 toastSaved('宫缩 · ' + Math.floor(dur / 60) + ' 分 ' + (dur % 60) + ' 秒', ev.id);
-                setStart(null);
-                setElapsed(0);
+                setCStart(null);
+                setCElapsed(0);
               }}
             >
               结束并记录
@@ -957,13 +1111,15 @@ function RecentList({ list, today, empty }: { list: Ev[]; today: string; empty: 
       {list.map(function (e) {
         const name = eventTitle(e);
         const hhmm = hhmmOf(e.at);
+        const extra = e.type === 'fetal_movement' ? fetalEventTag(e) : '';
         return (
-          <div className="row" key={e.id} data-recent-row="1">
+          <div className={'row' + (e.type === 'fetal_movement' ? ' row--fetal' : '')} key={e.id} data-recent-row="1">
             <span className="row__body">
               <span className="row__title">{name}</span>
               <span className="row__sub">
                 {fmtCN(ymdOf(e.at))}
-                {hhmm ? ' ' + hhmm : ''} · {relDays(ymdOf(e.at), today)}
+                {hhmm ? ' ' + hhmm : ''}
+                {extra ? ' · ' + extra : ''} · {relDays(ymdOf(e.at), today)}
               </span>
             </span>
             <span className="row__trail">

@@ -5,6 +5,7 @@
  * 这里只放「按阶段选哪四项」「计时/间隔/校验怎么算」这类可单测的口径。
  */
 import type { HomePhaseKind } from '../home/phase';
+import type { FetalDraft } from '../fetal/core';
 
 export type QuickKind =
   | 'fetal'
@@ -22,8 +23,8 @@ export type QuickKind =
 export type SleepDraftKind = 'nap' | 'night';
 
 export interface QuickDraft {
-  /** 本轮胎动计数（收起保留，保存后归零） */
-  fetal?: number;
+  /** 本轮胎动计数草稿（收起保留，保存后清空；只在本机按范围持久化） */
+  fetal?: FetalDraft | null;
   /** 宫缩计时开始时刻（epoch ms）；null/undefined 表示没在计时 */
   contraction?: number | null;
   /** 睡眠计时（按真实开始时刻恢复） */
@@ -53,7 +54,7 @@ export const QUICK_META: Record<QuickKind, QuickMeta> = {
     title: '胎动计数',
     icon: 'heart',
     tone: 'rose',
-    intro: '孕期 · 妈妈记录 · 点一次记一次，数完保存本轮',
+    intro: '孕期 · 妈妈记录 · 点一次记一次，自动计时；连续动作合并后的有效次数只作参考',
   },
   contraction: {
     label: '宫缩',

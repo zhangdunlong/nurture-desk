@@ -28,7 +28,6 @@ import {
   QUICK_SETS,
   STOOL_COLORS,
   buildFeedPayload,
-  clampFetal,
   contractionGapMin,
   elapsedSeconds,
   formatClock,
@@ -39,10 +38,26 @@ import {
   type QuickDraft,
   type QuickKind,
 } from '../lib/quick-record/core';
+import {
+  buildFetalPayload,
+  emptyFetalDraft,
+  fetalElapsedSec,
+  fetalSessionAtMs,
+  formatFetalClock,
+  normalizeFetalDraft,
+  setFetalPeriod,
+  setFetalWindow,
+  tapFetalDraft,
+  untapFetalDraft,
+  type FetalDraft,
+  type FetalPeriod,
+  type FetalWindowMin,
+} from '../lib/fetal/core';
 import { Icon } from './icons';
 import { Sheet } from './components';
 import { toastSaved } from './toast';
 import { MetricForm } from '../pages/Vital';
+import { FetalMeta, FetalOptions } from './fetal';
 
 interface QuickCtxValue {
   phaseKind: HomePhaseKind;
@@ -54,6 +69,8 @@ interface QuickCtxValue {
   open: (kind: QuickKind) => void;
   close: () => void;
   patchDraft: (patch: Partial<QuickDraft>) => void;
+  /** 胎动本轮按最新草稿函数式更新（连点不丢次数） */
+  patchFetal: (updater: (d: FetalDraft) => FetalDraft) => void;
   go: (path: string) => void;
 }
 
@@ -66,6 +83,7 @@ const FALLBACK: QuickCtxValue = {
   open: function () {},
   close: function () {},
   patchDraft: function () {},
+  patchFetal: function () {},
   go: function () {},
 };
 
@@ -83,7 +101,10 @@ export function QuickRecordProvider({ children, go }: { children: ReactNode; go:
   const scopeKey = quickScopeKey(username, baby ? baby.id : '', ph.kind);
 
   const [openKind, setOpenKind] = useState<QuickKind | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, QuickDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, QuickDraft>>(function () {
+    const stored = readStoredFetal(scopeKey);
+    return stored ? { [scopeKey]: { fetal: stored } } : {};
+  });
   const [now, setNow] = useState(function () {
     return Date.now();
   });
@@ -92,18 +113,29 @@ export function QuickRecordProvider({ children, go }: { children: ReactNode; go:
   const draft = drafts[scopeKey] || {};
 
   /* 切账号 / 切换宝宝 / 阶段变化：立即收起当前面板，旧草稿留在它自己的 key 下，
-     新范围看不到也不会继承；计时用的 interval 由下面依赖 scopeKey 的 effect 清理。 */
+     新范围看不到也不会继承；胎动草稿从本机续接自己那一份，计时 interval 由下面依赖 scopeKey 的 effect 清理。 */
   useEffect(
     function () {
       if (scopeRef.current === scopeKey) return;
       scopeRef.current = scopeKey;
       setOpenKind(null);
       setNow(Date.now());
+      const stored = readStoredFetal(scopeKey);
+      if (stored) {
+        setDrafts(function (prev) {
+          const cur = prev[scopeKey];
+          if (cur && cur.fetal) return prev;
+          return { ...prev, [scopeKey]: { ...(cur || {}), fetal: stored } };
+        });
+      }
     },
     [scopeKey]
   );
 
-  const running = typeof draft.contraction === 'number' || Boolean(draft.sleep && draft.sleep.startAt);
+  const running =
+    typeof draft.contraction === 'number' ||
+    Boolean(draft.sleep && draft.sleep.startAt) ||
+    Boolean(draft.fetal && draft.fetal.startAt);
   useEffect(
     function () {
       if (!running) return;
@@ -121,9 +153,24 @@ export function QuickRecordProvider({ children, go }: { children: ReactNode; go:
   const patchDraft = useCallback(
     function (patch: Partial<QuickDraft>) {
       const key = scopeKey;
+      if ('fetal' in patch) writeStoredFetal(key, (patch.fetal as FetalDraft | null) || null);
       setDrafts(function (prev) {
         const cur = prev[key] || {};
         return { ...prev, [key]: { ...cur, ...patch } };
+      });
+    },
+    [scopeKey]
+  );
+
+  const patchFetal = useCallback(
+    function (updater: (d: FetalDraft) => FetalDraft) {
+      const key = scopeKey;
+      setDrafts(function (prev) {
+        const cur = prev[key] || {};
+        const base = cur.fetal || emptyFetalDraft(Date.now());
+        const next = updater(base);
+        writeStoredFetal(key, next.count > 0 ? next : null);
+        return { ...prev, [key]: { ...cur, fetal: next } };
       });
     },
     [scopeKey]
@@ -149,13 +196,37 @@ export function QuickRecordProvider({ children, go }: { children: ReactNode; go:
         open: open,
         close: close,
         patchDraft: patchDraft,
+        patchFetal: patchFetal,
         go: go,
       };
     },
-    [ph.kind, s.realToday, openKind, draft, now, open, close, patchDraft, go]
+    [ph.kind, s.realToday, openKind, draft, now, open, close, patchDraft, patchFetal, go]
   );
 
   return <QuickCtx.Provider value={value}>{children}</QuickCtx.Provider>;
+}
+
+/* 胎动草稿只在本机按「账号 + 宝宝 + 阶段」保存：数到一半刷新 / 从记录页回来还能接着数。
+   其它草稿（宫缩 / 睡眠）仍只在内存里；保存成功或减到 0 即清掉本机这份。 */
+const FETAL_STORE_PREFIX = 'nd_fetal_draft_';
+
+function readStoredFetal(scope: string): FetalDraft | null {
+  try {
+    const raw = window.localStorage.getItem(FETAL_STORE_PREFIX + scope);
+    if (!raw) return null;
+    return normalizeFetalDraft(JSON.parse(raw));
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeStoredFetal(scope: string, d: FetalDraft | null): void {
+  try {
+    if (d && d.count > 0) window.localStorage.setItem(FETAL_STORE_PREFIX + scope, JSON.stringify(d));
+    else window.localStorage.removeItem(FETAL_STORE_PREFIX + scope);
+  } catch (e) {
+    /* 隐私模式或本机存储满时忽略；内存里的草稿照常保留 */
+  }
 }
 
 /** 面板统一提交：防连点 + 失败保留输入并展示重试提示。 */
@@ -178,6 +249,125 @@ function useCommit() {
     }
   }, []);
   return { busy: busy, err: err, setErr: setErr, commit: commit };
+}
+
+/**
+ * 胎动会话：快捷面板与记录页共用同一套计数 / 计时 / 保存逻辑，
+ * 草稿进 QuickRecordProvider（按范围隔离 + 本机续接），保存仍走 addEvent + toastSaved。
+ */
+export interface FetalSessionApi {
+  draft: FetalDraft;
+  now: number;
+  count: number;
+  effective: number;
+  busy: boolean;
+  err: string;
+  tap: () => void;
+  untap: () => void;
+  choosePeriod: (p: FetalPeriod) => void;
+  chooseWindow: (w: FetalWindowMin) => void;
+  save: () => Promise<void>;
+}
+
+export function useFetalSession(opts?: { closeOnSave?: boolean }): FetalSessionApi {
+  const q = useQuickRecord();
+  const closeOnSave = !opts || opts.closeOnSave !== false;
+  const nowMs = q.now || Date.now();
+  const d = q.draft.fetal || emptyFetalDraft(nowMs);
+  const count = clampFetalCountSafe(d.count);
+  const effective = Math.min(count, clampFetalCountSafe(d.effective));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const lock = useRef(false);
+
+  const tap = useCallback(function () {
+    q.patchFetal(function (cur) {
+      return tapFetalDraft(cur, Date.now());
+    });
+  }, [q]);
+
+  const untap = useCallback(function () {
+    q.patchFetal(function (cur) {
+      return untapFetalDraft(cur);
+    });
+  }, [q]);
+
+  const choosePeriod = useCallback(
+    function (p: FetalPeriod) {
+      q.patchFetal(function (cur) {
+        return setFetalPeriod(cur, p);
+      });
+    },
+    [q]
+  );
+
+  const chooseWindow = useCallback(
+    function (w: FetalWindowMin) {
+      q.patchFetal(function (cur) {
+        return setFetalWindow(cur, w);
+      });
+    },
+    [q]
+  );
+
+  const save = useCallback(
+    async function () {
+      if (lock.current || busy) return;
+      const live = q.draft.fetal;
+      const liveCount = clampFetalCountSafe(live ? live.count : 0);
+      if (!live || liveCount <= 0) return;
+      lock.current = true;
+      setBusy(true);
+      setErr('');
+      const atMs = Date.now();
+      const snap: FetalDraft = {
+        ...live,
+        count: liveCount,
+        effective: Math.max(1, Math.min(liveCount, clampFetalCountSafe(live.effective) || 1)),
+      };
+      const payload = buildFetalPayload(snap, atMs);
+      const startMs = fetalSessionAtMs(snap, atMs);
+      /* at 记本轮第一次点击时刻、endAt 记保存时刻（仅当数了至少 1 秒）；
+         老记录只有 at，但 eventTitle 只认 payload.count，向后兼容。 */
+      const at = nowISO(startMs);
+      const endAt = atMs - startMs >= 1000 ? nowISO(atMs) : undefined;
+      try {
+        const ev = await addEvent('fetal_movement', payload, at, undefined, endAt);
+        if (!ev.id) {
+          setErr('当前账号是只读成员或尚未登录，记录没有保存。');
+          return;
+        }
+        q.patchDraft({ fetal: null });
+        if (closeOnSave) q.close();
+        toastSaved('胎动 · ' + liveCount + ' 次', ev.id);
+      } catch (e) {
+        setErr('保存没有成功，记录还在，请再试一次。');
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [q, busy, closeOnSave]
+  );
+
+  return {
+    draft: d,
+    now: nowMs,
+    count: count,
+    effective: effective,
+    busy: busy,
+    err: err,
+    tap: tap,
+    untap: untap,
+    choosePeriod: choosePeriod,
+    chooseWindow: chooseWindow,
+    save: save,
+  };
+}
+
+function clampFetalCountSafe(n: number): number {
+  const v = Math.floor(Number(n) || 0);
+  return v < 0 ? 0 : v > 9999 ? 9999 : v;
 }
 
 /* ============================ 四格入口 ============================ */
@@ -231,7 +421,7 @@ export function QuickResume() {
       </button>
     );
   }
-  if ((d.fetal || 0) > 0) {
+  if (d.fetal && d.fetal.count > 0) {
     chips.push(
       <button
         key="fetal"
@@ -242,7 +432,8 @@ export function QuickResume() {
       >
         <Icon name="heart" size={16} />
         <span>
-          继续胎动计数 · <span data-resume-fetal>{clampFetal(d.fetal || 0)}</span> 次
+          继续胎动计数 · <span data-resume-fetal>{d.fetal.count}</span> 次 ·{' '}
+          <span data-resume-fetal-elapsed>{formatFetalClock(fetalElapsedSec(d.fetal, q.now))}</span>
         </span>
       </button>
     );
@@ -305,65 +496,56 @@ export function QuickRecordHost() {
 /* ============================ 孕期 ============================ */
 
 function FetalPanel() {
-  const q = useQuickRecord();
-  const count = clampFetal(q.draft.fetal || 0);
-  const c = useCommit();
-
-  function change(delta: number) {
-    if (c.busy) return;
-    q.patchDraft({ fetal: clampFetal(count + delta) });
-  }
+  const f = useFetalSession({ closeOnSave: true });
 
   return (
-    <div className="quick-form">
+    <div className="quick-form" data-fetal-panel="1">
       <div className="quick-count" aria-live="polite">
-        <span data-fetal-count={count}>{count}</span>
+        <span data-fetal-count={f.count}>{f.count}</span>
         <small>次</small>
       </div>
+      <FetalMeta draft={f.draft} now={f.now} />
       <div className="quick-counter">
         <button
           className="btn btn--soft quick-counter__minus"
           type="button"
           aria-label="减少一次"
-          disabled={count <= 0 || c.busy}
-          onClick={() => change(-1)}
+          disabled={f.count <= 0 || f.busy}
+          onClick={f.untap}
         >
           −
         </button>
-        <button className="btn btn--primary quick-counter__plus" type="button" disabled={c.busy} onClick={() => change(1)}>
+        <button className="btn btn--primary quick-counter__plus" type="button" disabled={f.busy} onClick={f.tap}>
           <Icon name="plus" size={17} /> 记一次
         </button>
       </div>
       <button
         className="btn btn--primary btn--block quick-save"
         type="button"
-        disabled={count <= 0 || c.busy}
-        onClick={() =>
-          c.commit(async function () {
-            const ev = await addEvent('fetal_movement', { count: count }, nowISO());
-            if (!ev.id) {
-              c.setErr('当前账号是只读成员或尚未登录，记录没有保存。');
-              return;
-            }
-            q.patchDraft({ fetal: 0 });
-            q.close();
-            toastSaved('胎动 · ' + count + ' 次', ev.id);
-          })
-        }
+        disabled={f.count <= 0 || f.busy}
+        onClick={() => {
+          void f.save();
+        }}
       >
-        {c.busy ? '保存中…' : c.err ? '重试保存' : '保存本轮'}
+        {f.busy ? '保存中…' : f.err ? '重试保存' : '保存本轮'}
       </button>
-      {c.err ? (
+      {f.err ? (
         <div className="note note--danger" role="alert">
           <Icon name="alert" />
-          <span>{c.err}</span>
+          <span>{f.err}</span>
         </div>
       ) : null}
+      <FetalOptions draft={f.draft} onPeriod={f.choosePeriod} onWindow={f.chooseWindow} disabled={f.busy} />
+      <div className="small muted">
+        连续动作间隔约 5 分钟内按 1 次估算「有效约」，仅供参考；具体数法（1 小时 / 2 小时 / 10 次等）以产检医院要求为准。
+      </div>
       <div className="note note--danger">
         <Icon name="alert" />
         <span>胎动较平日明显减少或长时间无胎动，立即就医，不用甜食或活动“刺激”后继续观察。</span>
       </div>
-      <div className="small muted">收起面板会保留本轮计数；保存后可在提示条撤销，也可在时间轴左滑撤销。</div>
+      <div className="small muted">
+        收起面板会保留本轮计数（本机可续接）；保存后可在提示条撤销，也可在时间轴左滑撤销；漏保存的轮次可在记录页补记。
+      </div>
     </div>
   );
 }

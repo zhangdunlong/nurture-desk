@@ -4894,6 +4894,276 @@ a.row {
   background: var(--primary-tint);
 }
 
+/* ---------- 胎动：计时 / 有效次数 / 时段窗口 / 近 7 天趋势 ---------- */
+
+.fetal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.fetal-meta__item {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 3px 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  white-space: nowrap;
+}
+
+.fetal-meta__item svg {
+  flex: none;
+  margin-right: 4px;
+  color: var(--primary);
+}
+
+.fetal-meta__item b {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-meta__win {
+  display: inline-block;
+  margin: 0 3px 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-meta__win--on {
+  background: var(--danger-bg);
+  color: #7f1b15;
+  font-weight: 600;
+}
+
+.fetal-opts {
+  padding: 8px 12px 4px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.fetal-opt {
+  display: flex;
+  align-items: center;
+}
+
+.fetal-opt + .fetal-opt {
+  margin-top: 2px;
+}
+
+.fetal-opt__label {
+  flex: none;
+  width: 56px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fetal-opt__chips {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 0 0;
+}
+
+.fetal-opts .chip {
+  height: 44px;
+  padding: 0 10px;
+}
+
+.fetal-opts .chips > * {
+  margin-bottom: 4px;
+}
+
+.fetal-opts .chips > * + * {
+  margin-left: 6px;
+}
+
+.fetal-card .quick-count {
+  margin: 10px 0 4px;
+}
+
+.fetal-card .fetal-meta {
+  margin-bottom: 10px;
+}
+
+.fetal-card .quick-counter + .quick-save {
+  margin-top: 10px;
+}
+
+.fetal-card .fetal-opts {
+  margin-top: 12px;
+}
+
+.fetal-card__rule {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.fetal-card__backfill-btn {
+  margin-top: 12px;
+}
+
+.fetal-backfill {
+  margin-top: 10px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.fetal-backfill__row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.fetal-backfill__row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.fetal-backfill__row > * + * {
+  margin-left: 8px;
+}
+
+.fetal-backfill__row .field + .field {
+  margin-top: 0;
+}
+
+.fetal-backfill__row + .field {
+  margin-top: 10px;
+}
+
+.fetal-backfill__row .input,
+.fetal-backfill .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.fetal-backfill .note {
+  margin-top: 8px;
+}
+
+.fetal-backfill__save {
+  margin-top: 10px;
+}
+
+.fetal-trend {
+  padding: 14px 14px 12px;
+}
+
+.fetal-trend__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.fetal-trend__today {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.fetal-trend__today b {
+  color: var(--primary);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-trend__base {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.fetal-trend__base b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-bars {
+  display: flex;
+  align-items: flex-end;
+  margin-top: 10px;
+}
+
+.fetal-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fetal-bar__num {
+  height: 16px;
+  line-height: 16px;
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 胎动行补充信息较多（时刻 · 时段 · 有效约 · 数了多久），手机宽度下允许折行，
+   不把「今天 / 有效约」截成省略号；其它记录行仍单行省略。 */
+.row--fetal .row__sub {
+  white-space: normal;
+  overflow: visible;
+  line-height: 1.45;
+}
+
+.fetal-bar__track {
+  width: 100%;
+  height: 62px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fetal-bar__fill {
+  display: block;
+  width: 18px;
+  max-width: 72%;
+  border-radius: 6px 6px 2px 2px;
+  background: rgba(var(--primary-rgb), 0.28);
+  border: 1px solid rgba(var(--primary-rgb), 0.18);
+  border-bottom: 0;
+}
+
+.fetal-bar--today .fetal-bar__fill {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.fetal-bar__day {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.fetal-bar--today .fetal-bar__day {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.fetal-trend__note {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.fetal-card + .sec-head,
+.fetal-trend + .sec-head {
+  margin-top: 18px;
+}
+
 /* ---------- 首页：下一步（真实预约 / 检查窗口 / 阶段任务 + 今日待办） ---------- */
 
 .home-agenda.box {
