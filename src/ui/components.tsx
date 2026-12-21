@@ -907,12 +907,18 @@ export function TopBar({
   action,
   onAction,
   icon,
+  disabled,
+  busy,
 }: {
   eyebrow: string;
   title: string;
   action?: string;
   onAction?: () => void;
   icon?: string;
+  /** 右侧图标按钮置灰（例如抓取进行中） */
+  disabled?: boolean;
+  /** 进行中：图标转圈，读屏报 busy */
+  busy?: boolean;
 }) {
   return (
     <header className="topbar">
@@ -923,7 +929,14 @@ export function TopBar({
       <div className="topbar__actions">
         <PreviewChip />
         {action ? (
-          <button className="iconbtn" type="button" onClick={onAction} aria-label={action}>
+          <button
+            className={'iconbtn' + (busy ? ' iconbtn--busy' : '')}
+            type="button"
+            onClick={onAction}
+            aria-label={action}
+            disabled={disabled}
+            aria-busy={busy ? 'true' : undefined}
+          >
             <Icon name={icon || 'plus'} size={20} />
           </button>
         ) : null}

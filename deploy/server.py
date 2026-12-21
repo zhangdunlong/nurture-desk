@@ -20,8 +20,9 @@
   /api/regcodes/new       生成一个注册邀请码（body: kind=family|new, maxUses=1..10）
   /api/regcodes/set       改一张码的邀请名额（body: code, maxUses=1..10，仅 owner）
   /api/state (GET/POST)   业务数据，必须登录；POST 写入时自动补 by 字段
-  /api/news               母婴资讯（必须登录），由 PC 上的定时任务推送
-  /api/news/ingest        资讯推送入口，凭 X-News-Token 鉴权，不校验登录
+  /api/news               母婴资讯（必须登录），手机本机每 8 小时自己抓（PC 推送保留为备用）
+  /api/news/ingest        资讯推送入口（备用），凭 X-News-Token 鉴权，不校验登录
+  /api/news/refresh       让手机立刻抓一次资讯（必须登录），后台线程跑，立即返回
   /api/stories            有声绘本库（必须登录）
   /api/stories/ingest     绘本推送入口，凭 X-Story-Token 鉴权，不校验登录
   /api/stories/refresh    让本机立刻抓一次（必须登录），后台线程跑，立即返回
@@ -99,9 +100,9 @@ NEWS_FILE = os.path.join(DATA_DIR, "news.json")
 NEWS_TOKEN_FILE = os.path.join(DATA_DIR, "news_token.txt")
 STORIES_FILE = os.path.join(DATA_DIR, "stories.json")
 STORY_TOKEN_FILE = os.path.join(DATA_DIR, "story_token.txt")
-# 抓取脚本随服务端一起部署到手机，所以它就在 server.py 旁边。
-# 与资讯相反：绘本这一路**由手机自己抓**，不经过 PC。
+# 两个抓取脚本都随服务端一起部署到手机，所以它们就在 server.py 旁边。
 STORY_SRC = os.path.join(BASE, "tools", "story", "fetch.py")
+NEWS_SRC = os.path.join(BASE, "tools", "news", "collector.py")
 INDEX = "index.html"
 
 STATE_LOCK = threading.Lock()
@@ -721,12 +722,14 @@ def write_state(d, hid=""):
 
 # ---------------- 资讯 ----------------
 #
-# 抓取在 PC 上做（见 tools/news/），手机只负责存和发：
-# 手机的 CPU、电量和出网稳定性都撑不住「并发抓十来个站 + 解析」这件事，
-# 而且 PC 上跑能直接复用浏览器的网络环境。
+# 2026-12-21 起主体路径改成**手机自己抓**（和绘本同一思路）：
+# PC 不会一直开机，之前靠 PC 定时任务推到 /api/news/ingest，
+# 电脑一关库就停在原地（实测停在 12-11）。手机实测 12 个源并发抓一遍
+# 约 16 秒、原始 ~770 条，完全撑得住，所以搬进手机 chroot 定时跑。
+# PC 的采集器与 /api/news/ingest 继续保留：改过滤规则后可手动推一版。
 #
 # 推送凭据是一个长期令牌，首次启动自动生成到 data/news_token.txt，
-# 也可以用环境变量 WORKBENCH_NEWS_TOKEN 覆盖。它只用于这一个接口，
+# 也可以用环境变量 WORKBENCH_NEWS_TOKEN 覆盖。它只用于推送接口，
 # 与用户登录态完全隔离 —— 泄露了也拿不到任何家庭数据。
 
 NEWS_EMPTY = {
@@ -734,6 +737,8 @@ NEWS_EMPTY = {
     "generatedAt": "", "items": [], "stats": {},
 }
 NEWS_LOCK = threading.Lock()
+NEWS_JOB = {"running": False, "startedAt": "", "lastError": "", "lastTotal": 0, "lastAt": ""}
+NEWS_HOURS = float(os.environ.get("WORKBENCH_NEWS_HOURS", "8"))
 
 
 def news_token():
@@ -776,12 +781,117 @@ def write_news(d):
         _write_json(NEWS_FILE, d)
 
 
+def _clean_news(items):
+    """最低限度的形状校验：前端拿到的每条都至少要有标题和链接，
+    否则整条丢弃，避免一条坏数据把整页渲染搞崩。PC 推送与手机自抓共用。"""
+    clean = []
+    for it in items[:800]:
+        if not isinstance(it, dict):
+            continue
+        title = str(it.get("title", "")).strip()
+        url = str(it.get("url", "")).strip()
+        if not title or not url.startswith("http"):
+            continue
+        it = dict(it)
+        it["title"] = title[:200]
+        it["url"] = url[:500]
+        clean.append(it)
+    return clean
+
+
+def run_news_fetch():
+    """跑一次资讯采集并写 data/news.json。返回条数。失败抛异常，不写坏库。
+
+    与绘本同一条底线：抓回 0 条不覆盖旧库 —— 没网、源站集体改版时把旧内容
+    清掉，用户第二天打开就是白页；宁可继续显示上次的快照。
+    旧条目从当前库读出来当滚动种子（保留 firstSeenAt），不是从工具目录读。
+    """
+    if not os.path.isfile(NEWS_SRC):
+        raise RuntimeError("找不到抓取脚本 %s" % NEWS_SRC)
+    src_dir = os.path.dirname(NEWS_SRC)
+    spec = importlib.util.spec_from_file_location("wb_news_collector", NEWS_SRC)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("抓取脚本无法加载 %s" % NEWS_SRC)
+    mod = importlib.util.module_from_spec(spec)
+    # collector.py 内部是 `import rule` / `import sources`（与 PC 端同目录）：
+    # 把工具目录临时放到 sys.path 最前面，跑完还原，别污染服务端自己的导入。
+    # 同时先把 sys.modules 里的 rule / sources 挪开再跑：它们是按模块名缓存的，
+    # 不挪的话换上新的规则文件后下一次抓取仍用内存里的旧规则，非要重启才生效。
+    old_path = list(sys.path)
+    stash = {}
+    for m in ("rule", "sources"):
+        if m in sys.modules:
+            stash[m] = sys.modules.pop(m)
+    sys.path.insert(0, src_dir)
+    try:
+        spec.loader.exec_module(mod)
+        seed = read_news().get("items") or []
+        doc = mod.run(verbose=False, seed_items=seed)
+    finally:
+        sys.path[:] = old_path
+        for m in ("rule", "sources"):
+            sys.modules.pop(m, None)
+            if m in stash:
+                sys.modules[m] = stash[m]
+    items = _clean_news(doc.get("items") or [])
+    if not items:
+        raise RuntimeError("抓回 0 条，保留旧库")
+    doc = dict(doc)
+    doc["items"] = items
+    doc["format"] = "nurture-desk-news"
+    doc["schemaVersion"] = 1
+    doc["pushedAt"] = now_iso()
+    write_news(doc)
+    return len(items)
+
+
+def _news_job_run():
+    try:
+        n = run_news_fetch()
+        NEWS_JOB["lastTotal"] = n
+        NEWS_JOB["lastError"] = ""
+        NEWS_JOB["lastAt"] = now_iso()
+        print("[news] 手机端抓取完成 %d 条" % n, flush=True)
+    except Exception as e:
+        NEWS_JOB["lastError"] = repr(e)
+        print("[news] 手机端抓取失败：%r" % (e,), flush=True)
+    finally:
+        NEWS_JOB["running"] = False
+
+
+def start_news_fetch():
+    """起一个后台抓取。已经在跑就不重复起。返回是否真的起来了。"""
+    with NEWS_LOCK:
+        if NEWS_JOB["running"]:
+            return False
+        NEWS_JOB["running"] = True
+        NEWS_JOB["startedAt"] = now_iso()
+    t = threading.Thread(target=_news_job_run, name="news-fetch")
+    t.daemon = True
+    t.start()
+    return True
+
+
+def news_refresh_loop():
+    """开机后隔一会儿抓第一次，之后每 NEWS_HOURS 小时一次。
+
+    先睡 120 秒：手机刚起来那会儿网络栈还没就绪，立刻抓会全源失败，
+    然后要白等一整个周期。抓取在别的线程里跑，这里等它结束再睡。
+    """
+    time.sleep(120)
+    while True:
+        start_news_fetch()
+        for _ in range(300):
+            if not NEWS_JOB["running"]:
+                break
+            time.sleep(1)
+        time.sleep(max(600.0, NEWS_HOURS * 3600))
+
+
 # ---------------- 有声绘本 ----------------
 #
-# 与资讯相反：这一路**由手机自己抓**。
-# 资讯要并发抓十几个站、还要去广告和聚簇，手机撑不住；绘本只有一个源、
-# 40 篇静态页、串行取就行，一分钟内跑完，所以把抓取搬进 chroot，
-# 省掉「PC 得开着」这个前提 —— 这正是它存在的理由。
+# 同样由手机自己抓（2026-12-09 起）：绘本只有一个源、40 篇静态页，
+# 串行取就行，一分钟内跑完，省掉「PC 得开着」这个前提。
 #
 # 抓取脚本 tools/story/fetch.py 随服务端一起部署，这里用 importlib 从文件路径加载：
 # 它不是一个包，也不需要进 sys.path（进了反而会和别的同名模块打架）。
@@ -1649,7 +1759,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(304, b"", "application/json; charset=utf-8",
                            {"ETag": etag, "Cache-Control": "private, max-age=300"})
                 return
-            self._send(200, json.dumps(d, ensure_ascii=False).encode("utf-8"),
+            body = dict(d)
+            # 带上「抓取中」状态 —— 页面点刷新后靠它决定还要不要轮询
+            body["job"] = {"running": NEWS_JOB["running"], "startedAt": NEWS_JOB["startedAt"],
+                           "lastError": NEWS_JOB["lastError"], "lastAt": NEWS_JOB["lastAt"],
+                           "lastTotal": NEWS_JOB["lastTotal"]}
+            self._send(200, json.dumps(body, ensure_ascii=False).encode("utf-8"),
                        "application/json; charset=utf-8",
                        {"ETag": etag, "Cache-Control": "private, max-age=300"})
             return
@@ -1837,6 +1952,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/news/ingest":
             self._do_news_ingest()
             return
+        if path == "/api/news/refresh":
+            self._do_news_refresh()
+            return
         if path == "/api/stories/ingest":
             self._do_stories_ingest()
             return
@@ -2008,10 +2126,30 @@ class Handler(BaseHTTPRequestHandler):
         n = photostore.delete(hid, [str(x) for x in ids[:200]])
         self._json(200, {"ok": True, "deleted": n, "storage": photostore.stats(hid)})
 
+    def _do_news_refresh(self):
+        """让手机立刻抓一次资讯。后台线程跑，这里只回「起来了没有」。
+
+        和绘本刷新同一套：抓一次十几个源约 15–20 秒，同步做浏览器那边早断了。
+        """
+        name = current_user(self)
+        if not name:
+            self._json(401, {"ok": False, "error": "unauthorized"})
+            return
+        if is_viewer(read_users(), name):
+            self._json(403, {"ok": False, "error": "只读成员只能查看，不能触发抓取"})
+            return
+        if not os.path.isfile(NEWS_SRC):
+            self._json(500, {"ok": False, "error": "抓取脚本不在 %s" % NEWS_SRC})
+            return
+        started = start_news_fetch()
+        self._json(200, {"ok": True, "started": started,
+                         "running": True, "lastError": NEWS_JOB["lastError"]})
+
     def _do_news_ingest(self):
         """接收 PC 采集器推上来的资讯快照（全量覆盖，不做增量合并）。
 
-        鉴权只认 X-News-Token，不看登录态 —— 调用方是定时任务，没有用户会话。
+        手机自抓成为主路径后，这个入口保留为备用通道：在 PC 上改完过滤规则、
+        想直接推一版过来时用。鉴权只认 X-News-Token，不看登录态。
         全量覆盖的好处是采集端可以随时改过滤规则、重新聚簇，推一次就生效，
         不会在服务端留下历史脏数据。
         """
@@ -2030,17 +2168,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         # 只做最低限度的形状校验：前端拿到的每条都至少要有标题和链接，
         # 否则整条丢弃，避免一条坏数据把整页渲染搞崩。
-        clean = []
-        for it in items[:800]:
-            if not isinstance(it, dict):
-                continue
-            title = str(it.get("title", "")).strip()
-            url = str(it.get("url", "")).strip()
-            if not title or not url.startswith("http"):
-                continue
-            it["title"] = title[:200]
-            it["url"] = url[:500]
-            clean.append(it)
+        clean = _clean_news(items)
+        d = dict(d)
         d["items"] = clean
         d["format"] = "nurture-desk-news"
         d["schemaVersion"] = 1
@@ -2678,12 +2807,19 @@ def main():
     except Exception as e:
         print("[regcode] 初始化失败（不影响启动）：" + repr(e), flush=True)
 
-    # 资讯推送令牌：没有就生成，并打出来一次，方便拷到 PC 的 tools/news/config.json
+    # 资讯：手机自己抓 + 推送令牌（PC 备用通道）。
     try:
         t = news_token()
         n = len(read_news().get("items", []))
         print("[news] 推送令牌已就绪（%s…，完整值见 %s）" % (t[:4], NEWS_TOKEN_FILE), flush=True)
         print("[news] 当前库内 %d 条，写入 %s" % (n, NEWS_FILE), flush=True)
+        if os.path.isfile(NEWS_SRC):
+            th = threading.Thread(target=news_refresh_loop, name="news-refresh")
+            th.daemon = True
+            th.start()
+            print("[news] 每 %g 小时手机自动抓一次（%s）" % (NEWS_HOURS, NEWS_SRC), flush=True)
+        else:
+            print("[news] 没找到 %s，仍只靠 PC 推送" % NEWS_SRC, flush=True)
     except Exception as e:
         print("[news] 初始化失败（不影响启动）：" + repr(e), flush=True)
 

@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { getToken } from '../data/auth';
-import { catLabel, daysSince, fetchNews, NEWS_CATS, TIER_LABEL, type NewsItem, type NewsPayload } from '../data/news';
+import {
+  catLabel,
+  daysSince,
+  fetchNews,
+  NEWS_CATS,
+  refreshNews,
+  TIER_LABEL,
+  type NewsItem,
+  type NewsPayload,
+  type NewsResult,
+} from '../data/news';
 import { useApp } from '../data/store';
 import { Icon } from '../ui/icons';
 import { TopBar } from '../ui/components';
@@ -70,15 +80,41 @@ export function News() {
   const [payload, setPayload] = useState<NewsPayload>({ format: '', generatedAt: '', items: [] });
   const [stale, setStale] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [msgBad, setMsgBad] = useState(false);
+
+  function apply(r: NewsResult) {
+    setPayload(r.payload);
+    setStale(r.stale);
+    setError(r.error);
+    setLoading(false);
+  }
+
+  /** 让手机立刻抓一次，等它跑完再更新这一页。已经在抓时服务端不会重复起。 */
+  function startRefresh() {
+    setBusy(true);
+    setMsg('');
+    refreshNews(getToken()).then(function (r) {
+      setBusy(false);
+      setMsgBad(!r.ok);
+      setMsg(r.ok ? r.message : '没抓成：' + r.message);
+      if (r.payload) {
+        setPayload(r.payload);
+        setStale(false);
+        setError('');
+        setLoading(false);
+      }
+    });
+  }
 
   useEffect(function () {
     let alive = true;
     fetchNews(getToken()).then(function (r) {
       if (!alive) return;
-      setPayload(r.payload);
-      setStale(r.stale);
-      setError(r.error);
-      setLoading(false);
+      apply(r);
+      // 进页面时服务端刚好在自动抓（开机后 / 8 小时一次）：跟着等结果，别让用户看着旧数据发呆
+      if (r.payload.job && r.payload.job.running && !r.stale) startRefresh();
     });
     return function () {
       alive = false;
@@ -109,13 +145,21 @@ export function News() {
 
   return (
     <div className="page page--news">
-      <TopBar eyebrow="只搬运原文 · 不改写 · 每条可溯源" title="母婴资讯" />
+      <TopBar
+        eyebrow="只搬运原文 · 不改写 · 每条可溯源"
+        title="母婴资讯"
+        action={busy ? '正在抓取' : '重新抓取'}
+        icon="download"
+        disabled={busy}
+        busy={busy}
+        onAction={startRefresh}
+      />
 
       <div className="news-head">
         <div className="news-head__row">
           <span className="news-head__k">最后更新</span>
           <span className="news-head__v">
-            {payload.generatedAt ? payload.generatedAt.slice(5, 16).replace('T', ' ') : '还没推送过'}
+            {payload.generatedAt ? payload.generatedAt.slice(5, 16).replace('T', ' ') : '还没抓取过'}
           </span>
         </div>
         <div className="news-head__row">
@@ -130,11 +174,18 @@ export function News() {
         </div>
       </div>
 
+      {msg ? (
+        <div className={msgBad ? 'note note--warn' : 'note note--mild'} data-news-msg="1">
+          <Icon name={msgBad ? 'alert' : 'info'} />
+          <span>{msg}</span>
+        </div>
+      ) : null}
       {age >= 2 ? (
         <div className="note note--warn">
           <Icon name="alert" />
           <span>
-            已经 {age} 天没有更新了。定时任务没跑，或者跑的时候这台电脑没开机 —— 点下面「抓取失败时怎么办」有排查步骤。
+            已经 {age} 天没有更新了。手机上的自动抓取可能一直没成功 —— 点右上角的抓取按钮立刻试一次；
+            还不行就看看下面「抓取失败时怎么办」。
           </span>
         </div>
       ) : null}
@@ -190,10 +241,11 @@ export function News() {
         <div className="empty">
           {all.length === 0 ? (
             <div className="news-empty">
-              <p>还没有任何资讯。资讯由这台电脑上的定时任务采集后推送，第一次需要手动跑一次：</p>
-              <pre className="news-empty__code">{'cd tools\\news\nrun.cmd'}</pre>
+              <p>
+                还没有任何资讯。服务端每 8 小时在手机上自动抓一次，电脑不用开机；想马上要，点右上角的抓取按钮。
+              </p>
               <p className="small muted">
-                跑完看到「推送成功」就说明通了。之后每天 07:10 和 19:10 会自动更新。
+                抓取一次约 20 秒。抓不到时旧内容保持原样，不会被清空。
               </p>
             </div>
           ) : (
@@ -226,23 +278,26 @@ export function News() {
               卡片上会写「N 家同时报道」，点「另见」可以直接跳到别家的原文。
             </li>
             <li>
+              <b>抓取在手机上跑，不依赖电脑开机。</b>
+              服务端每 8 小时自己抓一轮十二个信源，抓完直接写进手机的资讯库；
+              点右上角的抓取按钮可以随时立刻来一轮（约 20 秒）。
+            </li>
+            <li>
               <b>抓取失败不会清空。</b>
-              某个源改版或临时打不开时，它的条目会暂时消失，其余照常；如果一条都没抓到，线上数据保持原样。
+              某个源改版或临时打不开时，它的条目会暂时消失，其余照常；如果一条都没抓到，库里的旧内容保持原样。
             </li>
           </ul>
           <div className="news-about__h">抓取失败时怎么办</div>
           <ol className="news-about__list">
-            <li>确认这台电脑开着、能上网（采集在电脑上跑，不在手机上）。</li>
+            <li>先点右上角的抓取按钮手动来一轮，看页面顶部的提示；抓取在手机上跑，电脑不用开机。</li>
+            <li>提示「网络不通」或一直没变化：看看手机当下有没有网，连上 Wi-Fi 再点一次。</li>
             <li>
-              手动跑一次 <code>tools\news\run.cmd</code>，看输出里哪个源标了 FAIL。
+              如果是某个源连续失败，多半是它改了页面结构 —— 改 <code>tools/news/sources.py</code>{' '}
+              里那条的 <code>linkRe</code>，或者先把它注释掉（这个文件随服务端一起部署在手机上）。
             </li>
             <li>
-              如果日志写「令牌不对」，去服务端日志找 <code>[news] 推送令牌</code>，更新{' '}
-              <code>tools\news\config.json</code>。
-            </li>
-            <li>
-              如果是某个源连续失败，多半是它改了页面结构 —— 打开 <code>tools\news\sources.py</code>{' '}
-              改那条的 <code>linkRe</code>，或者先把它注释掉。
+              电脑端仍保留 <code>tools\news\run.cmd</code> 采集 + 推送（<code>/api/news/ingest</code>）：
+              改完过滤规则想在电脑上先跑一版推上来时用，平时不需要它。
             </li>
           </ol>
           <p className="small muted news-about__foot">

@@ -120,6 +120,19 @@ console.log('\n[桌面 1280]');
   });
   check('顶部状态条显示最后更新时间', /最后更新/.test(headText) && /\d{2}:\d{2}/.test(headText), headText.replace(/\n/g, ' '));
 
+  // 2026-12-21 起抓取跑在手机上：右上角有手动刷新按钮，说明改成手机口径
+  const refreshBtn = await page.evaluate(function () {
+    const b = document.querySelector('.page--news .topbar [aria-label="重新抓取"]');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check('右上角有「重新抓取」按钮且触控区够大', !!refreshBtn && refreshBtn.w >= 44 && refreshBtn.h >= 44, JSON.stringify(refreshBtn));
+  const pageText = await page.evaluate(function () {
+    return document.querySelector('.page--news').innerText;
+  });
+  check('文案是手机自抓口径（不再让用户开电脑）', /每 8 小时/.test(pageText) && /不依赖电脑开机|电脑不用开机/.test(pageText) && !/这台电脑没开机|定时任务没跑/.test(pageText));
+
   // 分类筛选
   const before = n;
   const chipInfo = await page.$$eval('.chips .chip', function (a) {

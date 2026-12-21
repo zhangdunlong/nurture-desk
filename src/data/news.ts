@@ -1,5 +1,6 @@
 /**
- * 母婴资讯：数据由 PC 上的定时任务采集后推到服务端，前端只读。
+ * 母婴资讯：手机自己抓（2026-12-21 起，tools/news/collector.py 由服务端每 8 小时
+ * 在进程内调一次并写 data/news.json），顺带保留 PC 推送通道（/api/news/ingest）。
  *
  * 这里刻意不做任何「改写」：标题、摘要、链接全部原样展示。
  * 摘要为空就是空 —— 不补写、不概括，读者点进原文自己判断。
@@ -46,6 +47,14 @@ export type NewsPayload = {
     kept?: number;
     events?: number;
     sources?: NewsSourceStat[];
+  };
+  /** 服务端抓取任务的状态。只有 /api/news 会带，本地缓存里没有。 */
+  job?: {
+    running: boolean;
+    startedAt: string;
+    lastError: string;
+    lastAt?: string;
+    lastTotal?: number;
   };
 };
 
@@ -140,6 +149,49 @@ export async function fetchNews(token: string): Promise<NewsResult> {
     const c = readCache();
     return { payload: c || EMPTY, stale: true, error: 'network' };
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(function (r) {
+    setTimeout(r, ms);
+  });
+}
+
+/**
+ * 手动触发一次抓取，等它跑完。
+ *
+ * 与 refreshPicture 同一套：服务端在后台线程里并发抓 12 个源（约 16 秒），
+ * 接口立刻返回，所以这里每 3 秒问一次 /api/news，直到 job.running 变回 false。
+ * 最多等两分钟 —— 再久就是真出问题了，别让按钮一直转。
+ * 已经在抓（比如开机后的自动抓取）时服务端不会重复起，这里照样等它跑完。
+ */
+export async function refreshNews(
+  token: string,
+): Promise<{ ok: boolean; message: string; payload?: NewsPayload }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  try {
+    const resp = await fetch(apiUrl('/api/news/refresh'), { method: 'POST', headers: headers, cache: 'no-store' });
+    const d = (await resp.json()) as { ok?: boolean; error?: string };
+    if (!resp.ok || d.ok === false) {
+      return { ok: false, message: d.error || 'HTTP ' + resp.status };
+    }
+  } catch {
+    return { ok: false, message: '网络不通' };
+  }
+
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    const r = await fetchNews(token);
+    const job = r.payload.job;
+    if (!job || !job.running) {
+      if (job && job.lastError) {
+        return { ok: false, message: '抓取失败（旧资讯还在）' + job.lastError, payload: r.payload };
+      }
+      return { ok: true, message: '抓到了，库内 ' + r.payload.items.length + ' 条', payload: r.payload };
+    }
+  }
+  return { ok: false, message: '等了两分钟还没跑完，过一会儿再刷一次' };
 }
 
 /** 生成时间距今天数；用来提示「已经 N 天没更新了」。 */

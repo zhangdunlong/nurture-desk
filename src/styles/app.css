@@ -167,6 +167,21 @@ svg {
   background: var(--sunken);
 }
 
+.iconbtn:disabled {
+  opacity: 0.55;
+}
+
+/* 抓取进行中：图标转圈。只动 SVG，按钮本身的底色与点击态不变 */
+.iconbtn--busy svg {
+  animation: iconbtn-spin 0.9s linear infinite;
+}
+
+@keyframes iconbtn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ---------- 多宝宝常驻切换条（2 个以上宝宝才出现，滚动时吸顶） ---------- */
 
 .babybar {

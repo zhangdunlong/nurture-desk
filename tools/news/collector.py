@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """母婴资讯采集核心：抓取 → 解析 → 过滤 → 聚簇 → 打分 → 滚动库。
 
-只用标准库。跑在 PC 上（有完整出网能力），产物是一个小 JSON，再由 push.py 推到手机服务端。
-手机端只负责存和发，不抓取 —— 手机 CPU、电量和出网稳定性都撑不住这件事。
+只用标准库。两头都能跑：
+  · 手机端（主路径，2026-12-21 起）：服务端 server.py 每 8 小时在进程内调一次
+    `run(seed_items=当前库)`，抓完直接写 data/news.json，不再依赖 PC 常开；
+  · PC 端（备用通道）：`python collector.py` / `run.py`，需要人手推一版时用。
 
 用法（一般通过 run.py 调用）：
     python collector.py            # 采集并写 out/news.json
@@ -289,7 +291,13 @@ def load_old():
         return []
 
 
-def run(verbose=True):
+def run(verbose=True, seed_items=None):
+    """抓取并聚簇，返回完整 payload（不写盘；写盘由调用方决定）。
+
+    seed_items：滚动库的旧条目。PC 端不传，从 out/news.json 读；
+    手机端由 server.py 把 data/news.json 里现有的条目传进来 ——
+    服务端自己的库才是唯一真相，工具目录里那份 out/news.json 手机上并不存在。
+    """
     today = datetime.now(CST).replace(hour=0, minute=0, second=0, microsecond=0)
     horizon = (today - timedelta(days=S.WINDOW_DAYS)).strftime("%Y-%m-%d")
 
@@ -382,8 +390,8 @@ def run(verbose=True):
         by_url[rec["id"]] = rec
 
     # 4) 跟历史上的库合并（同 id 保留 firstSeenAt）
-    old_items = load_old()
-    first_seen = {o["id"]: o.get("firstSeenAt") or o.get("publishedAt") for o in old_items}
+    old_items = seed_items if isinstance(seed_items, list) else load_old()
+    first_seen = {o.get("id"): o.get("firstSeenAt") or o.get("publishedAt") for o in old_items if isinstance(o, dict)}
     for iid, rec in by_url.items():
         rec["firstSeenAt"] = first_seen.get(iid) or rec["publishedAt"]
     for o in old_items:

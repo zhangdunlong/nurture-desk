@@ -223,20 +223,6 @@
   color: var(--text-2);
 }
 
-.news-empty__code {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--text);
-  white-space: pre;
-  overflow-x: auto;
-}
-
 /* ---- 底部说明 ---- */
 
 .news-about {
