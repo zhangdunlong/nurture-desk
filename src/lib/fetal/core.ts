@@ -1,15 +1,19 @@
 /**
  * 胎动计数：纯函数与口径。
  *
- * 参考成熟孕期工具的常用能力（一键计数、自动计时、连续动作合并后的有效胎动、
- * 早/中/晚时段、近 7 天趋势、补记），但**不写任何绝对次数门槛**：
+ * 交互与记录方式参照常用孕期 App 的「数胎动」模块：早/中/晚各数 1 小时、
+ * 大圆「开始 / 停止」、60:00 倒计时、宝宝动一下点一下、同一轮里区分
+ * 「实际点击」和「胎动次数（有效次数，连续动作 5 分钟内合并为 1 次）」、
+ * 按轮次列出「开始时间 / 胎动次数 / 实际点击」，并给出 12 小时胎动数与预测胎动。
+ *
+ * 但**不写任何绝对次数门槛**：
  *   - 本站知识库（k-fetal-movement）反复强调「只和自己平日比」，不设「<4 次/小时」这类统一切点；
  *   - 因此这里只做计数、计时与自身历史汇总，不给“异常/警告”判定；
- *   - 连续动作合并按常见参考口径「间隔约 5 分钟内算同一串」估算，界面上注明仅供参考、
+ *   - 12 小时胎动数 / 预测胎动只是按常见公式的参考估算，界面注明不设合格线、
  *     具体数法以产检医院要求为准。
  *
- * 数据仍写 fetal_movement 事件，payload.count 保持原样；新增字段（effective / durationSec /
- * period / windowMin 等）均为可选，老数据只有 count 也能照常统计与显示。
+ * 数据仍写 fetal_movement 事件，payload.count 保持原样（实际点击）；新增字段（effective / durationSec /
+ * period / windowMin 等）均为可选，老数据只有 count 也能照常统计与显示（有效次数按 count 计）。
  */
 import type { Ev } from '../../data/db';
 import { addDays, ymdOf } from '../date';
@@ -74,6 +78,9 @@ export function fetalPeriodOf(ms: number): FetalPeriod {
   return fetalPeriodFromHour(isFinite(d.getTime()) ? d.getHours() : 12);
 }
 
+/** 默认按「1 小时」数一轮（与常见数胎动流程一致，倒计时从 60:00 开始） */
+export const FETAL_DEFAULT_WINDOW: FetalWindowMin = 60;
+
 export function emptyFetalDraft(nowMs: number = Date.now()): FetalDraft {
   return {
     count: 0,
@@ -81,7 +88,20 @@ export function emptyFetalDraft(nowMs: number = Date.now()): FetalDraft {
     startAt: null,
     lastAt: null,
     period: fetalPeriodOf(nowMs),
-    windowMin: 0,
+    windowMin: FETAL_DEFAULT_WINDOW,
+  };
+}
+
+/** 点大圆「开始」：记下本轮开始时刻，倒计时开始走；尚未点过时不重置已有计数与时段 */
+export function startFetalDraft(d: FetalDraft, nowMs: number): FetalDraft {
+  if (d.startAt && isFinite(d.startAt) && d.startAt > 0) return d;
+  return {
+    count: clampFetalCount(d.count),
+    effective: clampFetalCount(d.effective),
+    startAt: nowMs,
+    lastAt: d.lastAt,
+    period: isFetalPeriod(d.period) ? d.period : fetalPeriodOf(nowMs),
+    windowMin: isFetalWindowMin(d.windowMin) ? d.windowMin : FETAL_DEFAULT_WINDOW,
   };
 }
 
@@ -93,13 +113,15 @@ export function normalizeFetalDraft(raw: unknown): FetalDraft | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const count = clampFetalCount(Number(r.count));
-  if (count <= 0) return null;
-  const effNum = Number(r.effective);
-  const effective = isFinite(effNum) && effNum >= 1 ? Math.min(count, Math.floor(effNum)) : count;
   const startAt = typeof r.startAt === 'number' && isFinite(r.startAt) && r.startAt > 0 ? r.startAt : null;
+  /* 允许「已经点了开始、还没点第一下」的 0 次草稿续接；既没次数也没开始的空草稿不恢复 */
+  if (count <= 0 && startAt === null) return null;
+  const effNum = Number(r.effective);
+  const effective =
+    count <= 0 ? 0 : isFinite(effNum) && effNum >= 1 ? Math.min(count, Math.floor(effNum)) : count;
   const lastAt = typeof r.lastAt === 'number' && isFinite(r.lastAt) && r.lastAt > 0 ? r.lastAt : null;
   const period = isFetalPeriod(r.period) ? r.period : fetalPeriodOf(startAt || Date.now());
-  const windowMin = isFetalWindowMin(r.windowMin) ? r.windowMin : 0;
+  const windowMin = isFetalWindowMin(r.windowMin) ? r.windowMin : FETAL_DEFAULT_WINDOW;
   return { count: count, effective: effective, startAt: startAt, lastAt: lastAt, period: period, windowMin: windowMin };
 }
 
@@ -111,7 +133,8 @@ export function tapFetalDraft(d: FetalDraft, nowMs: number): FetalDraft {
   const newGroup =
     d.count === 0 || last === null || !isFinite(last) || nowMs < last || nowMs - last > FETAL_MERGE_GAP_MS;
   const effBase = Math.max(0, Math.floor(Number(d.effective) || 0));
-  const startAt = d.count === 0 || d.startAt === null ? nowMs : d.startAt;
+  /* 已点「开始」时保留那个开始时刻；直接点「记一次」则自动以这一下为开始 */
+  const startAt = d.startAt !== null && isFinite(d.startAt) && d.startAt > 0 ? d.startAt : nowMs;
   return {
     count: count,
     effective: Math.min(count, effBase + (newGroup ? 1 : 0)),
@@ -166,6 +189,14 @@ export function formatFetalClock(sec: number): string {
     return x < 10 ? '0' + x : String(x);
   };
   return h > 0 ? p(h) + ':' + p(m) + ':' + p(r) : p(m) + ':' + p(r);
+}
+
+/** 剩余时间倒计时：始终 mm:ss（1 小时窗口显示 60:00，不写成 01:00:00） */
+export function formatFetalRemain(sec: number): string {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return (m < 10 ? '0' + m : String(m)) + ':' + (r < 10 ? '0' + r : String(r));
 }
 
 export function formatFetalDuration(sec: number): string {
@@ -235,6 +266,7 @@ export function buildFetalBackfill(input: {
 /* ============================ 历史与自身基线 ============================ */
 
 export interface FetalEventLike {
+  id?: string;
   at: string;
   payload?: unknown;
   deletedAt?: string | null;
@@ -345,6 +377,123 @@ export function fetalEventTag(e: FetalEventLike): string {
   const dur = Number(p.durationSec);
   if (isFinite(dur) && dur >= 1) parts.push('数了 ' + formatFetalDuration(dur));
   return parts.join(' · ');
+}
+
+/* ============================ 按轮次与按天汇总（列表 + 12 小时估算） ============================ */
+
+export interface FetalSessionRow {
+  id: string;
+  at: string;
+  /** 开始时间 HH:MM（数据精度到分钟） */
+  hm: string;
+  /** 胎动次数：连续动作合并后的有效次数 */
+  effective: number;
+  /** 实际点击次数 */
+  clicks: number;
+  period: FetalPeriod;
+  durationSec: number | null;
+  backfill: boolean;
+}
+
+export interface FetalDayReport {
+  date: string;
+  /** 当日各轮，最新在前 */
+  rows: FetalSessionRow[];
+  rounds: number;
+  totalEffective: number;
+  totalClicks: number;
+  /** 早/中/晚各自有效次数最高的一轮 */
+  periodBest: Record<FetalPeriod, number>;
+  /** 12 小时胎动数估算 =（早 + 中 + 晚各自最高一轮）× 4；只作参考，不是合格判定 */
+  estimated12h: number;
+  /** 预测胎动估算 = 今日有效次数和 ÷ 今日轮数 × 12；只作参考 */
+  predicted12h: number;
+}
+
+function periodOfEvent(e: FetalEventLike, at: string): FetalPeriod {
+  const p = payloadOf(e);
+  if (isFetalPeriod(p.period)) return p.period;
+  const ms = new Date(at).getTime();
+  return fetalPeriodOf(isFinite(ms) ? ms : 12 * 3600 * 1000);
+}
+
+function effectiveOfEvent(e: FetalEventLike, count: number): number {
+  const p = payloadOf(e);
+  const effRaw = Number(p.effective);
+  return isFinite(effRaw) && effRaw >= 1 && effRaw <= count ? Math.floor(effRaw) : count;
+}
+
+/** 某一天的轮次明细与估算；老数据只有 count / 分钟级 at 也能列入（有效次数按 count 计） */
+export function fetalDayReport(events: FetalEventLike[], date: string): FetalDayReport {
+  const rows: FetalSessionRow[] = [];
+  const periodBest: Record<FetalPeriod, number> = { morning: 0, noon: 0, evening: 0 };
+  const list = events || [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e || e.deletedAt) continue;
+    const at = String(e.at || '');
+    if (!date || ymdOf(at) !== date) continue;
+    const clicks = countOfEvent(e);
+    if (clicks === null) continue;
+    const p = payloadOf(e);
+    const effective = effectiveOfEvent(e, clicks);
+    const period = periodOfEvent(e, at);
+    const durNum = Number(p.durationSec);
+    const durationSec = isFinite(durNum) && durNum > 0 ? Math.floor(durNum) : null;
+    rows.push({
+      id: String(e.id || at + ':' + i),
+      at: at,
+      hm: at.length >= 16 ? at.slice(11, 16) : '',
+      effective: effective,
+      clicks: clicks,
+      period: period,
+      durationSec: durationSec,
+      backfill: p.backfill === true,
+    });
+    if (effective > periodBest[period]) periodBest[period] = effective;
+  }
+  rows.sort(function (a, b) {
+    return a.at < b.at ? 1 : a.at > b.at ? -1 : 0;
+  });
+  let totalEffective = 0;
+  let totalClicks = 0;
+  rows.forEach(function (r) {
+    totalEffective += r.effective;
+    totalClicks += r.clicks;
+  });
+  return {
+    date: date,
+    rows: rows,
+    rounds: rows.length,
+    totalEffective: totalEffective,
+    totalClicks: totalClicks,
+    periodBest: periodBest,
+    estimated12h: (periodBest.morning + periodBest.noon + periodBest.evening) * 4,
+    predicted12h: rows.length ? Math.round((totalEffective / rows.length) * 12) : 0,
+  };
+}
+
+/** 所有有胎动记录的日期，最新在前 */
+export function fetalDayReports(events: FetalEventLike[]): FetalDayReport[] {
+  const seen: Record<string, boolean> = {};
+  const dates: string[] = [];
+  const list = events || [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e || e.deletedAt) continue;
+    const at = String(e.at || '');
+    if (countOfEvent(e) === null) continue;
+    const d = ymdOf(at);
+    if (!d || seen[d]) continue;
+    seen[d] = true;
+    dates.push(d);
+  }
+  dates.sort(function (a, b) {
+    return a < b ? 1 : a > b ? -1 : 0;
+  });
+  return dates.map(function (d) {
+    return fetalDayReport(list, d);
+  });
 }
 
 /** 传 Ev[]（eventsOf 的返回）也满足结构类型 */

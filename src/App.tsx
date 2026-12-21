@@ -7,6 +7,7 @@ import { moduleIdOfPath } from './lib/layout/recent';
 import { Sidebar, TabBar } from './ui/components';
 import { Home } from './pages/Home';
 import { Log } from './pages/Log';
+import { FeePage } from './pages/FeePage';
 import { Timeline } from './pages/Timeline';
 import { Knowledge, SourcesPage } from './pages/Knowledge';
 import { Metrics } from './pages/Metrics';
@@ -47,6 +48,8 @@ function currentPath(): string {
 function tabOf(path: string): string {
   if (path === '/') return 'home';
   if (path.indexOf('/log') === 0) return 'log';
+  // 独立花费页是「记录」的延伸：高亮挂在记录这一栏下
+  if (path.indexOf('/fee') === 0) return 'log';
   if (path.indexOf('/timeline') === 0) return 'timeline';
   if (path.indexOf('/func') === 0) return 'func';
   if (path.indexOf('/meal') === 0) return 'meal';
@@ -197,6 +200,7 @@ function AppInner() {
   );
   let page: ReactNode;
   if (base === '/log') page = <Log go={go} qs={qs} />;
+  else if (base === '/fee') page = <FeePage go={go} />;
   else if (base === '/timeline') page = <Timeline />;
   else if (base === '/func') page = <FuncCenter go={go} />;
   else if (base === '/knowledge') page = <Knowledge go={go} qs={qs} />;

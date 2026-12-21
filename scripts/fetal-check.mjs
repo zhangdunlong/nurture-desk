@@ -404,13 +404,16 @@ const init = await page.evaluate(function () {
     periodBtns: periodBtns,
     winBtns: winBtns,
     hasWinState: !!panel.querySelector('[data-fetal-window-state]'),
+    remain: String((panel.querySelector('[data-fetal-remain]') || {}).innerText || '').trim(),
+    bigLabel: String((panel.querySelector('[data-fetal-big]') || {}).innerText || '').replace(/\s+/g, ' ').trim(),
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     metaText: String((panel.querySelector('[data-fetal-meta]') || {}).innerText || '').replace(/\s+/g, ' ').trim(),
   };
 });
 check('初始：计数 0 / 有效约 0 / 计时 0:00，保存与减号禁用', init.count === '0' && init.effective === '0' && init.elapsed === '00:00' && init.minusDisabled && init.saveDisabled, JSON.stringify(init).slice(0, 160));
-check('时段三选一（早/中/晚）默认选中一项，窗口三选一默认「不限时」', init.periodBtns.length === 3 && init.periodBtns.filter(function (b) { return b.on === 'true'; }).length === 1 && init.winBtns.length === 3 && init.winBtns.filter(function (b) { return b.on === 'true'; }).map(function (b) { return b.w; }).join(',') === '0', JSON.stringify(init.periodBtns.map(function (b) { return b.p + ':' + b.on; })) + ' / ' + JSON.stringify(init.winBtns.map(function (b) { return b.w + ':' + b.on; })));
-check('未选窗口时不显示窗口倒计时', init.hasWinState === false);
+/* 2026-12-19 美柚化：默认按 1 小时窗口（倒计时 60:00）数一轮，大圆显示「开始」 */
+check('时段三选一（早/中/晚）默认选中一项，窗口三选一默认「1 小时」', init.periodBtns.length === 3 && init.periodBtns.filter(function (b) { return b.on === 'true'; }).length === 1 && init.winBtns.length === 3 && init.winBtns.filter(function (b) { return b.on === 'true'; }).map(function (b) { return b.w; }).join(',') === '60', JSON.stringify(init.periodBtns.map(function (b) { return b.p + ':' + b.on; })) + ' / ' + JSON.stringify(init.winBtns.map(function (b) { return b.w + ':' + b.on; })));
+check('默认显示剩余时间倒计时 60:00 与大圆「开始」', init.hasWinState && /^60:00$/.test(init.remain) && init.bigLabel.indexOf('开始') === 0, JSON.stringify({ remain: init.remain, big: init.bigLabel }));
 check('手机 390 面板无横向溢出、时段/窗口按钮高 ≥44px', init.overflowX <= 0 && init.periodBtns.concat(init.winBtns).every(function (b) { return b.h >= 44; }), 'overflow ' + init.overflowX + ' · ' + init.periodBtns.concat(init.winBtns).map(function (b) { return b.h; }).join(','));
 
 await clickBtnText(page, '[data-quick-panel="fetal"]', '记一次');
@@ -458,7 +461,7 @@ const opts = await page.evaluate(function () {
     winText: String((p.querySelector('[data-fetal-window-state]') || {}).innerText || '').trim(),
   };
 });
-check('选「晚上」与「30 分钟」窗口：选中态唯一，显示窗口倒计时', opts.pressed === 'evening' && opts.winPressed === '30' && opts.state === 'counting' && /^窗口剩 \d{1,2}:\d{2}$/.test(opts.winText), JSON.stringify(opts));
+check('选「晚上」与「30 分钟」窗口：选中态唯一，显示剩余时间倒计时', opts.pressed === 'evening' && opts.winPressed === '30' && opts.state === 'counting' && /^\d{1,2}:\d{2}$/.test(opts.winText) && opts.winText !== '30:00', JSON.stringify(opts));
 await page.screenshot({ path: OUT + 'fetal-panel-390.png' });
 
 /* 收起保留 + localStorage + 重载续接 */
@@ -523,7 +526,7 @@ const reached = await page.evaluate(function () {
     elapsed: String(p.querySelector('[data-fetal-elapsed]').innerText || '').trim(),
   };
 });
-check('计时超过 30 分钟：窗口显示已到点', reached.state === 'reached' && reached.text === '已到 30 分钟窗口' && clockSec(reached.elapsed) >= 1800, JSON.stringify(reached));
+check('计时超过 30 分钟：剩余时间归零并标已到点', reached.state === 'reached' && reached.text === '00:00' && clockSec(reached.elapsed) >= 1800, JSON.stringify(reached));
 await clickBtnText(page, '[data-quick-panel="fetal"]', '记一次');
 const afterGap = await page.evaluate(function () {
   const p = document.querySelector('[data-quick-panel="fetal"]');
@@ -712,7 +715,7 @@ const logWin = await page.evaluate(function () {
   const w = c.querySelector('[data-fetal-window-state]');
   return { state: w ? w.getAttribute('data-fetal-window-state') : '', text: w ? String(w.innerText || '').trim() : '' };
 });
-check('记录页可选 1 小时窗口并显示剩余时间', logWin.state === 'counting' && /^窗口剩 \d{1,2}:\d{2}$/.test(logWin.text), JSON.stringify(logWin));
+check('记录页可选 1 小时窗口并显示剩余时间', logWin.state === 'counting' && /^\d{1,2}:\d{2}$/.test(logWin.text) && logWin.text !== '60:00', JSON.stringify(logWin));
 await clickEl(page, '.fetal-card .quick-counter__minus');
 await clickEl(page, '.fetal-card .quick-counter__minus');
 await sleep(200);

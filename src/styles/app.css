@@ -5164,6 +5164,358 @@ a.row {
   margin-top: 18px;
 }
 
+/* ---------- 美柚式「数胎动 / 数宫缩」：大圆按钮、两列计数、三列历史、花费入口 ---------- */
+
+.fetal-hint {
+  margin-bottom: 2px;
+  line-height: 1.55;
+}
+
+.fetal-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 132px;
+  margin: 6px auto 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(var(--primary-rgb), 0.28);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fetal-big:active {
+  transform: scale(0.96);
+}
+
+.fetal-big:disabled {
+  opacity: 0.6;
+}
+
+.fetal-big:focus {
+  outline: 3px solid rgba(var(--primary-rgb), 0.35);
+  outline-offset: 3px;
+}
+
+.fetal-big__label {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 1px;
+}
+
+.fetal-big__sub {
+  margin-top: 6px;
+  max-width: 108px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.92);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-big--on {
+  background: #fff;
+  color: var(--primary);
+  border: 2px solid rgba(var(--primary-rgb), 0.45);
+  box-shadow: 0 6px 18px rgba(var(--primary-rgb), 0.18);
+}
+
+.fetal-big--on .fetal-big__sub {
+  color: var(--text-2);
+}
+
+.fetal-big--done .fetal-big__sub {
+  color: #7f1b15;
+  font-weight: 600;
+}
+
+/* 两列主数据（实际点击 / 胎动次数）+ 剩余时间倒计时 */
+.fetal-meta {
+  display: block;
+  margin: 2px 0 8px;
+  color: var(--text-2);
+}
+
+.fetal-meta__cells {
+  display: flex;
+  align-items: stretch;
+}
+
+.fetal-meta__cell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 7px 4px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.fetal-meta__cell + .fetal-meta__cell {
+  margin-left: 6px;
+}
+
+.fetal-meta__k {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.fetal-meta__k small {
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.fetal-meta__v {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fetal-meta__v b {
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.fetal-meta__v small {
+  margin-left: 3px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.fetal-meta__v--eff b {
+  color: var(--primary);
+}
+
+.fetal-meta__v--done b {
+  color: #7f1b15;
+}
+
+.fetal-meta__v--free b {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.fetal-meta__foot {
+  margin-top: 6px;
+  text-align: center;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-meta__foot b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 按天分组的三列历史：开始时间 / 胎动次数 / 实际点击 */
+.fetal-hist {
+  display: block;
+}
+
+.fetal-day {
+  padding: 12px 12px 10px;
+}
+
+.fetal-day + .fetal-day {
+  margin-top: 10px;
+}
+
+.fetal-day__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.fetal-day__date {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fetal-day__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.fetal-day__stat {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.fetal-day__stat b {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-hrow {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 14px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fetal-hrow > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.fetal-hrow > span:first-child {
+  flex: 1.4 1 0;
+  text-align: left;
+}
+
+.fetal-hrow > span:last-child {
+  text-align: right;
+}
+
+.fetal-hrow--head {
+  min-height: 30px;
+  border-top: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fetal-hrow__time {
+  white-space: nowrap;
+}
+
+.fetal-hrow__eff {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.fetal-hrow__clk {
+  color: var(--text-2);
+}
+
+.fetal-hrow__tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--text-3);
+  vertical-align: 1px;
+}
+
+.fetal-day__note {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.fetal-hist__note {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+
+.contraction-hist {
+  padding: 10px 12px;
+}
+
+.contraction-hrow {
+  min-height: 42px;
+}
+
+.contraction-hrow > span:first-child {
+  flex: 1.5 1 0;
+}
+
+.contraction-hrow__gap {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.contraction-hist__note {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  line-height: 1.55;
+}
+
+.contraction-big {
+  width: 118px;
+  height: 118px;
+}
+
+.fetal-card .fetal-big {
+  margin-top: 10px;
+}
+
+.fetal-card .fetal-meta {
+  margin-top: 4px;
+}
+
+/* 首页「花费记账」入口：快捷记录标题行里的醒目胶囊，汇总所有花费（不占首屏高度） */
+.home-box__links {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.box-link--fee {
+  margin-right: 8px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 44px;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.box-link--fee svg {
+  margin-right: 4px;
+  margin-left: 0;
+}
+
+.box-link--fee:active {
+  opacity: 0.85;
+}
+
+.box-link--fee:focus {
+  outline: 3px solid rgba(var(--primary-rgb), 0.35);
+  outline-offset: 2px;
+}
+
+.fee-page__tip {
+  margin-top: 4px;
+  margin-bottom: 4px;
+  line-height: 1.55;
+}
+
 /* ---------- 首页：下一步（真实预约 / 检查窗口 / 阶段任务 + 今日待办） ---------- */
 
 .home-agenda.box {

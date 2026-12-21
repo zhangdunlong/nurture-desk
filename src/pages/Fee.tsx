@@ -85,10 +85,20 @@ function Bar({
 export function FeeTab({
   nodes,
   onOpen,
+  title,
+  sub,
+  totalLabel,
 }: {
   nodes: ScheduledNode[];
   onOpen: (rec: FeeRec | null, nodeId: string) => void;
+  /** 独立花费页可换标题（默认仍用记录页的「产检花费」口径，不改动原页面） */
+  title?: string;
+  sub?: string;
+  totalLabel?: string;
 }) {
+  const headTitle = title || '产检花费';
+  const headSub = sub || '把产检单上的数字记下来，一年到头能算清一笔账';
+  const totalText = totalLabel || '产检总花费';
   /* 订阅一次就够：feesOf() 读的是模块级 state，不订阅的话记完一笔这个 tab 不会重渲染 */
   useApp();
   const [impOpen, setImpOpen] = useState(false);
@@ -116,7 +126,7 @@ export function FeeTab({
          Fragment 的两个孩子位置固定，FeeImport 就能跨过这次切换保住状态。 */
       <>
         <div className="section" style={{ marginTop: 12 }}>
-          <SectionHead title="产检花费" sub="把产检单上的数字记下来，一年到头能算清一笔账" />
+          <SectionHead title={headTitle} sub={headSub} />
           <div className="card feecard feecard--empty">
             <div className="feecard__emptyicon">
               <Icon name="wallet" size={26} />
@@ -162,7 +172,7 @@ export function FeeTab({
       <div className="card feecard">
         <div className="feecard__top">
           <div>
-            <div className="feecard__label">产检总花费</div>
+            <div className="feecard__label">{totalText}</div>
             {/* key 用金额：记完一笔 / 导入后总额变了，整块金额重新入场（浅 pop 一下），
                 数字本身不动文字、不滚动计数 —— 验收脚本和读屏读到的始终是最终值 */}
             <BigMoney key={sum.total} fen={sum.total} />

@@ -5,6 +5,7 @@ import {
   belongsToActiveBaby,
   birthOf,
   doneNodeIds,
+  feesOf,
   recentFirstFor,
   recentIdsFor,
   useApp,
@@ -36,6 +37,7 @@ import {
   type HomePhase,
 } from '../lib/home/phase';
 import { QUICK_SETS } from '../lib/quick-record/core';
+import { fmtMoney, summarize } from '../lib/fee';
 import { QuickBar, QuickResume, useQuickRecord } from '../ui/quick-record';
 import { eventTitle } from '../lib/eventTitle';
 import type { Ev } from '../data/db';
@@ -331,6 +333,7 @@ export function Home({ go }: { go: (path: string) => void }) {
   }
 
   const firstQuick = QUICK_SETS[ph.kind][0];
+  const feeSum = summarize(feesOf());
 
   return (
     <div className="page page--home">
@@ -372,10 +375,22 @@ export function Home({ go }: { go: (path: string) => void }) {
         <section className="home-quick" aria-label="快捷记录" data-home-quick="1">
           <div className="home-box__head">
             <h2>快捷记录</h2>
-            <button className="box-link" type="button" data-quick-all="1" onClick={() => go(recordPath(ph.kind))}>
-              全部记录项
-              <Icon name="chevron" size={14} />
-            </button>
+            <div className="home-box__links">
+              <button
+                className="box-link box-link--fee"
+                type="button"
+                data-fee-entry="1"
+                aria-label="花费记账：汇总所有花费并记一笔"
+                onClick={() => go('/fee')}
+              >
+                <Icon name="wallet" size={14} />
+                {feeSum.count ? '花费 ' + fmtMoney(feeSum.total) : '花费记账'}
+              </button>
+              <button className="box-link" type="button" data-quick-all="1" onClick={() => go(recordPath(ph.kind))}>
+                全部记录项
+                <Icon name="chevron" size={14} />
+              </button>
+            </div>
           </div>
           <QuickBar />
           <QuickResume />

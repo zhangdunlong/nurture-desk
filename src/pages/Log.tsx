@@ -25,8 +25,16 @@ import type { ScheduledNode } from '../lib/schedule';
 import { metricsOfNode } from '../lib/metrics';
 import { Disclaimer, SectionHead, Sheet, SourceChip, StateBadge, UndoBtn } from '../ui/components';
 import { useFetalSession, useQuickRecord } from '../ui/quick-record';
-import { FetalMeta, FetalOptions, FetalTrend } from '../ui/fetal';
-import { buildFetalBackfill, fetalEventTag, fetalSummary } from '../lib/fetal/core';
+import { FetalBigButton, FetalHistory, FetalMeta, FetalOptions, FetalTrend } from '../ui/fetal';
+import { ContractionBigButton, ContractionHistory } from '../ui/contraction';
+import { buildFetalBackfill, fetalDayReports, fetalEventTag, fetalSummary } from '../lib/fetal/core';
+import {
+  buildContractionPayload,
+  contractionNote,
+  contractionViews,
+  formatPadClock,
+  lastContractionEndMs,
+} from '../lib/contraction/core';
 import { Icon } from '../ui/icons';
 import { Stepper } from '../ui/stepper';
 import { KNOWLEDGE } from '../knowledge/items';
@@ -839,11 +847,15 @@ function CountTab() {
   const f = useFetalSession({ closeOnSave: false });
   const [cStart, setCStart] = useState<number | null>(null);
   const [cElapsed, setCElapsed] = useState(0);
+  const [cBusy, setCBusy] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const cLock = useRef(false);
   const kicks = eventsOf('fetal_movement');
   const contractions = eventsOf('contraction');
   const g = gestationOf(s.profile, s.today);
   const sum = fetalSummary(kicks, s.today, 7);
+  const reports = fetalDayReports(kicks);
+  const cViews = contractionViews(contractions);
   const realToday = q.todayDate || s.today;
 
   /* 补记一轮：漏保存时按真实日期 + 时间补上，时段按时间自动带出 */
@@ -899,7 +911,7 @@ function CountTab() {
   }
 
   function startContraction() {
-    if (cStart !== null) return;
+    if (cStart !== null || cBusy) return;
     const t0 = Date.now();
     setCStart(t0);
     setCElapsed(0);
@@ -909,15 +921,71 @@ function CountTab() {
     }, 1000);
   }
 
+  function stopTimer() {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }
+
+  function cancelContraction() {
+    if (cBusy || cLock.current) return;
+    stopTimer();
+    setCStart(null);
+    setCElapsed(0);
+  }
+
+  /* 结束时点同一个大圆：自动算持续时间与距上一次结束的间隔（秒级；不足 1 分钟不记间隔） */
+  async function finishContraction() {
+    if (cStart === null || cLock.current || cBusy) return;
+    cLock.current = true;
+    setCBusy(true);
+    stopTimer();
+    const endMs = Date.now();
+    const payload = buildContractionPayload(cStart, endMs, lastContractionEndMs(contractions));
+    const note = contractionNote(payload.gapSec);
+    try {
+      const ev = await addEvent(
+        'contraction',
+        payload as unknown as Record<string, unknown>,
+        nowISO(cStart),
+        note,
+        nowISO(Math.max(cStart, endMs))
+      );
+      if (ev.id) {
+        toastSaved('宫缩 · ' + Math.floor(payload.durationSec / 60) + ' 分 ' + (payload.durationSec % 60) + ' 秒', ev.id);
+      }
+      setCStart(null);
+      setCElapsed(0);
+    } finally {
+      cLock.current = false;
+      setCBusy(false);
+    }
+  }
+
+  /* 记录页胎动大圆：开始 → 计时；计时中 → 有次数就保存，0 次则取消 */
+  function fetalBigClick() {
+    if (f.busy) return;
+    if (!f.started) {
+      f.start();
+      return;
+    }
+    if (f.count > 0) void f.save();
+    else f.cancel();
+  }
+
   return (
     <div className="stack">
       <div className="section" style={{ marginTop: 12 }}>
-        <SectionHead title="胎动计数" sub={g.weeks >= 28 ? '已到每日自数胎动窗口' : `${28 - g.weeks} 周后开始每日计数`} />
+        <SectionHead
+          title="胎动计数"
+          sub={g.weeks >= 28 ? '已到每日自数胎动窗口' : `${28 - g.weeks} 周后开始每日计数`}
+        />
         <div className="card fetal-card">
-          <div className="quick-count" aria-live="polite">
-            <span data-fetal-count={f.count}>{f.count}</span>
-            <small>次</small>
+          <div className="fetal-hint small muted">
+            每天早、中、晚各数 1 小时：点「开始」计时，宝宝动一下点一下「记一次」；连续动作 5 分钟内按 1 次「胎动次数（有效）」估算。
           </div>
+          <FetalBigButton draft={f.draft} now={f.now} busy={f.busy} onClick={fetalBigClick} />
           <FetalMeta draft={f.draft} now={f.now} />
           <div className="quick-counter">
             <button
@@ -1038,66 +1106,47 @@ function CountTab() {
         </div>
         <SectionHead title="近 7 天" sub="每日胎动次数 · 只和自己平日比" />
         <FetalTrend summary={sum} />
+        <SectionHead title="全部记录" sub="按天：开始时间 / 胎动次数 / 实际点击" />
+        <FetalHistory reports={reports} today={s.today} />
         <SectionHead title="最近记录" sub={kicks.length ? '记错了点行尾撤销' : undefined} />
         <RecentList list={kicks.slice(-6).reverse()} today={s.today} empty="还没有记过胎动。一轮数完点「保存本轮」。" />
       </div>
       <div className="section">
-        <SectionHead title="宫缩计时" sub="记录开始/结束与间隔" />
+        <SectionHead title="数宫缩" sub="开始 / 结束点同一个大圆，自动算持续时间与间隔" />
         <div className="card">
-          <div className="hero__week" style={{ justifyContent: 'center' }}>
-            <span className="hero__num" style={{ fontSize: 34 }}>
-              {cStart ? Math.floor(cElapsed / 60) + ':' + String(cElapsed % 60).padStart(2, '0') : '0:00'}
-            </span>
+          <div className="quick-count quick-count--timer" aria-live="polite">
+            <span data-contraction-elapsed="1">{cStart ? formatPadClock(cElapsed) : '00:00'}</span>
           </div>
-          <div className="btnrow mt3">
-            <button className={'btn ' + (cStart ? '' : 'btn--primary')} type="button" onClick={startContraction}>
-              开始
-            </button>
-            <button
-              className={'btn ' + (cStart ? 'btn--danger' : '')}
-              type="button"
-              disabled={cStart === null}
-              onClick={async () => {
-                if (cStart === null) return;
-                if (timerRef.current !== null) {
-                  window.clearInterval(timerRef.current);
-                  timerRef.current = null;
-                }
-                const dur = Math.floor((Date.now() - cStart) / 1000);
-                const prev = contractions.length ? contractions[contractions.length - 1] : null;
-                const gapMin =
-                  prev && prev.endAt
-                    ? Math.max(0, Math.floor((new Date(cStart).getTime() - new Date(prev.endAt).getTime()) / 60000))
-                    : 0;
-                /* 间隔不足 1 分钟就当作没有：要么是同一次宫缩点了两下，要么是误记，
-                   写「间隔 0 分钟」比不写更容易让人误判成「几乎没有间歇」。 */
-                const gap = gapMin > 0 ? gapMin : undefined;
-                /* `at` 记**开始**时刻、`endAt` 记结束时刻。以前 `at` 只写日期，
-                   列表里只能看到「12月10日 周四」，一天十几次宫缩全是同一行样子，
-                   间隔算得对不对也没法核对；现在能并排看到「09:31 → 09:35 · 间隔 6 分钟」。 */
-                const ev = await addEvent(
-                  'contraction',
-                  { durationSec: dur, gapMin: gap },
-                  nowISO(cStart),
-                  gap ? `间隔 ${gap} 分钟` : undefined,
-                  nowISO()
-                );
-                toastSaved('宫缩 · ' + Math.floor(dur / 60) + ' 分 ' + (dur % 60) + ' 秒', ev.id);
-                setCStart(null);
-                setCElapsed(0);
-              }}
-            >
-              结束并记录
-            </button>
-          </div>
+          <ContractionBigButton
+            running={cStart !== null}
+            elapsedSec={cElapsed}
+            busy={cBusy}
+            onClick={cStart === null ? startContraction : () => void finishContraction()}
+          />
+          {cStart === null ? null : (
+            <div className="quick-form__pair mt2">
+              <button className="btn btn--primary" type="button" disabled={cBusy} onClick={() => void finishContraction()}>
+                {cBusy ? '保存中…' : '结束并记录'}
+              </button>
+              <button className="btn btn--soft" type="button" disabled={cBusy} onClick={cancelContraction}>
+                取消本次计时
+              </button>
+            </div>
+          )}
           <div className="note">
             <Icon name="clock" />
             <span>若宫缩规律且逐渐增强（未足月），或伴出血/流液，按就医红线处理。</span>
           </div>
-          <div className="small muted mt2">累计记录 {contractions.length} 次</div>
+          <div className="small muted mt2">累计记录 {contractions.length} 次 · 间隔 = 这一次开始 − 上一次结束</div>
         </div>
+        <SectionHead title="全部记录" sub="开始时间 / 持续时间 / 间隔时间" />
+        <ContractionHistory views={cViews} />
         <SectionHead title="最近记录" sub={contractions.length ? '记错了点行尾撤销' : undefined} />
-        <RecentList list={contractions.slice(-8).reverse()} today={s.today} empty="还没有记过宫缩。开始计时后用「结束并记录」存一次。" />
+        <RecentList
+          list={contractions.slice(-8).reverse()}
+          today={s.today}
+          empty="还没有记过宫缩。点「开始」，结束后再点「结束」保存一次。"
+        />
       </div>
     </div>
   );

@@ -347,9 +347,13 @@ try {
   });
   check('胎动列表里带几点几分', /\d{1,2}:\d{2}/.test(kickRowText), kickRowText);
 
-  /* 宫缩同理：`at` 记开始时刻，列表里能看到「09:31」 */
-  await clickIn('.page--log', '开始');
-  await sleep(1200);
+  /* 宫缩同理：`at` 记开始时刻，列表里能看到「09:31」。
+     2026-12-19 美柚化后宫缩的大圆按钮文案变为「开始 + 点一下开始计时」复合文本，
+     且记录页胎动卡也有同名大圆，旧 clickIn('开始') 无法唯一命中 → 改为按大圆选择器精确点击。 */
+  if (await page.$('.page--log [data-contraction-big]')) {
+    await page.click('.page--log [data-contraction-big]');
+  }
+  await sleep(1620);
   await clickIn('.page--log', '结束并记录');
   await sleep(620);
   const conRowText = await page.evaluate(function () {
