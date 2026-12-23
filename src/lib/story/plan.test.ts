@@ -309,12 +309,12 @@ describe('原创系列清单', function () {
     expect(nextSeriesOf('waiting')).toBeUndefined();
   });
 
-  it('接入后 P1 为 60 篇、全库 174 篇', function () {
+  it('接入后 P1 为 60 篇、全库 186 篇', function () {
     const p1 = (STORIES as Story[]).filter(function (s) {
       return s.stage === 'P1';
     });
     expect(p1.length).toBe(60);
-    expect(STORIES.length).toBe(174);
+    expect(STORIES.length).toBe(186);
   });
 
   it('PER_ROUND 固定三篇，P1 可轮 20 批', function () {
