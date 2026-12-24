@@ -599,7 +599,7 @@ try {
       series: document.querySelectorAll('.st-series__card').length,
     };
   });
-  check('切到 3–6 岁列出全部 12 篇', listAll.length === 12, listAll.length + ' 篇');
+  check('切到 3–6 岁列出全部 18 篇', listAll.length === 18, listAll.length + ' 篇');
   check('列表含丑小鸭', listAll.indexOf('丑小鸭') >= 0, listAll.join(' / '));
   check('换段后 URL 带 stage、高亮正确、系列只在 P1 显示', afterStageSwitch.hash.indexOf('stage=') >= 0 && afterStageSwitch.chip === '3–6 岁' && afterStageSwitch.series === 0, JSON.stringify(afterStageSwitch));
 
@@ -618,7 +618,7 @@ try {
     });
   });
   check('按「勇气」筛选后每张卡都带该标签', allTagged, braveList.join(' / '));
-  check('按标签筛选后篇数变少', braveList.length > 0 && braveList.length < 12, braveList.length + ' 篇');
+  check('按标签筛选后篇数变少', braveList.length > 0 && braveList.length < 18, braveList.length + ' 篇');
   const tagSub = await textOf(page, '.page--story-all .sec-sub');
   check('副标题标出正在按标签筛', tagSub.indexOf('只看「勇气」') >= 0, tagSub);
 
@@ -685,7 +685,7 @@ try {
 
   await clickTextOn(page, '全部', '.st-tagbar');
   const backList = await titlesOf(page);
-  check('点「全部」恢复整段', backList.length === 12, backList.length + ' 篇');
+  check('点「全部」恢复整段', backList.length === 18, backList.length + ' 篇');
 
   /* 回到 P1 截全部故事图（展示四组系列） */
   await clickTextOn(page, '胎教 · 熟悉', '.page--story-all');
