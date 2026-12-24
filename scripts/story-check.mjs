@@ -705,7 +705,7 @@ try {
   });
   check('长篇入口选中 LONG（URL + 高亮）', longChip.on && longChip.chip === '长篇' && longChip.hash.indexOf('stage=LONG') >= 0, JSON.stringify(longChip));
   const listLong = await titlesOf(page);
-  check('长篇列出全部 6 篇', listLong.length === 6, listLong.length + ' 篇');
+  check('长篇列出全部 9 篇', listLong.length === 9, listLong.length + ' 篇');
   const longMin = await page.$$eval('.st-card__time', function (n) {
     return n.map(function (x) {
       return parseInt(String(x.textContent || '').replace(/[^0-9]/g, ''), 10);
@@ -774,7 +774,7 @@ try {
   });
   check(
     '长篇列表里跳过不记并按列表接下一篇',
-    longNext.id === 'long-firtree' && longNext.where.indexOf('全部故事') >= 0 && longNext.where.indexOf('长篇') >= 0 && longNext.where.indexOf('第 2/6 篇') >= 0,
+    longNext.id === 'long-firtree' && longNext.where.indexOf('全部故事') >= 0 && longNext.where.indexOf('长篇') >= 0 && longNext.where.indexOf('第 2/9 篇') >= 0,
     JSON.stringify(longNext)
   );
   await clickSelOn(page, '.page--story-detail .topbar__actions .iconbtn');
@@ -788,7 +788,7 @@ try {
       cards: document.querySelectorAll('.st-card').length,
     };
   });
-  check('长篇详情返回恢复 LONG 分段与 6 篇列表', backLong.hash.indexOf('stage=LONG') >= 0 && backLong.on && backLong.cards === 6, JSON.stringify(backLong));
+  check('长篇详情返回恢复 LONG 分段与 9 篇列表', backLong.hash.indexOf('stage=LONG') >= 0 && backLong.on && backLong.cards === 9, JSON.stringify(backLong));
 
   /* ====================================================================
      6. 首页入口
