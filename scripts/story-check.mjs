@@ -4,7 +4,7 @@
  *
  * 覆盖「每天都有不同故事」与「第三篇只点一次接第四篇」两条承诺：
  *   1. 今日页：三篇 / 开始讲 / 再来三篇 / 已讲 N 篇折叠 / 换一批只换未开始
- *   2. 换一批 19 次遍历本段 60 个唯一 ID（20 批三篇），再点不自动回卷，
+ *   2. 换一批 23 次遍历本段 72 个唯一 ID（24 批三篇），再点不自动回卷，
  *      由用户明确点「再讲一轮」重听
  *   3. 详情：正文 / 时长 / 讲法 / 讲过了 / 再记一次 / 收藏 / 常讲
  *   4. 深链兜底、全部故事分段与标签、P1 原创四组系列、LONG 长篇入口与返回
@@ -284,8 +284,8 @@ try {
 
   const sub = await textOf(page, '.page--story .sec-sub');
   check(
-    '副标题给出本段 60 篇 / 20 批与约分钟数',
-    sub.indexOf('60 篇') >= 0 && sub.indexOf('20 批') >= 0 && sub.indexOf('约') >= 0,
+    '副标题给出本段 72 篇 / 24 批与约分钟数',
+    sub.indexOf('72 篇') >= 0 && sub.indexOf('24 批') >= 0 && sub.indexOf('约') >= 0,
     sub
   );
   check('今日标题写今天这 3 篇', (await textOf(page, '.page--story .sec-title')) === '今天这 3 篇', await textOf(page, '.page--story .sec-title'));
@@ -323,7 +323,7 @@ try {
   await page.screenshot({ path: OUT + 'story-today.png', fullPage: false });
 
   /* ====================================================================
-     2. 换一批：只换未开始；19 次遍历 60 个唯一 ID；再点不自动回卷；
+     2. 换一批：只换未开始；23 次遍历 72 个唯一 ID；再点不自动回卷；
         用户明确点「再讲一轮」才重听
      ==================================================================== */
   await clickTextOn(page, '换一批', '.page--story');
@@ -334,22 +334,22 @@ try {
   check('副标题标出第 2 批', sub2.indexOf('第 2 批') >= 0, sub2);
   await page.screenshot({ path: OUT + 'story-batch2.png', fullPage: false });
 
-  /* 初始第 1 批（offset 0）已看到；再点 19 次覆盖 offset 1..19，共 60 篇。
-     P1 现在 60 篇 / 每批 3 篇 = 20 批，60 个 ID 应该一篇不重全出现。 */
+  /* 初始第 1 批（offset 0）已看到；再点 23 次覆盖 offset 1..23，共 72 篇。
+     P1 现在 72 篇 / 每批 3 篇 = 24 批，72 个 ID 应该一篇不重全出现。 */
   const seen = first.concat(second);
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 22; i++) {
     await clickTextOn(page, '换一批', '.page--story');
     (await titlesOf(page)).forEach(function (t) {
       seen.push(t);
     });
   }
-  check('遍历本段 60 个唯一 ID（20 批三篇）', seen.length === 60 && new Set(seen).size === 60, '共 ' + seen.length + ' 次，去重 ' + new Set(seen).size + ' 篇');
+  check('遍历本段 72 个唯一 ID（24 批三篇）', seen.length === 72 && new Set(seen).size === 72, '共 ' + seen.length + ' 次，去重 ' + new Set(seen).size + ' 篇');
 
   const beforeEnd = await titlesOf(page);
   const endHit = await clickTextOn(page, '换一批', '.page--story');
   const afterEnd = await titlesOf(page);
   const endNotice = await textOf(page, '[data-story-notice]');
-  check('发完 20 批后再点换一批不自动回卷', endHit && afterEnd.join('/') === beforeEnd.join('/'), afterEnd.join(' / '));
+  check('发完 24 批后再点换一批不自动回卷', endHit && afterEnd.join('/') === beforeEnd.join('/'), afterEnd.join(' / '));
   check('明确显示本段今天已经选完了', endNotice.indexOf('本段今天已经选完了') >= 0, endNotice.slice(0, 46));
   await page.screenshot({ path: OUT + 'story-exhausted.png', fullPage: false });
 
