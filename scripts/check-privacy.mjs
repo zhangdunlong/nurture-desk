@@ -37,12 +37,16 @@ const OUT_OF_SCOPE = new Set([
   'shots', 'promo', '__pycache__', '.venv', 'venv', 'out',
   /* 清理时集中挪出去的真实数据与私有日志；已在 .gitignore 里，不发布 */
   '.private',
+  /* 桌面端打包输出（安装包二进制，体积大且不进仓库） */
+  'release',
 ]);
 
 /** 这些文件已在 .gitignore 里，本来就不会发布，不必报（报出来只是噪音） */
 const SKIP_FILES = new Set([
   '.env', '.env.production', '.env.local', '.env.development',
   '.privacy-denylist',
+  /* 桌面端构建时由 scripts/desktop-config.mjs 生成，含真实域名，已在 .gitignore 里 */
+  'runtime-config.json',
 ]);
 
 /** 只检查文本类文件，二进制跳过 */

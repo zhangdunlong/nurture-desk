@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'unsafe-inline'"
+    />
+    <title>服务器设置</title>
+    <style>
+      :root {
+        --bg: #fff8f3;
+        --bg2: #ffede2;
+        --card: #ffffff;
+        --ink: #3b2b24;
+        --sub: #8a7166;
+        --line: #f3ddcf;
+        --brand: #e8734a;
+        --brand-dark: #d4603a;
+        --ok: #2f7d4f;
+        --err: #c0392b;
+        --soft: #fff1e6;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+          'Hiragino Sans GB', sans-serif;
+        color: var(--ink);
+        background: linear-gradient(165deg, var(--bg) 0%, var(--bg2) 100%);
+        font-size: 13.5px;
+        line-height: 1.6;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        user-select: none;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 20px 8px;
+      }
+      header img {
+        width: 40px;
+        height: 40px;
+        border-radius: 13px;
+        box-shadow: 0 4px 12px rgba(232, 115, 74, 0.22);
+      }
+      header h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+      header p {
+        margin: 1px 0 0;
+        font-size: 12px;
+        color: var(--sub);
+      }
+      main {
+        flex: 1;
+        overflow-y: auto;
+        padding: 2px 20px 4px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 2px 10px rgba(180, 110, 80, 0.06);
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: var(--soft);
+        color: var(--brand-dark);
+        white-space: nowrap;
+      }
+      .pill.local {
+        background: #eef7f1;
+        color: var(--ok);
+      }
+      .pill i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        display: inline-block;
+      }
+      ul.lanes {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      ul.lanes li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 0;
+        border-top: 1px dashed var(--line);
+      }
+      ul.lanes li:first-child {
+        border-top: 0;
+        padding-top: 2px;
+      }
+      .tag {
+        flex: none;
+        font-size: 11px;
+        padding: 1px 7px;
+        border-radius: 6px;
+        background: var(--soft);
+        color: var(--brand-dark);
+        font-weight: 600;
+      }
+      .lane-label {
+        flex: none;
+        font-weight: 600;
+      }
+      .lane-base {
+        flex: 1;
+        min-width: 0;
+        text-align: right;
+        font-family: ui-monospace, Consolas, 'Cascadia Mono', Menlo, monospace;
+        font-size: 11.5px;
+        color: var(--sub);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        user-select: text;
+      }
+      .muted {
+        color: var(--sub);
+        font-size: 12px;
+        margin: 0;
+      }
+      .empty {
+        font-size: 12.5px;
+        color: var(--sub);
+        margin: 0;
+      }
+      label.field {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--sub);
+        margin-bottom: 5px;
+      }
+      input[type='url'] {
+        width: 100%;
+        border: 1.5px solid var(--line);
+        background: #fffdfb;
+        border-radius: 10px;
+        padding: 9px 11px;
+        font-size: 13px;
+        font-family: ui-monospace, Consolas, 'Cascadia Mono', Menlo, monospace;
+        color: var(--ink);
+        outline: none;
+        transition: border-color 0.15s, box-shadow 0.15s;
+        user-select: text;
+      }
+      input[type='url']::placeholder {
+        color: #c3aea3;
+        font-family: inherit;
+      }
+      input[type='url']:focus {
+        border-color: var(--brand);
+        box-shadow: 0 0 0 3px rgba(232, 115, 74, 0.14);
+      }
+      input[type='url']:disabled {
+        opacity: 0.6;
+      }
+      .hint {
+        font-size: 11.5px;
+        color: var(--sub);
+        margin: 6px 0 0;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 10px;
+        padding: 8px 14px;
+        border: 1px solid transparent;
+        transition: background 0.15s, border-color 0.15s, transform 0.05s;
+        white-space: nowrap;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .primary {
+        background: linear-gradient(180deg, var(--brand) 0%, var(--brand-dark) 100%);
+        color: #fff;
+        font-weight: 700;
+        box-shadow: 0 3px 10px rgba(232, 115, 74, 0.28);
+      }
+      .primary:hover:not(:disabled) {
+        filter: brightness(1.03);
+      }
+      .ghost {
+        background: #fff;
+        border-color: var(--line);
+        color: var(--ink);
+      }
+      .ghost:hover:not(:disabled) {
+        background: var(--soft);
+        border-color: #ecc9b6;
+      }
+      .msg {
+        font-size: 12px;
+        margin: 8px 0 0;
+        min-height: 18px;
+      }
+      .msg.ok {
+        color: var(--ok);
+      }
+      .msg.err {
+        color: var(--err);
+      }
+      .path {
+        font-family: ui-monospace, Consolas, 'Cascadia Mono', Menlo, monospace;
+        font-size: 11.5px;
+        color: var(--sub);
+        background: #fdf7f2;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 9px;
+        word-break: break-all;
+        user-select: text;
+      }
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 20px 12px;
+      }
+      footer .note {
+        font-size: 11.5px;
+        color: var(--sub);
+        line-height: 1.45;
+        flex: 1;
+      }
+      main::-webkit-scrollbar {
+        width: 8px;
+      }
+      main::-webkit-scrollbar-thumb {
+        background: #efd4c4;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img src="build/icon.png" alt="" />
+      <div>
+        <h1>服务器设置</h1>
+        <p id="subtitle">暖橙育儿台</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>
+          <span>当前连接方式</span>
+          <span id="modePill" class="pill"><i></i><span id="modeText">读取中…</span></span>
+        </h2>
+        <ul id="laneList" class="lanes"></ul>
+        <p id="laneEmpty" class="empty" hidden>
+          没有连接服务器：应用处于纯本机模式，记录只保存在这台电脑上，断网也能用。
+        </p>
+        <p id="builtinInfo" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <h2><span>自定义服务器地址</span></h2>
+        <label class="field" for="serverInput">服务端基址（含协议，可带路径前缀）</label>
+        <input
+          id="serverInput"
+          type="url"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="https://your-server.example.com"
+        />
+        <p class="hint">
+          填自己部署的服务端地址后，登录、注册与多设备同步就跟网页版走同一套接口；留空则使用安装包内置线路。
+        </p>
+        <div class="row">
+          <button id="saveBtn" class="primary" type="button">保存并应用</button>
+          <button id="clearBtn" class="ghost" type="button">恢复内置线路</button>
+        </div>
+        <p id="msg" class="msg" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card">
+        <h2><span>本机数据</span></h2>
+        <div id="dataPath" class="path"></div>
+        <div class="row">
+          <button id="openDataBtn" class="ghost" type="button">打开数据目录</button>
+          <button id="openRepoBtn" class="ghost" type="button" hidden>打开项目仓库</button>
+        </div>
+        <p class="hint">
+          数据目录里保存窗口状态、服务器设置，以及页面的本地存储；卸载应用不会自动删除它。
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="note">保存后主界面会自动重新加载，无需重启应用。</div>
+      <button id="closeBtn" class="ghost" type="button">关闭</button>
+    </footer>
+
+    <script>
+      (function () {
+        var api = window.nurtureDesktop;
+        var byId = function (id) {
+          return document.getElementById(id);
+        };
+        var state = null;
+
+        function showMsg(text, kind) {
+          var el = byId('msg');
+          el.textContent = text || '';
+          el.className = 'msg' + (kind ? ' ' + kind : '');
+        }
+
+        function tagText(kind) {
+          if (kind === 'direct') return '直连';
+          if (kind === 'tunnel') return '隧道';
+          return '自定义';
+        }
+
+        function render(s) {
+          state = s;
+          byId('subtitle').textContent = s.appName + ' 桌面版 v' + s.version;
+          var effective = s.effective || [];
+          var builtin = s.builtin || [];
+          var pill = byId('modePill');
+          var list = byId('laneList');
+          var empty = byId('laneEmpty');
+
+          while (list.firstChild) list.removeChild(list.firstChild);
+
+          if (!effective.length) {
+            pill.className = 'pill local';
+            byId('modeText').textContent = '仅本机模式';
+            empty.hidden = false;
+            list.hidden = true;
+          } else {
+            pill.className = 'pill';
+            byId('modeText').textContent = effective.length + ' 条线路可用';
+            empty.hidden = true;
+            list.hidden = false;
+            effective.forEach(function (lane) {
+              var li = document.createElement('li');
+              var tag = document.createElement('span');
+              tag.className = 'tag';
+              tag.textContent = tagText(lane.kind);
+              var label = document.createElement('span');
+              label.className = 'lane-label';
+              label.textContent = lane.label || lane.base;
+              var base = document.createElement('span');
+              base.className = 'lane-base';
+              base.textContent = lane.base;
+              base.title = lane.base;
+              li.appendChild(tag);
+              li.appendChild(label);
+              li.appendChild(base);
+              list.appendChild(li);
+            });
+          }
+
+          var builtinInfo = byId('builtinInfo');
+          if (builtin.length) {
+            builtinInfo.textContent =
+              '安装包内置 ' + builtin.length + ' 条线路；未填写自定义地址时按此顺序自动选择最快的一条。';
+          } else {
+            builtinInfo.textContent = '安装包未内置线路，可以填写自己的服务端地址启用账号与同步。';
+          }
+
+          var clearBtn = byId('clearBtn');
+          clearBtn.textContent = builtin.length ? '恢复内置线路' : '仅本机使用';
+          clearBtn.hidden = !s.server;
+
+          var input = byId('serverInput');
+          input.value = s.server || '';
+          input.disabled = false;
+          byId('saveBtn').disabled = false;
+
+          byId('dataPath').textContent = s.dataDir || '';
+          byId('openRepoBtn').hidden = !s.repo;
+          byId('openRepoBtn').title = s.repo || '';
+        }
+
+        function refresh() {
+          return api
+            .getSettings()
+            .then(render)
+            .catch(function (err) {
+              showMsg('读取设置失败：' + (err && err.message ? err.message : String(err)), 'err');
+            });
+        }
+
+        function save(value, okText) {
+          showMsg('', '');
+          var saveBtn = byId('saveBtn');
+          var clearBtn = byId('clearBtn');
+          saveBtn.disabled = true;
+          clearBtn.disabled = true;
+          return api
+            .saveSettings(value)
+            .then(function (r) {
+              saveBtn.disabled = false;
+              clearBtn.disabled = false;
+              if (!r || !r.ok) {
+                showMsg((r && r.error) || '保存失败', 'err');
+                return;
+              }
+              if (r.server) {
+                showMsg('已保存，主界面正在重新加载…', 'ok');
+              } else if (state && (state.builtin || []).length) {
+                showMsg('已恢复内置线路，主界面正在重新加载…', 'ok');
+              } else {
+                showMsg('已切到仅本机模式，主界面正在重新加载…', 'ok');
+              }
+              return refresh();
+            })
+            .catch(function (err) {
+              saveBtn.disabled = false;
+              clearBtn.disabled = false;
+              showMsg('保存失败：' + (err && err.message ? err.message : String(err)), 'err');
+            });
+        }
+
+        if (!api) {
+          byId('subtitle').textContent = '请从桌面应用内打开此窗口';
+          byId('modeText').textContent = '不可用';
+          byId('laneEmpty').hidden = false;
+          byId('laneEmpty').textContent = '当前不在桌面应用环境中，无法读取设置。';
+          byId('saveBtn').disabled = true;
+          byId('clearBtn').disabled = true;
+          byId('openDataBtn').disabled = true;
+          return;
+        }
+
+        byId('saveBtn').addEventListener('click', function () {
+          save(byId('serverInput').value.trim());
+        });
+
+        byId('clearBtn').addEventListener('click', function () {
+          byId('serverInput').value = '';
+          save('');
+        });
+
+        byId('serverInput').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            save(byId('serverInput').value.trim());
+          }
+        });
+
+        byId('openDataBtn').addEventListener('click', function () {
+          api.openDataDir();
+        });
+
+        byId('openRepoBtn').addEventListener('click', function () {
+          api.openRepo();
+        });
+
+        byId('closeBtn').addEventListener('click', function () {
+          api.closeSettings();
+        });
+
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            api.closeSettings();
+          }
+        });
+
+        refresh();
+      })();
+    </script>
+  </body>
+</html>

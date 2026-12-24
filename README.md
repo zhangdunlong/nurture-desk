@@ -118,6 +118,47 @@ npm run check:privacy -- --strict # 有命中就退出码 1（CI 用）
 
 ---
 
+## 桌面应用（Windows / macOS / Linux）
+
+除网页版外，同一份前端也能装成桌面应用（Electron 外壳，不重写任何业务）：
+界面就是 `npm run build` 的 dist，装在固定来源 `app://nurture` 里，所以本地存储与 IndexedDB 持久可用；
+`/api/*` 由主进程代理到服务器，**注册账号、登录、多设备同步与网页版走同一套接口**。
+
+> **下载安装包**：<https://github.com/zhangdunlong/nurture-desk/releases>
+> 每次推送 `v*` 标签，GitHub Actions 自动在三个平台构建并作为 Release 资产发布：
+>
+> | 平台 | 产物 | 说明 |
+> | --- | --- | --- |
+> | Windows | `NurtureDesk-<版本>-win-setup-x64.exe` / `...-win-portable-x64.exe` | NSIS 安装版（可选目录）/ 免安装便携版 |
+> | macOS | `NurtureDesk-<版本>-mac-x64.dmg` / `arm64.dmg` / `.zip` | Intel 与 Apple Silicon 各一份，未签名 |
+> | Linux | `NurtureDesk-<版本>-linux-x86_64.AppImage` / `.deb` | x64 |
+>
+> 安装包未做代码签名：Windows 首次运行可能被 SmartScreen 提示，macOS 首次打开可能被 Gatekeeper 拦截，
+> 选择「更多信息 → 仍要运行」或「仍要打开」即可；介意的话可以按下方步骤自行构建。
+
+**数据放哪儿、连哪台服务器**
+
+- **本地优先**：断网也能用，记录先落本机；装了桌面版但没有服务器地址时就是纯本机模式，不写死任何域名。
+- **内置线路**：构建前跑 `node scripts/desktop-config.mjs`，把当前机器的 `VITE_API_LANES` 与 `VITE_REPO_URL`
+  写进 `desktop/runtime-config.json`（含真实域名，已在 `.gitignore` 里，不入库），随安装包作为资源分发。
+- **自定义服务器**：应用菜单「应用 → 服务器设置…」（`Ctrl/Cmd + ,`）里填自己的服务端地址，保存后主界面立即重载；
+  清空即回到内置线路或纯本机模式。配置与窗口状态存在用户数据目录（Windows `%APPDATA%\NurtureDesk`、
+  macOS `~/Library/Application Support/NurtureDesk`、Linux `~/.config/NurtureDesk`），设置窗口里可一键打开。
+
+**本地构建**
+
+```bash
+npm install
+npm run desktop:dev        # 开发运行：生成配置 → 构建 dist → 启动 Electron
+npm run desktop:pack       # 只打免解压目录（release/*-unpacked），快速自检
+npm run desktop:dist:win   # 当前平台完整安装包（mac / linux 同理：desktop:dist:mac / desktop:dist:linux）
+```
+
+打包配置见 `electron-builder.yml`，发布工作流见 `.github/workflows/desktop-release.yml`：
+从仓库 Variables 读取域名与线路（与 Pages 工作流同一批变量），三平台产物统一上传后再由一个 job 发布 Release。
+
+---
+
 ## 部署
 
 **静态站**：`npm run build` 之后把 `dist/` 传到任意静态托管（Cloudflare Pages / Netlify / Vercel）。

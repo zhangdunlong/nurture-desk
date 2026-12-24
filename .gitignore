@@ -5,6 +5,9 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+/* 桌面端（Electron）构建产物与含真实域名的运行配置 */
+release/
+desktop/runtime-config.json
 
 # ============================================================
 #  运行数据（含真实账号、会话令牌、育儿记录）——绝不入库

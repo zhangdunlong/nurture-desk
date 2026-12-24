@@ -1,0 +1,84 @@
+# Electron 打包配置（electron-builder）
+#
+# 三平台产物统一放 release/（已在 .gitignore 里），由 GitHub Actions 的
+# desktop-release.yml 在 tag 推送时构建并发布成 Release 资产。
+# 安装包里带两样运行时资源（extraResources）：
+#   dist/                 网页版构建产物，app://nurture 直接提供它
+#   runtime-config.json   内置线路与仓库地址（scripts/desktop-config.mjs 生成，不入库）
+appId: com.nurturedesk.app
+productName: NurtureDesk
+copyright: Copyright © 2026 Nurture Desk Contributors
+
+directories:
+  output: release
+  buildResources: desktop/build
+
+asar: true
+npmRebuild: false
+
+# 关掉用安装包当通用 Node 运行器 / 注入 NODE_OPTIONS 的入口，并校验 asar 完整性
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+
+files:
+  - desktop/**/*
+  - '!desktop/runtime-config.json'
+  - '!node_modules/**/*'
+  - '!**/*.map'
+
+extraResources:
+  - from: dist
+    to: dist
+  - from: desktop/runtime-config.json
+    to: runtime-config.json
+
+win:
+  icon: desktop/build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: NurtureDesk-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 暖橙育儿台
+  artifactName: NurtureDesk-${version}-win-setup-${arch}.${ext}
+
+portable:
+  artifactName: NurtureDesk-${version}-win-portable-${arch}.${ext}
+
+mac:
+  icon: desktop/build/icon.png
+  category: public.app-category.lifestyle
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  artifactName: NurtureDesk-${version}-mac-${arch}.${ext}
+
+linux:
+  icon: desktop/build/icon.png
+  category: Utility
+  maintainer: Nurture Desk Contributors
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  artifactName: NurtureDesk-${version}-linux-${arch}.${ext}
+
+publish:
+  provider: github
+  releaseType: release
