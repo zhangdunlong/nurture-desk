@@ -124,7 +124,7 @@ npm run check:privacy -- --strict # 有命中就退出码 1（CI 用）
 界面就是 `npm run build` 的 dist，装在固定来源 `app://nurture` 里，所以本地存储与 IndexedDB 持久可用；
 `/api/*` 由主进程代理到服务器，**注册账号、登录、多设备同步与网页版走同一套接口**。
 
-> **下载安装包**：<https://github.com/zhangdunlong/nurture-desk/releases>
+> **下载安装包**：[Releases](../../releases)（仓库主页右侧「Releases」）
 > 每次推送 `v*` 标签，GitHub Actions 自动在三个平台构建并作为 Release 资产发布：
 >
 > | 平台 | 产物 | 说明 |
