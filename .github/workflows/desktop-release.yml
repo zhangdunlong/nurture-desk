@@ -1,0 +1,155 @@
+name: Desktop Release
+
+# 推送 v* 标签（或手动触发）时，在 Windows / macOS / Linux 三个平台上
+# 构建桌面安装包，并作为资产发布到本仓库的 GitHub Release。
+#
+# 域名与线路不写死在这个文件里，和 pages.yml 一样从仓库 Variables 读取：
+#   SITE_PRIMARY_HOST / SITE_DIRECT_HOST / SITE_API_HOST / SITE_ENTRY_HOST
+#   SITE_ORIGIN_SUFFIX / VITE_API_LANES
+# 仓库地址自动取当前仓库（github.server_url / github.repository）。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布标签（留空则用 package.json 里的版本号，例如 v0.2.0）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建 ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+          - os: ubuntu-latest
+            platform: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成站点配置
+        shell: bash
+        env:
+          V_PRIMARY: ${{ vars.SITE_PRIMARY_HOST }}
+          V_DIRECT: ${{ vars.SITE_DIRECT_HOST }}
+          V_API: ${{ vars.SITE_API_HOST }}
+          V_ENTRY: ${{ vars.SITE_ENTRY_HOST }}
+          V_SUFFIX: ${{ vars.SITE_ORIGIN_SUFFIX }}
+          V_LANES: ${{ vars.VITE_API_LANES }}
+          V_REPO: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          : > .env.production
+          printf 'SITE_PRIMARY_HOST=%s\n' "$V_PRIMARY" >> .env.production
+          printf 'SITE_DIRECT_HOST=%s\n'  "$V_DIRECT"  >> .env.production
+          printf 'SITE_API_HOST=%s\n'     "$V_API"     >> .env.production
+          printf 'SITE_ENTRY_HOST=%s\n'   "$V_ENTRY"   >> .env.production
+          printf 'SITE_ORIGIN_SUFFIX=%s\n' "$V_SUFFIX" >> .env.production
+          printf 'VITE_PRIMARY_HOST=%s\n' "$V_PRIMARY" >> .env.production
+          printf 'VITE_DIRECT_HOST=%s\n'  "$V_DIRECT"  >> .env.production
+          printf 'VITE_API_HOST=%s\n'     "$V_API"     >> .env.production
+          printf 'VITE_API_LANES="%s"\n'  "$V_LANES"   >> .env.production
+          printf 'VITE_REPO_URL=%s\n'     "$V_REPO"    >> .env.production
+          echo '--- 生效的站点配置（域名部分打码） ---'
+          sed -E 's/([a-z0-9-]{2})[a-z0-9-]*\./\1***./g' .env.production
+
+      - name: 构建网页产物
+        run: npm run build
+
+      - name: 生成桌面运行配置
+        run: node scripts/desktop-config.mjs
+
+      - name: 打包桌面安装包
+        run: npx electron-builder --${{ matrix.platform }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+
+  release:
+    name: 发布 Release 资产
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 解析发布标签
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [ "${{ github.ref_type }}" = "tag" ]; then
+              TAG="${{ github.ref_name }}"
+            else
+              TAG="v$(node -p "require('./package.json').version")"
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "发布标签：$TAG"
+
+      - name: 发布到 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "没有找到构建产物"
+            exit 1
+          fi
+          ls -lh artifacts
+          NOTES="跨平台桌面安装包（Windows / macOS / Linux）。
+          - Windows：安装版 setup.exe 与免安装 portable.exe
+          - macOS：dmg 与 zip（Intel 与 Apple Silicon）
+          - Linux：AppImage 与 deb（x64）
+          本地优先，断网也能用；在「应用 → 服务器设置…」填自建服务端地址后，即可用与网页版相同的账号注册、登录与多设备同步。"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --target "${GITHUB_SHA}" \
+              --title "暖橙育儿台 ${TAG}" \
+              --notes "$NOTES"
+          fi
