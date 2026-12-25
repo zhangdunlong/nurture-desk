@@ -73,7 +73,7 @@ VITE_API_LANES="https://direct.example.com#直连#direct,https://api.example.com
 改完代码先跑这几条，它们覆盖了「看起来正常、实际坏了」的典型场景：
 
 ```bash
-npm test              # 单元测试（570 项）
+npm test              # 单元测试（776 项）
 npm run build         # 类型检查 + 构建 + 注入重试加载器
 npm run lint:compat   # 目标环境是 Chromium 83（2020 年的 WebView），禁用更新的语法
 npm run check:security  # 起隔离实例，32 项安全断言
@@ -125,13 +125,14 @@ npm run check:privacy -- --strict # 有命中就退出码 1（CI 用）
 `/api/*` 由主进程代理到服务器，**注册账号、登录、多设备同步与网页版走同一套接口**。
 
 > **下载安装包**：[Releases](../../releases)（仓库主页右侧「Releases」）
-> 每次推送 `v*` 标签，GitHub Actions 自动在三个平台构建并作为 Release 资产发布：
+> 每次推送 `v*` 标签，GitHub Actions 自动在三个桌面平台与 Android 上构建并作为 Release 资产发布：
 >
 > | 平台 | 产物 | 说明 |
 > | --- | --- | --- |
 > | Windows | `NurtureDesk-<版本>-win-setup-x64.exe` / `...-win-portable-x64.exe` | NSIS 安装版（可选目录）/ 免安装便携版 |
 > | macOS | `NurtureDesk-<版本>-mac-x64.dmg` / `arm64.dmg` / `.zip` | Intel 与 Apple Silicon 各一份，未签名 |
 > | Linux | `NurtureDesk-<版本>-linux-x86_64.AppImage` / `.deb` | x64 |
+> | Android | `NurtureDesk-<版本>-android-universal.apk` | 通用 APK，Android 7.0+，自签名（见下节） |
 >
 > 安装包未做代码签名：Windows 首次运行可能被 SmartScreen 提示，macOS 首次打开可能被 Gatekeeper 拦截，
 > 选择「更多信息 → 仍要运行」或「仍要打开」即可；介意的话可以按下方步骤自行构建。
@@ -155,7 +156,44 @@ npm run desktop:dist:win   # 当前平台完整安装包（mac / linux 同理：
 ```
 
 打包配置见 `electron-builder.yml`，发布工作流见 `.github/workflows/desktop-release.yml`：
-从仓库 Variables 读取域名与线路（与 Pages 工作流同一批变量），三平台产物统一上传后再由一个 job 发布 Release。
+从仓库 Variables 读取域名与线路（与 Pages 工作流同一批变量），各平台产物统一上传后再由一个 job 发布 Release。
+
+---
+
+## 手机端（Android）
+
+同一份前端装进 Capacitor 外壳（系统 WebView）就是 Android 安装包（`capacitor.config.ts` + `android/`）：
+界面仍是 `npm run build` 的 dist，从固定来源 `https://localhost` 加载，所以本地存储与 IndexedDB 持久可用；
+**注册账号、登录、多设备同步与网页版走同一套接口**，断网时先记本机、联网后自动补传。
+
+- **系统要求**：Android 7.0（API 24）及以上，系统 WebView 83 及以上（前端按 Chrome 83 编译）。
+  一个通用 APK 包含 arm64-v8a / armeabi-v7a / x86_64。
+- **安装**：从 Releases 下载 `NurtureDesk-<版本>-android-universal.apk`；自签名、未上架应用商店，
+  首次安装需在系统设置里允许「安装未知应用」。升级必须用同一把签名密钥覆盖安装，换钥匙只能先卸载（会清掉本机未同步的数据，先同步）。
+- **连哪台服务器**：默认用打包进 APK 的内置线路（同网页版 `VITE_API_LANES`：直连 + 隧道）。
+  自建服务端可在「我的 → 服务器设置」，或登录页 / 建档页底部的「服务器设置」里填自己的地址（http/https 均可，支持局域网）。
+- **跨域**：手机壳里的请求由原生 HTTP 栈发出（`CapacitorHttp`），不走 WebView 的跨域检查 ——
+  **服务端不需要为手机端额外配置 `WORKBENCH_ALLOW_ORIGIN`**。
+
+**本地构建**
+
+```bash
+npm run android:dist   # 构建网页 → 同步进 android/ → 产出 release/NurtureDesk-<版本>-android-universal.apk
+npm run android:apk    # 复用已有 dist 只打包
+npm run android:sync   # 只做 capacitor sync
+```
+
+需要 JDK 21、Android SDK（platform 34、build-tools 34.0.0）；默认用 `android/gradlew`，
+可用 `ANDROID_HOME` / `ANDROID_SDK_ROOT`、`ND_ANDROID_GRADLE`、`ND_ANDROID_GRADLE_ARGS` 覆盖。
+调试包：`ND_ANDROID_VARIANT=debug npm run android:apk`（产物在 `.tmp/`，可连 WebView 远程调试）。
+
+**发布签名**
+
+- 本地首次发布构建若没配密钥，会在 `.private/android/` 生成 `release.keystore` 与 `keystore.properties`
+  （不入库；丢了就无法覆盖升级）；也可用 `android/keystore.properties` 或环境变量
+  `ND_ANDROID_KEYSTORE`、`ND_ANDROID_KEYSTORE_PASS`、`ND_ANDROID_KEY_ALIAS`、`ND_ANDROID_KEY_PASS` 指定。
+- CI 从仓库 Secrets 读取：`ANDROID_KEYSTORE_B64`（keystore 的 base64）、`ANDROID_KEYSTORE_PASS`、
+  `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASS`；没配时工作流会用临时密钥出包并给出警告（与其它版本不能互相覆盖）。
 
 ---
 
@@ -186,6 +224,8 @@ src/                     前端（React 18 + hash 路由，无 UI 框架）
   pages/                 页面：记录、时间轴、喂养、睡眠、成长、协作、取名…
   data/                  状态、API 客户端、线路探测
   lib/                   纯函数：孕周、单位换算、故事、取名、邀请链接…
+android/                 Capacitor Android 工程（图标、启动图、签名配置读取）
+desktop/                 Electron 桌面外壳（主进程、本地协议、多线路代理、设置窗）
 deploy/
   server.py              后端（标准库，单文件）
   photostore.py          照片存取（路径校验在内）

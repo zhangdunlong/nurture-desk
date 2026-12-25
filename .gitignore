@@ -90,3 +90,7 @@ vite.config.ts.timestamp-*.mjs
 
 # 样本数据人工复核的确认记录（删掉即可重新审）
 .sample-review.json
+
+# Android 发布签名文件（本地密钥放 .private/android/，不进仓库）
+*.keystore
+*.jks

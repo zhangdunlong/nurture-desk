@@ -11,7 +11,7 @@ import {
   useApp,
   wipeAll,
 } from '../data/store';
-import { lanes, laneNow } from '../data/api';
+import { lanes, laneNow, isMobileShell, mobileServer } from '../data/api';
 import { syncPhotos } from '../data/photos';
 import {
   cloudDownLine,
@@ -32,6 +32,7 @@ import { BabySheet, NameSheet, PasswordSheet, ProfileSheet } from '../ui/edit-sh
 import { roleLabel } from '../data/auth';
 import { PreviewCard } from '../ui/preview';
 import { TrashSheet } from './Trash';
+import { MobileServerSheet } from '../ui/mobile-server-sheet';
 import { TRASH_HIDDEN_TYPES } from '../lib/trash';
 import { Icon } from '../ui/icons';
 import { fmtDot } from '../lib/date';
@@ -60,6 +61,8 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [brandOpen, setBrandOpen] = useState(false);
+  const [serverOpen, setServerOpen] = useState(false);
+  const mobile = isMobileShell();
   const layout = useLayout();
   const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
     return !m.locked && !m.protected && !layout.show(m.id);
@@ -466,6 +469,32 @@ export function Me({ go }: { go?: (p: string) => void }) {
               <Icon name="chevron" size={16} />
             </span>
           </button>
+          {/* 手机壳才有的入口：改连自建服务端（网页版的地址随页面一起部署，不需要这项） */}
+          {mobile ? (
+            <button
+              className="row row--sep"
+              type="button"
+              data-mobile-server-open="1"
+              onClick={() => setServerOpen(true)}
+            >
+              <span className="row__icon">
+                <Icon name="cloud" size={18} />
+              </span>
+              <span className="row__body">
+                <span className="row__title">服务器设置</span>
+                <span className="row__sub">
+                  {mobileServer()
+                    ? '自定义：' + mobileServer()
+                    : lanes().length
+                      ? '内置线路：' + lanes().map(function (l) { return l.label; }).join(' / ')
+                      : '未连接服务器（仅本机使用）'}
+                </span>
+              </span>
+              <span className="row__trail">
+                <Icon name="chevron" size={16} />
+              </span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -746,6 +775,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
       <ThemeSheet open={themeOpen} onClose={() => setThemeOpen(false)} />
       <BrandSheet open={brandOpen} onClose={() => setBrandOpen(false)} />
       {babyOpen ? <BabySheet baby={editBaby} onClose={() => setBabyOpen(false)} /> : null}
+      {serverOpen ? <MobileServerSheet onClose={() => setServerOpen(false)} /> : null}
       <TrashSheet open={trash} onClose={() => setTrash(false)} />
 
       <Sheet open={wipe} title="确认清空" onClose={() => setWipe(false)}>

@@ -41,6 +41,15 @@ const OUT_OF_SCOPE = new Set([
   'release',
 ]);
 
+/** 这些相对路径整棵子树都不扫：构建中间产物与复制进 Android 工程的网页产物（含真实域名，均已在 .gitignore 里） */
+const OUT_OF_SCOPE_PATHS = new Set([
+  'android/build',
+  'android/.gradle',
+  'android/app/build',
+  'android/app/src/main/assets/public',
+  'android/capacitor-cordova-android-plugins', // cap sync 生成的插件工程（含构建日志里的本机路径）
+]);
+
 /** 这些文件已在 .gitignore 里，本来就不会发布，不必报（报出来只是噪音） */
 const SKIP_FILES = new Set([
   '.env', '.env.production', '.env.local', '.env.development',
@@ -153,7 +162,7 @@ function walk(dir, acc = []) {
     const full = path.join(dir, e.name);
     const rel = path.relative(ROOT, full).replace(/\\/g, '/');
     if (e.isDirectory()) {
-      if (!SCAN_ALL && OUT_OF_SCOPE.has(e.name)) continue;
+      if (!SCAN_ALL && (OUT_OF_SCOPE.has(e.name) || OUT_OF_SCOPE_PATHS.has(rel))) continue;
       if (e.name === 'node_modules' || e.name === '.git') continue;
       walk(full, acc);
       continue;

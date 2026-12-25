@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { signIn, signUp, brandFor, useApp, useOfflineMode } from '../data/store';
+import { isMobileShell, lanes, mobileServer } from '../data/api';
+import { MobileServerSheet } from '../ui/mobile-server-sheet';
 import { clearInvite, takeInvite } from '../lib/invite';
 import { Icon } from '../ui/icons';
 import { DISCLAIMER } from '../ui/components';
@@ -35,6 +37,10 @@ export function Login({ go }: { go?: (p: string) => void }) {
   const [regCode, setRegCode] = useState(inv ? inv.rc : '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [serverOpen, setServerOpen] = useState(false);
+  /* 手机壳专属：新装的应用还没有档案，游客会被门禁留在介绍/登录这两页，
+     进不了「我的」。把服务器设置也放一份在登录页，自建服务端的人注册前就能改地址。 */
+  const mobile = isMobileShell();
 
   const firstRun = !s.hasUsers;
   /** 从链接带进来的码：显示一条提示，让用户知道为什么输入框里已经有内容 */
@@ -271,6 +277,34 @@ export function Login({ go }: { go?: (p: string) => void }) {
           </button>
         </div>
 
+        {mobile ? (
+          <div className="login__server">
+            <button
+              className="row"
+              type="button"
+              data-mobile-server-open="1"
+              onClick={() => setServerOpen(true)}
+            >
+              <span className="row__icon">
+                <Icon name="cloud" size={18} />
+              </span>
+              <span className="row__body">
+                <span className="row__title">服务器设置</span>
+                <span className="row__sub">
+                  {mobileServer()
+                    ? '自定义：' + mobileServer()
+                    : lanes().length
+                      ? '内置线路：' + lanes().map(function (l) { return l.label; }).join(' / ')
+                      : '未连接服务器（仅本机使用）'}
+                </span>
+              </span>
+              <span className="row__trail">
+                <Icon name="chevron" size={16} />
+              </span>
+            </button>
+          </div>
+        ) : null}
+
         {!s.serverAvailable ? (
           <div className="login__offline">
             <div className="note note--mild">
@@ -289,6 +323,7 @@ export function Login({ go }: { go?: (p: string) => void }) {
         </div>
         <div className="login__disclaimer">{DISCLAIMER}</div>
       </div>
+      {serverOpen ? <MobileServerSheet onClose={() => setServerOpen(false)} /> : null}
     </div>
   );
 }

@@ -1,12 +1,16 @@
-name: Desktop Release
+name: Desktop & Android Release
 
-# 推送 v* 标签（或手动触发）时，在 Windows / macOS / Linux 三个平台上
-# 构建桌面安装包，并作为资产发布到本仓库的 GitHub Release。
+# 推送 v* 标签（或手动触发）时，在 Windows / macOS / Linux 三个桌面平台
+# 和 Android 上构建安装包，并作为资产发布到本仓库的 GitHub Release。
 #
 # 域名与线路不写死在这个文件里，和 pages.yml 一样从仓库 Variables 读取：
 #   SITE_PRIMARY_HOST / SITE_DIRECT_HOST / SITE_API_HOST / SITE_ENTRY_HOST
 #   SITE_ORIGIN_SUFFIX / VITE_API_LANES
 # 仓库地址自动取当前仓库（github.server_url / github.repository）。
+#
+# Android 发布签名从仓库 Secrets 读取（不配则每次随机生成一把，覆盖升级会失败）：
+#   ANDROID_KEYSTORE_B64   release.keystore 的 base64（单行）
+#   ANDROID_KEYSTORE_PASS / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS
 
 on:
   push:
@@ -100,9 +104,97 @@ jobs:
             release/*.AppImage
             release/*.deb
 
+  android:
+    name: 构建 Android 安装包
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: gradle
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成站点配置
+        shell: bash
+        env:
+          V_PRIMARY: ${{ vars.SITE_PRIMARY_HOST }}
+          V_DIRECT: ${{ vars.SITE_DIRECT_HOST }}
+          V_API: ${{ vars.SITE_API_HOST }}
+          V_ENTRY: ${{ vars.SITE_ENTRY_HOST }}
+          V_SUFFIX: ${{ vars.SITE_ORIGIN_SUFFIX }}
+          V_LANES: ${{ vars.VITE_API_LANES }}
+          V_REPO: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          : > .env.production
+          printf 'SITE_PRIMARY_HOST=%s\n' "$V_PRIMARY" >> .env.production
+          printf 'SITE_DIRECT_HOST=%s\n'  "$V_DIRECT"  >> .env.production
+          printf 'SITE_API_HOST=%s\n'     "$V_API"     >> .env.production
+          printf 'SITE_ENTRY_HOST=%s\n'   "$V_ENTRY"   >> .env.production
+          printf 'SITE_ORIGIN_SUFFIX=%s\n' "$V_SUFFIX" >> .env.production
+          printf 'VITE_PRIMARY_HOST=%s\n' "$V_PRIMARY" >> .env.production
+          printf 'VITE_DIRECT_HOST=%s\n'  "$V_DIRECT"  >> .env.production
+          printf 'VITE_API_HOST=%s\n'     "$V_API"     >> .env.production
+          printf 'VITE_API_LANES="%s"\n'  "$V_LANES"   >> .env.production
+          printf 'VITE_REPO_URL=%s\n'     "$V_REPO"    >> .env.production
+
+      - name: 构建网页产物
+        run: npm run build
+
+      - name: 准备 Android SDK
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [ ! -d "$SDK/platforms/android-34" ] || [ ! -d "$SDK/build-tools/34.0.0" ]; then
+            SDKMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            [ -x "$SDKMGR" ] || SDKMGR="$(command -v sdkmanager)"
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          fi
+          ls "$SDK/platforms" "$SDK/build-tools"
+
+      - name: 解码发布签名密钥
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::warning::未配置 ANDROID_KEYSTORE_B64，本次会用临时生成的签名密钥；与其它版本签名不同，无法覆盖升级。"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/android-sign"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/android-sign/release.keystore"
+          echo "ND_ANDROID_KEYSTORE=$RUNNER_TEMP/android-sign/release.keystore" >> "$GITHUB_ENV"
+
+      - name: 构建 Android APK
+        env:
+          ND_ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ND_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ND_ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: node scripts/android-build.mjs
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          if-no-files-found: error
+          path: |
+            release/*.apk
+
   release:
     name: 发布 Release 资产
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,11 +232,12 @@ jobs:
             exit 1
           fi
           ls -lh artifacts
-          NOTES="跨平台桌面安装包（Windows / macOS / Linux）。
+          NOTES="跨平台安装包（Windows / macOS / Linux 桌面版 + Android 手机版）。
           - Windows：安装版 setup.exe 与免安装 portable.exe
           - macOS：dmg 与 zip（Intel 与 Apple Silicon）
           - Linux：AppImage 与 deb（x64）
-          本地优先，断网也能用；在「应用 → 服务器设置…」填自建服务端地址后，即可用与网页版相同的账号注册、登录与多设备同步。"
+          - Android：通用 APK（Android 7.0 及以上，系统 WebView 83+，自签名）
+          本地优先，断网也能用；手机端在登录页或「我的 → 服务器设置」、桌面端在「应用 → 服务器设置…」填自建服务端地址后，即可用与网页版相同的账号注册、登录与多设备同步。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else

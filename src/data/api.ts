@@ -19,7 +19,7 @@
  * 会话中途某条断了，失败的请求会把它降级，下一次自动换另一条。
  */
 
-export type LaneKind = 'direct' | 'tunnel' | 'same';
+export type LaneKind = 'direct' | 'tunnel' | 'custom' | 'same';
 
 export type Lane = {
   /** 完整基址，不带结尾斜杠，例如 https://work.example.com */
@@ -31,6 +31,8 @@ export type Lane = {
 
 const LANE_KEY = 'nd_lane';
 const LANE_AT_KEY = 'nd_lane_at';
+/** 手机端「服务器设置」里填的自建服务端地址（只存在手机壳的 localStorage 里） */
+const MOBILE_SERVER_KEY = 'nd_mobile_server';
 
 /**
  * 单条链路的探测超时。隧道实测要 3.9–20 秒才回第一个字节，
@@ -92,10 +94,78 @@ function isLocalHost(): boolean {
 
 let lanesCache: Lane[] | null = null;
 
+/**
+ * 是不是跑在手机壳（Capacitor Android）里。
+ *
+ * 手机壳从固定来源 https://localhost 加载打进 APK 的页面 —— 这个来源是壳
+ * 自己，不是数据源，不能按「localhost 走同源」处理，否则 /api/* 全打在
+ * 壳上。壳里打开了 CapacitorHttp，跨域请求由原生 HTTP 栈发出，不受
+ * 服务端 CORS 白名单限制；所以这里直接改用线路表（或用户填的自建地址）。
+ */
+export function isMobileShell(): boolean {
+  try {
+    const w = window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean };
+    };
+    return Boolean(
+      w.Capacitor && typeof w.Capacitor.isNativePlatform === 'function' && w.Capacitor.isNativePlatform()
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+function normalizeBase(raw: string): string {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch (e) {
+    return '';
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+  return (u.origin + u.pathname).replace(/\/+$/, '');
+}
+
+/** 手机端用户填的自定义服务器（空串 = 没填，用内置线路） */
+export function mobileServer(): string {
+  if (!isMobileShell()) return '';
+  return normalizeBase(lsGet(MOBILE_SERVER_KEY));
+}
+
+/**
+ * 保存 / 清除手机端的自定义服务器。
+ * 调用方成功后刷新页面，让线路重新探测、各页面按新地址重新拉数据。
+ */
+export function setMobileServer(raw: string): { ok: boolean; error: string; server: string } {
+  const text = String(raw == null ? '' : raw).trim();
+  const s = normalizeBase(text);
+  if (text && !s) return { ok: false, error: '地址需要以 http:// 或 https:// 开头', server: '' };
+  try {
+    if (s) window.localStorage.setItem(MOBILE_SERVER_KEY, s);
+    else window.localStorage.removeItem(MOBILE_SERVER_KEY);
+  } catch (e) {
+    return { ok: false, error: '无法写入本机存储', server: '' };
+  }
+  lanesCache = null;
+  activeBase = undefined;
+  return { ok: true, error: '', server: s };
+}
+
 /** 当前页面可用的链路。空数组 = 同源，行为和改造前一模一样。 */
 export function lanes(): Lane[] {
   if (lanesCache) return lanesCache;
   const all = parseLanes(RAW);
+  if (isMobileShell()) {
+    const custom = mobileServer();
+    if (custom) {
+      lanesCache = [{ base: custom, label: '自定义服务器', kind: 'custom' }];
+      return lanesCache;
+    }
+    lanesCache = all;
+    return lanesCache;
+  }
   if (!all.length || isLocalHost()) {
     lanesCache = [];
     return lanesCache;

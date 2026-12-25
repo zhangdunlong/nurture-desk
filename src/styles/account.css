@@ -239,6 +239,18 @@
   margin-top: 10px;
 }
 
+/* 手机壳专属的服务器入口：外观对齐登录卡片里的其它区块，不带卡片内边距 */
+.login__server {
+  margin-top: 14px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.login__server .row {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .login__foot {
   display: flex;
   align-items: flex-start;

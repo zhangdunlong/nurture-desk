@@ -1,0 +1,85 @@
+apply plugin: 'com.android.application'
+
+// 版本号跟仓库根目录 package.json 走，不再单独维护一份
+def pkgFile = new File(rootProject.projectDir, '../package.json')
+def pkg = new groovy.json.JsonSlurper().parse(pkgFile)
+def appVerName = pkg.version.toString()
+def vm = appVerName =~ /^(\d+)\.(\d+)\.(\d+)/
+def appVerCode = vm.matches() ? (vm.group(1) as int) * 10000 + (vm.group(2) as int) * 100 + (vm.group(3) as int) : 1
+
+// 发布签名：CI 走环境变量，本地走 android/keystore.properties（两者都不入库）
+def ksPropsFile = new File(rootProject.projectDir, 'keystore.properties')
+def ksProps = new Properties()
+if (ksPropsFile.exists()) {
+    ksPropsFile.withInputStream { ksProps.load(it) }
+}
+def ksPath = System.getenv('ND_ANDROID_KEYSTORE') ?: ksProps['storeFile'] ?: ''
+def ksPass = System.getenv('ND_ANDROID_KEYSTORE_PASS') ?: ksProps['storePassword'] ?: ''
+def ksAlias = System.getenv('ND_ANDROID_KEY_ALIAS') ?: ksProps['keyAlias'] ?: ''
+def ksKeyPass = System.getenv('ND_ANDROID_KEY_PASS') ?: ksProps['keyPassword'] ?: ''
+
+android {
+    namespace "com.nurturedesk.app"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.nurturedesk.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVerCode
+        versionName appVerName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (ksPath) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

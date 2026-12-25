@@ -17,6 +17,9 @@
     "desktop:dist:win": "node scripts/desktop-config.mjs && npm run build && electron-builder --win nsis portable",
     "desktop:dist:mac": "node scripts/desktop-config.mjs && npm run build && electron-builder --mac dmg zip",
     "desktop:dist:linux": "node scripts/desktop-config.mjs && npm run build && electron-builder --linux AppImage deb",
+    "android:sync": "node node_modules/@capacitor/cli/bin/capacitor sync android",
+    "android:apk": "node scripts/android-build.mjs",
+    "android:dist": "npm run build && node scripts/android-build.mjs",
     "build": "tsc --noEmit && vite build && node scripts/boot-loader.mjs && node scripts/prune-assets.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5199",
     "lint:compat": "node scripts/compat-lint.mjs",
@@ -69,10 +72,13 @@
     "check:role-api": "node scripts/role-api-check.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

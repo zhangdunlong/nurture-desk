@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { brandFor, signOut, updateProfile, useApp } from '../data/store';
+import { isMobileShell, lanes, mobileServer } from '../data/api';
+import { MobileServerSheet } from '../ui/mobile-server-sheet';
 import { addDays, diffDays, fmtDot, isYMD, todayYMD } from '../lib/date';
 import { Icon } from '../ui/icons';
 import { DISCLAIMER } from '../ui/components';
@@ -23,6 +25,10 @@ export function Setup() {
   const [edd, setEdd] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [serverOpen, setServerOpen] = useState(false);
+  /* 手机壳专属：服务器连不上时会落到这一页（等价于本机模式），
+     自建服务端地址填错了得能从这儿改回来，不然只能先建档再绕去「我的」。 */
+  const mobile = isMobileShell();
 
   // 实时互算：填哪一头就把另一头算出来
   const computedEdd = mode === 'lmp' && isYMD(lmp) ? addDays(lmp, 280) : '';
@@ -196,7 +202,36 @@ export function Setup() {
         ) : null}
 
         <div className="login__disclaimer">{DISCLAIMER}</div>
+
+        {mobile ? (
+          <div className="login__server">
+            <button
+              className="row"
+              type="button"
+              data-mobile-server-open="1"
+              onClick={() => setServerOpen(true)}
+            >
+              <span className="row__icon">
+                <Icon name="cloud" size={18} />
+              </span>
+              <span className="row__body">
+                <span className="row__title">服务器设置</span>
+                <span className="row__sub">
+                  {mobileServer()
+                    ? '自定义：' + mobileServer()
+                    : lanes().length
+                      ? '内置线路：' + lanes().map(function (l) { return l.label; }).join(' / ')
+                      : '未连接服务器（仅本机使用）'}
+                </span>
+              </span>
+              <span className="row__trail">
+                <Icon name="chevron" size={16} />
+              </span>
+            </button>
+          </div>
+        ) : null}
       </div>
+      {serverOpen ? <MobileServerSheet onClose={() => setServerOpen(false)} /> : null}
     </div>
   );
 }

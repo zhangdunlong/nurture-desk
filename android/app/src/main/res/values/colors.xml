@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#E2703A</color>
+    <color name="colorPrimaryDark">#C95A28</color>
+    <color name="colorAccent">#E2703A</color>
+    <!-- 暖橙页面底色：启动图、状态栏、WebView 未绘制前的背景统一用它 -->
+    <color name="pageBg">#FFF8F3</color>
+</resources>
