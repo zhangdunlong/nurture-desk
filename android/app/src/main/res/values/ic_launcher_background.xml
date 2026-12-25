@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFF3E9</color>
+    <!-- 与桌面端品牌图标 inner 底色一致（#FFF1E6）；自适应图标背景层 -->
+    <color name="ic_launcher_background">#FFF1E6</color>
 </resources>
