@@ -25,4 +25,12 @@ contextBridge.exposeInMainWorld('nurtureDesktop', {
   openRepo: function () {
     ipcRenderer.send('nd:open-repo');
   },
+  /* 应用内更新（桌面壳）：把发布页地址交给系统浏览器打开 */
+  openExternal: function (url) {
+    ipcRenderer.send('nd:open-external', String(url || ''));
+  },
+  /* 应用内更新（桌面壳）：检查更新接口被限流时，由主进程代取 GitHub 网页文本 */
+  fetchText: function (url) {
+    return ipcRenderer.invoke('nd:fetch-text', String(url || ''));
+  },
 });

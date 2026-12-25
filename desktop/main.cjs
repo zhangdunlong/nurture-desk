@@ -302,6 +302,34 @@ function registerIpc() {
   ipcMain.on('nd:open-repo', function () {
     if (REPO_URL) openExternal(REPO_URL);
   });
+
+  /* 应用内更新：界面查到新版本后，用系统浏览器打开发布页（只放行 http/https） */
+  ipcMain.on('nd:open-external', function (event, url) {
+    const s = String(url || '');
+    if (/^https?:\/\//i.test(s)) openExternal(s);
+  });
+
+  /* 应用内更新（备用通道）：API 被限流 / 跨域时，由主进程代取 GitHub 网页文本。
+     只放行 github.com 与 api.github.com，限 512KB；失败返回 { status: 0 }，界面自行兜底。 */
+  ipcMain.handle('nd:fetch-text', async function (event, url) {
+    const u = String(url || '');
+    if (!/^https:\/\/(github\.com|api\.github\.com)\//i.test(u)) return { status: 0, body: '' };
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
+    try {
+      const res = await fetch(u, {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'NurtureDesk-AppUpdate', Accept: '*/*' },
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      const text = await res.text();
+      return { status: res.status, body: String(text || '').slice(0, 512 * 1024) };
+    } catch (e) {
+      return { status: 0, body: '' };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  });
 }
 
 const gotLock = app.requestSingleInstanceLock();

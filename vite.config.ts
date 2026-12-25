@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import pkg from './package.json';
 
 // 目标机 WebView = Chromium 83（2020-05）。构建与 CSS 全部降到该水位，
 // 避免“开发机 Chrome 158 正常、真机白屏”。
@@ -7,6 +8,10 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   define: {
+    // 应用版本号：给「我的 → 检查更新」和自动更新比对用（见 src/data/app-update.ts）。
+    // 桌面壳用 Electron 的 app.getVersion()，与这里的 package.json version 同源；
+    // Android 壳只能靠打包时注入的这份值。
+    __APP_VERSION__: JSON.stringify(pkg.version),
     // 「我的」页会显示这一行。部署后先看它是不是新的，
     // 能把「浏览器还开着旧页面」和「改动没生效」分开，省一轮瞎排查。
     // 用本机时间（toISOString 是 UTC，会比北京时间少 8 小时，容易看懵）

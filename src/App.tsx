@@ -37,6 +37,7 @@ import { PictureDetail, PictureList } from './pages/Picture';
 import { Setup } from './pages/Setup';
 import { hasProfile } from './data/seed';
 import { UpdateBar } from './ui/update';
+import { AppUpdateHost } from './ui/app-update';
 import { ToastHost } from './ui/toast';
 import { QuickRecordHost, QuickRecordProvider } from './ui/quick-record';
 
@@ -137,6 +138,8 @@ export default function App() {
     <>
       <AppInner />
       <UpdateBar />
+      {/* App 壳（Android / 桌面）的更新检测与提示：网页版自己会跳过（返回 null） */}
+      <AppUpdateHost />
     </>
   );
 }

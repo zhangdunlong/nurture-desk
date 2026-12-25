@@ -817,3 +817,92 @@ details[data-lanes] > summary {
   padding: 4px 0;
   list-style-position: inside;
 }
+
+/* ---------- 应用更新（App 自动检测更新） ----------
+   提示条沿用「有新版本」条 (.updatebar) 的深底胶囊视觉，位置贴底栏上方。 */
+.appupdate-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + 10px);
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  max-width: 436px;
+  margin: 0 auto;
+  padding: 10px 10px 10px 14px;
+  background: #2f2a26;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(58, 40, 28, 0.28);
+}
+
+.appupdate-bar__go {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fff6ee;
+  font-size: 14px;
+  line-height: 1.4;
+  font-family: inherit;
+}
+
+.appupdate-bar__x {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: 8px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #cbb9ab;
+  font-size: 18px;
+  line-height: 1;
+  font-family: inherit;
+}
+
+.appupdate-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.appupdate-ver {
+  margin-right: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.appupdate-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.appupdate-notes {
+  margin: 0;
+  max-height: 190px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.04);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (min-width: 900px) {
+  .appupdate-bar {
+    bottom: 16px;
+    left: 50%;
+    right: auto;
+    width: 420px;
+    margin-left: -210px;
+  }
+}

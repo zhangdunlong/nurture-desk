@@ -197,6 +197,29 @@ npm run android:sync   # 只做 capacitor sync
 
 ---
 
+## 应用内自动检测更新
+
+Android 与桌面安装包内置了版本检查（网页版不需要，跟随站点发布即可）。逻辑在 `src/data/app-update.ts`，
+界面在 `src/ui/app-update.tsx`，当前版本取自 `package.json` 的 `version`（构建期注入 `__APP_VERSION__`）。
+
+- **检查**：启动后与每次回到前台时自动查询 GitHub 最新正式发布（`releases/latest`），
+  按数字逐段与当前版本比较；结果缓存 6 小时（`localStorage` 的 `nd_update_cache`），同版本被「先不更新」后不再弹提示条。
+  也可在「我的 → 应用更新 → 检查更新」手动触发（不受节流限制，弹层里列更新说明）。
+- **限流兜底**：GitHub 开放接口对未登录请求按出口 IP 限流（共享网络常会 403）。此时 App 自动改读
+  GitHub 网页版发布信息（`releases.atom` + `releases/expanded_assets/<tag>`）；浏览器跨域读不到，
+  由 Android 原生插件 `AppUpdate.httpText` / 桌面主进程 `nd:fetch-text` 代取（只放行 `github.com`、`api.github.com`）。
+- **Android 一键升级**：点「立即下载并安装」→ 原生插件用系统 `DownloadManager` 下载 Release 里的
+  `*.apk`（优先文件名含 `universal` 的资产）→ 完成后通过 `FileProvider` 拉起系统安装器覆盖升级。
+  Android 8.0+ 需先允许本应用「安装未知应用」：首次点安装会跳到系统设置页，返回应用后自动接着下载
+  （待装任务落盘 30 分钟，Activity 被系统重建也能续上）；同一发布签名，数据不丢。
+- **桌面端**：点「前往下载新版本」由主进程用系统浏览器打开发布页；下载对应系统的安装包覆盖安装即可。
+- **前提**：仓库地址取构建期 `VITE_REPO_URL`（桌面壳回退主进程设置里的 `repo`）；没配仓库地址的包装出来后
+  此项显示「不支持」。新版本必须发布为 GitHub Release（非草稿 / 非预发布），版本号写在 tag 上（如 `v0.2.1`）。
+
+单元测试：`npx vitest run src/data/app-update.test.ts`（版本比较、资产挑选、网页版备用通道解析）。
+
+---
+
 ## 部署
 
 **静态站**：`npm run build` 之后把 `dist/` 传到任意静态托管（Cloudflare Pages / Netlify / Vercel）。

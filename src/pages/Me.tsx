@@ -33,6 +33,9 @@ import { roleLabel } from '../data/auth';
 import { PreviewCard } from '../ui/preview';
 import { TrashSheet } from './Trash';
 import { MobileServerSheet } from '../ui/mobile-server-sheet';
+import { useAppUpdate } from '../ui/app-update';
+import { APP_VERSION, appShell, checkForUpdate, openUpdateSheet } from '../data/app-update';
+import type { AppShell, UpdateState } from '../data/app-update';
 import { TRASH_HIDDEN_TYPES } from '../lib/trash';
 import { Icon } from '../ui/icons';
 import { fmtDot } from '../lib/date';
@@ -40,6 +43,20 @@ import { REPO_URL, repoShort } from '../lib/repo';
 import { dayAge } from '../lib/nb/core';
 import { gestationOf } from '../lib/derive';
 import type { BabyInfo } from '../data/db';
+
+/** 「应用更新」那一行的副标题：把状态压成一句话 */
+function updateLine(u: UpdateState, shell: AppShell): string {
+  if (u.status === 'checking') return '正在检查新版本…';
+  if (u.status === 'available' && u.info) {
+    return '发现新版本 v' + u.info.latest + '（当前 v' + APP_VERSION + '），点这里查看并更新';
+  }
+  if (u.status === 'latest') return '已是最新版本 v' + APP_VERSION + '，点这里再查一次';
+  if (u.status === 'error') return (u.error || '检查失败') + '，点这里重试';
+  if (u.status === 'unsupported') return u.error || '当前打包未内置更新地址';
+  return shell === 'android' || shell === 'desktop'
+    ? '启动和回到前台时自动检查，点这里手动检查'
+    : '';
+}
 
 /** 出生时间的显示口径：日龄按出生那天算，跟新生儿页一致 */
 function bornLine(at: string, today: string): string {
@@ -63,6 +80,8 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const [brandOpen, setBrandOpen] = useState(false);
   const [serverOpen, setServerOpen] = useState(false);
   const mobile = isMobileShell();
+  const upd = useAppUpdate();
+  const updShell = appShell();
   const layout = useLayout();
   const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
     return !m.locked && !m.protected && !layout.show(m.id);
@@ -761,6 +780,38 @@ export function Me({ go }: { go?: (p: string) => void }) {
           </button>
         </div>
       </div>
+
+      {/* App 壳（Android / 桌面）才有「检查更新」：网页版跟随站点发布，不在这里显示 */}
+      {updShell !== 'web' ? (
+        <div className="section">
+          <SectionHead title="应用更新" sub={'当前版本 v' + APP_VERSION + ' · 自动检查新版本'} />
+          <div className="card card--flush">
+            <button
+              className="row"
+              type="button"
+              data-app-update-check="1"
+              onClick={function () {
+                openUpdateSheet();
+                checkForUpdate(true).catch(function () {});
+              }}
+            >
+              <span className="row__icon">
+                <Icon name="download" size={18} />
+              </span>
+              <span className="row__body">
+                <span className="row__title">检查更新</span>
+                <span className="row__sub">{updateLine(upd, updShell)}</span>
+              </span>
+              <span className="row__trail">
+                {upd.status === 'available' && upd.info ? (
+                  <span className="badge badge--warn">新版本</span>
+                ) : null}
+                <Icon name="chevron" size={16} />
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <Disclaimer />
 
