@@ -19,14 +19,17 @@ import { fmtCN } from '../lib/date';
 import {
   batchCount,
   charCount,
+  originOf,
   readingMinutes,
   stageName,
   stageNote,
   stageOf,
   stageRange,
+  STORY_ORIGINS,
   STORY_STAGES,
   STORY_TAGS,
   type Story,
+  type StoryOrigin,
   type StoryStage,
   type StoryTag,
 } from '../lib/story/core';
@@ -154,12 +157,18 @@ function openFromList(args: {
 function listPathOf(source: StorySource, stage: StoryStage, ref: string): string {
   if (source === 'all') {
     /* ref 形如 'P1' 或 'P1~安抚'：带着所看分段与标签回去，别退回孩子当前分段 */
-    const i = ref.indexOf('~');
-    const sp = i >= 0 ? ref.slice(0, i) : ref;
-    const tg = i >= 0 ? ref.slice(i + 1) : '';
+    const parts = ref.split('~');
+    const sp = parts[0] || '';
+    const tg = STORY_TAGS.indexOf(parts[1] as StoryTag) >= 0 ? parts[1] : '';
+    const og = STORY_ORIGINS.indexOf(parts[2] as StoryOrigin) >= 0 ? parts[2] : '';
     const stg =
       sp && STORY_STAGES.some(function (x) { return x.key === sp; }) ? (sp as StoryStage) : stage;
-    return '/story/all?stage=' + stg + (tg ? '&tag=' + encodeURIComponent(tg) : '');
+    return (
+      '/story/all?stage=' +
+      stg +
+      (tg ? '&tag=' + encodeURIComponent(tg) : '') +
+      (og ? '&origin=' + encodeURIComponent(og) : '')
+    );
   }
   if (source === 'fav' || source === 'mine') return '/story/mine';
   if (source === 'series') return '/story/all?stage=' + stage;
@@ -222,6 +231,9 @@ function StoryCard({
       </span>
       <span className="st-card__peek">{st.paras[0]}</span>
       <span className="st-card__tags">
+        <span className={'st-tag st-tag--origin' + (originOf(st.from) === '改编' ? ' st-tag--adapt' : '')}>
+          {originOf(st.from)}
+        </span>
         {st.tags.map(function (t) {
           return (
             <span className="st-tag" key={t}>
@@ -625,10 +637,15 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
   const query = parseQuery(qs);
   const qStage = query.stage && STORY_STAGES.some(function (x) { return x.key === query.stage; }) ? (query.stage as StoryStage) : '';
   const qTag = query.tag && STORY_TAGS.indexOf(query.tag as StoryTag) >= 0 ? (query.tag as StoryTag) : '';
+  const qOrigin =
+    query.origin && STORY_ORIGINS.indexOf(query.origin as StoryOrigin) >= 0 ? (query.origin as StoryOrigin) : '';
   const [pick, setPick] = useState<StoryStage>(qStage || stage);
   /* 标签筛选与年龄段正交：一段里可能同时有「安抚」和「认知」，
      睡前想要安静的、白天想要动脑的，靠这一行就能缩小到能挑的程度。 */
   const [tag, setTag] = useState<StoryTag | ''>(qTag);
+  /* 来源（原创 / 改编）是第三个维度，与年龄段、标签都正交：
+     「改编」集中在 Y2/Y3/LONG，「原创」集中在孕期到 Y1，挑的时候能和标签叠加。 */
+  const [origin, setOrigin] = useState<StoryOrigin | ''>(qOrigin);
   const told = storyTold();
   const favs = storyFavs();
 
@@ -636,21 +653,27 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
     function () {
       if (qStage) setPick(qStage);
       setTag(qTag);
+      setOrigin(qOrigin);
     },
     [qs]
   );
 
   const all = storiesOf(pick);
-  const filtered = tag
-    ? all.filter(function (st) {
-        return st.tags.indexOf(tag) >= 0;
-      })
-    : all;
+  const filtered = all.filter(function (st) {
+    if (tag && st.tags.indexOf(tag) < 0) return false;
+    if (origin && originOf(st.from) !== origin) return false;
+    return true;
+  });
   const sg = STORY_STAGES.filter(function (x) {
     return x.key === pick;
   })[0];
   const poolIds = idsOf(all);
-  const currentKey = pick + '|' + (tag || '');
+  const currentKey = pick + '|' + (tag || '') + '|' + (origin || '');
+  /** 列表来源写进 ref：'Y3' / 'Y3~勇气' / 'Y3~~改编' / 'Y3~勇气~原创'（与老格式兼容） */
+  function allRef(sp: StoryStage, tg: StoryTag | '', og: StoryOrigin | ''): string {
+    if (!tg && !og) return sp;
+    return sp + '~' + (tg || '') + '~' + (og || '');
+  }
 
   /* 返回本页时恢复筛选与滚动位置：筛选在 URL 上，位置记在本模块里（按筛选键匹配） */
   const restoredRef = useRef('');
@@ -666,27 +689,39 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
     [currentKey]
   );
 
-  function goAll(nextPick: StoryStage, nextTag: StoryTag | '') {
-    go('/story/all?stage=' + nextPick + (nextTag ? '&tag=' + encodeURIComponent(nextTag) : ''));
+  function goAll(nextPick: StoryStage, nextTag: StoryTag | '', nextOrigin: StoryOrigin | '') {
+    go(
+      '/story/all?stage=' +
+        nextPick +
+        (nextTag ? '&tag=' + encodeURIComponent(nextTag) : '') +
+        (nextOrigin ? '&origin=' + encodeURIComponent(nextOrigin) : '')
+    );
   }
 
   function pickStage(key: StoryStage) {
-    // 换段不清标签的旧行为会看不出这一段没有该标签；这里直接重置标签，回到全部
+    // 换段不清标签的旧行为会看不出这一段没有该标签；这里直接重置标签与来源，回到全部
     setPick(key);
     setTag('');
-    goAll(key, '');
+    setOrigin('');
+    goAll(key, '', '');
   }
 
   function pickTag(t: StoryTag | '') {
     const next = tag === t ? '' : t;
     setTag(next);
-    goAll(pick, next);
+    goAll(pick, next, origin);
+  }
+
+  function pickOrigin(o: StoryOrigin | '') {
+    const next = origin === o ? '' : o;
+    setOrigin(next);
+    goAll(pick, tag, next);
   }
 
   function openCard(id: string) {
     allScroll = { key: currentKey, y: window.scrollY };
     const listIds = idsOf(filtered);
-    const ref = pick + (tag ? '~' + tag : '');
+    const ref = allRef(pick, tag, origin);
     openFromList({
       scope: scope,
       poolIds: poolIds,
@@ -711,7 +746,10 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
     go('/story/' + valid[0]);
   }
 
-  const seriesList = pick === 'P1' && !tag ? seriesOfStage('P1') : [];
+  const seriesList = pick === 'P1' && !tag && !origin ? seriesOfStage('P1') : [];
+  const filterBits: string[] = [];
+  if (tag) filterBits.push('只看「' + tag + '」');
+  if (origin) filterBits.push('只看' + origin);
 
   return (
     <div className="page page--story page--story-all">
@@ -758,6 +796,30 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
         })}
       </div>
 
+      <div className="chips chips--wrap st-orgbar">
+        <button
+          type="button"
+          className={'chip chip--org' + (origin === '' ? ' chip--on' : '')}
+          data-origin-chip="全部"
+          onClick={() => pickOrigin('')}
+        >
+          全部来源
+        </button>
+        {STORY_ORIGINS.map(function (o) {
+          return (
+            <button
+              type="button"
+              key={o}
+              className={'chip chip--org' + (origin === o ? ' chip--on' : '')}
+              data-origin-chip={o}
+              onClick={() => pickOrigin(o)}
+            >
+              {o}
+            </button>
+          );
+        })}
+      </div>
+
       {seriesList.length ? (
         <div className="section st-series-sec">
           <SectionHead title="原创系列" sub="四组三篇 · 点进去按顺序读，组末接着下一组" />
@@ -791,7 +853,7 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
       <div className="section">
         <SectionHead
           title={sg ? sg.name : ''}
-          sub={(sg ? sg.range + ' · ' : '') + filtered.length + ' 篇' + (tag ? ' · 只看「' + tag + '」' : '')}
+          sub={(sg ? sg.range + ' · ' : '') + filtered.length + ' 篇' + (filterBits.length ? ' · ' + filterBits.join(' · ') : '')}
         />
         {sg ? <p className="st-stage__note st-stage__note--flat">{sg.note}</p> : null}
         {filtered.length ? (
@@ -809,7 +871,13 @@ export function StoryAll({ go, qs }: { go: (path: string) => void; qs?: string }
             })}
           </div>
         ) : (
-          <div className="empty">这一段没有「{tag}」的故事，换一个标签试试。</div>
+          <div className="empty">
+            {tag && origin
+              ? '这一段没有同时满足「' + origin + '」和「' + tag + '」的故事，换一个筛选试试。'
+              : origin
+                ? '这一段没有「' + origin + '」的故事，换一种来源试试。'
+                : '这一段没有「' + tag + '」的故事，换一个标签试试。'}
+          </div>
         )}
       </div>
 
@@ -1378,6 +1446,12 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
         </span>
         <span className="st-meta__item">{charCount(st.paras)} 字</span>
         <span className="st-meta__item">{st.paras.length} 段</span>
+        <span
+          className={'st-meta__item st-meta__origin' + (originOf(st.from) === '改编' ? ' st-meta__origin--adapt' : '')}
+          data-story-origin={originOf(st.from)}
+        >
+          {originOf(st.from)}
+        </span>
         {told ? (
           <span className="st-meta__item">
             <Icon name="check" size={14} /> 讲过 {told.n} 次 · {fmtCN(told.last, false)}
@@ -1567,7 +1641,7 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
       <div className="note">
         <Icon name="info" />
         <span>
-          出处：{st.from}。这些故事用于陪伴与语言启蒙，不涉及任何医疗判断；孩子若在听的过程中明显抗拒，停下比讲完重要。
+          {originOf(st.from)} · 出处：{st.from}。这些故事用于陪伴与语言启蒙，不涉及任何医疗判断；孩子若在听的过程中明显抗拒，停下比讲完重要。
         </span>
       </div>
 

@@ -4,11 +4,13 @@ import {
   charCount,
   dailyPicks,
   dayNumber,
+  originOf,
   readingMinutes,
   stageName,
   stageNote,
   stageOf,
   stageRange,
+  STORY_ORIGINS,
   STORY_STAGES,
   STORY_TAGS,
   type Story,
@@ -335,6 +337,58 @@ describe('故事库', () => {
   it('长篇段数足够多（一段仍是短段）', function () {
     storiesOf('LONG').forEach(function (s) {
       expect(s.paras.length).toBeGreaterThanOrEqual(50);
+    });
+  });
+});
+
+/* 来源（原创 / 改编）是从 from 推出来的筛选维度：不另存字段，
+   但分成两类后的篇数、每段的分布都钉死，防止以后补写时把 from 写歪。 */
+describe('故事来源', function () {
+  it('只有原创与改编两类', function () {
+    expect(STORY_ORIGINS).toEqual(['原创', '改编']);
+  });
+
+  it('originOf：以「原创」开头算原创，其余算改编', function () {
+    expect(originOf('原创')).toBe('原创');
+    expect(originOf(' 原创 ')).toBe('原创');
+    expect(originOf('伊索寓言改编')).toBe('改编');
+    expect(originOf('安徒生《白雪皇后》，据 Gutenberg 公有领域英译本改写')).toBe('改编');
+    expect(originOf('')).toBe('改编');
+  });
+
+  it('全库 183 篇原创、42 篇改编', function () {
+    const n = { 原创: 0, 改编: 0 };
+    STORIES.forEach(function (s) {
+      n[originOf(s.from)]++;
+    });
+    expect(n).toEqual({ 原创: 183, 改编: 42 });
+  });
+
+  it('每段的原创/改编分布稳定', function () {
+    const dist: Record<StoryStage, [number, number]> = {
+      P0: [48, 0],
+      P1: [72, 0],
+      B0: [16, 0],
+      B6: [22, 0],
+      Y1: [20, 2],
+      Y2: [4, 14],
+      Y3: [1, 17],
+      LONG: [0, 9],
+    };
+    STORY_STAGES.forEach(function (sg) {
+      const list = storiesOf(sg.key);
+      const orig = list.filter(function (s) {
+        return originOf(s.from) === '原创';
+      }).length;
+      expect([orig, list.length - orig]).toEqual(dist[sg.key]);
+    });
+  });
+
+  it('改编篇都写明了底本，不是只有「改编」两个字', function () {
+    STORIES.filter(function (s) {
+      return originOf(s.from) === '改编';
+    }).forEach(function (s) {
+      expect(s.from.length).toBeGreaterThan(4);
     });
   });
 });

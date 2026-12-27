@@ -551,7 +551,7 @@ try {
   const chips = await page.$$eval('.page--story-all .chip', function (n) {
     return n
       .filter(function (x) {
-        return !x.closest('.subtabs') && String(x.className).indexOf('chip--tag') < 0;
+        return !x.closest('.subtabs') && String(x.className).indexOf('chip--tag') < 0 && String(x.className).indexOf('chip--org') < 0;
       })
       .map(function (x) {
         return String(x.textContent || '').trim();
@@ -686,6 +686,75 @@ try {
   await clickTextOn(page, '全部', '.st-tagbar');
   const backList = await titlesOf(page);
   check('点「全部」恢复整段', backList.length === 18, backList.length + ' 篇');
+
+  /* ---------- 5a. 来源筛选（原创 / 改编）：第三个维度，与标签、年龄段正交 ---------- */
+  const orgChips = await page.$$eval('.page--story-all .st-orgbar .chip--org', function (n) {
+    return n.map(function (x) {
+      return String(x.textContent || '').trim();
+    });
+  });
+  check('来源筛选有「全部来源」+ 原创 + 改编', orgChips.length === 3 && orgChips[0] === '全部来源' && orgChips[1] === '原创' && orgChips[2] === '改编', orgChips.join(' / '));
+  const cardOrgText = await page.$$eval('.st-card .st-tag--origin', function (n) {
+    return n.map(function (x) {
+      return String(x.textContent || '').trim();
+    });
+  });
+  check('每张故事卡都标了原创/改编', cardOrgText.length === 18 && cardOrgText.every(function (x) { return x === '原创' || x === '改编'; }), cardOrgText.join(','));
+
+  await clickTextOn(page, '改编', '.st-orgbar');
+  await sleep(300);
+  const orgAdapt = await page.evaluate(function () {
+    const cards = Array.prototype.slice.call(document.querySelectorAll('.st-card'));
+    return {
+      n: cards.length,
+      hash: window.location.hash,
+      all: cards.length > 0 && cards.every(function (c) {
+        const o = c.querySelector('.st-tag--origin');
+        return o && String(o.textContent || '').trim() === '改编';
+      }),
+      series: document.querySelectorAll('.st-series__card').length,
+      sub: String((document.querySelector('.page--story-all .sec-sub') || {}).innerText || ''),
+    };
+  });
+  check('Y3 按「改编」筛选只剩改编篇且每张卡都是改编', orgAdapt.all && orgAdapt.n === 17 && orgAdapt.series === 0, JSON.stringify(orgAdapt));
+  check('来源筛选写进 URL 与副标题', orgAdapt.hash.indexOf('origin=') >= 0 && orgAdapt.sub.indexOf('只看改编') >= 0, orgAdapt.hash + ' | ' + orgAdapt.sub);
+
+  await clickTextOn(page, '原创', '.st-orgbar');
+  await sleep(300);
+  const orgOrig = await titlesOf(page);
+  check('Y3 切到「原创」只剩 1 篇', orgOrig.length === 1, orgOrig.join(' / '));
+
+  await page.evaluate(function () {
+    const c = document.querySelector('.st-card');
+    if (c) c.click();
+  });
+  await sleep(460);
+  const orgDetail = await page.evaluate(function () {
+    const el = document.querySelector('.st-meta__origin');
+    const root = document.querySelector('.page--story-detail');
+    return {
+      id: root ? root.getAttribute('data-story-id') : '',
+      origin: el ? String(el.textContent || '').trim() : '',
+      attr: el ? el.getAttribute('data-story-origin') : '',
+    };
+  });
+  check('详情页元信息标出来源', orgDetail.origin === '原创' && orgDetail.attr === '原创', JSON.stringify(orgDetail));
+  await clickSelOn(page, '.page--story-detail .topbar__actions .iconbtn');
+  await sleep(300);
+  const orgBack = await page.evaluate(function () {
+    const on = document.querySelector('.st-orgbar .chip--org.chip--on');
+    const cards = Array.prototype.slice.call(document.querySelectorAll('.st-card'));
+    return {
+      hash: window.location.hash,
+      on: on ? String(on.textContent || '').trim() : '',
+      n: cards.length,
+    };
+  });
+  check('从详情返回保留来源筛选', orgBack.hash.indexOf('origin=') >= 0 && orgBack.on === '原创' && orgBack.n === 1, JSON.stringify(orgBack));
+
+  await clickTextOn(page, '全部来源', '.st-orgbar');
+  await sleep(250);
+  check('点「全部来源」恢复整段 18 篇', (await titlesOf(page)).length === 18);
 
   /* 回到 P1 截全部故事图（展示四组系列） */
   await clickTextOn(page, '胎教 · 熟悉', '.page--story-all');

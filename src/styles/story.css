@@ -130,6 +130,18 @@
   border-radius: var(--r-chip);
 }
 
+/* 来源标注（原创 / 改编）：和情绪、场景标签同排但换个形状 —— 描边无底色，
+   一眼能分出「这是谁写的」和「这是什么味道」。改编用暖色描边，和原创拉开。 */
+.st-tag--origin {
+  background: transparent;
+  border: 1px solid var(--primary);
+  line-height: 1.5;
+}
+
+.st-tag--adapt {
+  border-style: dashed;
+}
+
 /* ---------- 年龄段列表（今日页底部） ---------- */
 
 .st-stages {
@@ -244,13 +256,15 @@
 
 /* 标签筛选行：比年龄段那一行低一级，靠字号和底色压下去，
    免得两排 chip 看起来是同一个层级的两个筛选维度（它们确实不是）。 */
-.st-tagbar {
+.st-tagbar,
+.st-orgbar {
   margin-top: 8px;
 }
 
 /* 36 而不是 32 以下：全站审计把 <32px 的按钮算「点不到」，
-   而这一行是手机上要反复点的第二维筛选，高度可以小一点，不能小到要瞄。 */
-.chip--tag {
+   而这一行是手机上要反复点的筛选维度，高度可以小一点，不能小到要瞄。 */
+.chip--tag,
+.chip--org {
   height: 36px;
   padding: 0 12px;
   font-size: var(--fs-xs);
@@ -263,6 +277,27 @@
   background: var(--accent-soft);
   border-color: var(--accent-soft);
   color: var(--text);
+}
+
+/* 来源是比标签更「硬」的一层筛选：选中时用主色实底，和标签的浅底区分开，
+   两排都选中时也看得出哪一个是哪一排。 */
+.chip--org.chip--on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* 详情页元信息里的来源：紧跟时长、字数之后，用描边小胶囊而不是纯文字 */
+.st-meta__origin {
+  padding: 0 7px;
+  border: 1px solid var(--primary);
+  border-radius: var(--r-chip);
+  color: var(--primary);
+  line-height: 1.6;
+}
+
+.st-meta__origin--adapt {
+  border-style: dashed;
 }
 
 /* 正文是这页唯一的主角：2026-12 故事升级起字号 18px、行高 1.9（朗读时

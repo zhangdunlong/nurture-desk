@@ -24,6 +24,22 @@ export type StoryTag = '入睡' | '安抚' | '认知' | '习惯' | '勇气' | '�
 /** 标签的展示顺序：先情绪、再场景、最后品质。筛选 chips 按这个顺序排，不按字典序。 */
 export const STORY_TAGS: StoryTag[] = ['入睡', '安抚', '亲情', '自然', '认知', '习惯', '勇气'];
 
+/**
+ * 来源标注（与标签、年龄段正交的第三个筛选维度）。
+ *
+ * 数据里唯一的来源字段仍是每篇的 from（自由文本，写明具体出处或底本）；
+ * origin 不另存一份，避免同一件事写两遍后对不上 —— 由 originOf 从 from 推出来。
+ * 口径只有两条：from 以「原创」开头算原创，其余（民间故事、寓言、童话、公版改写）都算改编。
+ * 这样以后补写新篇只要照旧填 from，不用记得再改一个字段。
+ */
+export type StoryOrigin = '原创' | '改编';
+
+export const STORY_ORIGINS: StoryOrigin[] = ['原创', '改编'];
+
+export function originOf(from: string): StoryOrigin {
+  return String(from || '').trim().slice(0, 2) === '原创' ? '原创' : '改编';
+}
+
 export interface Story {
   id: string;
   title: string;
