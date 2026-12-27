@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // 自定义插件必须在 super.onCreate 之前注册（Capacitor 6）
         registerPlugin(AppUpdatePlugin.class);
+        registerPlugin(AppIconPlugin.class);
         registerPlugin(StoryTtsPlugin.class);
         registerPlugin(VoiceRecorderPlugin.class);
         super.onCreate(savedInstanceState);

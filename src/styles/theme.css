@@ -611,3 +611,73 @@ html[data-theme-img='1'] body::before {
 .brand-reset {
   margin-top: 20px;
 }
+
+/* ---- 手机桌面图标（名称与图标弹层内，仅 Android 壳显示） ---- */
+.app-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-gap: 10px;
+}
+
+.app-icon-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.app-icon-opt:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.app-icon-opt--on {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.22);
+}
+
+.app-icon-opt__art {
+  flex: none;
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin-right: 10px;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(60, 34, 24, 0.14);
+}
+
+.app-icon-opt__art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app-icon-opt__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.app-icon-opt__chk {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

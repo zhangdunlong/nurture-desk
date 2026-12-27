@@ -17,6 +17,17 @@ import {
   resolveBrand,
 } from '../lib/brand/core';
 import { fileToBrandDataUrl } from '../lib/brand/image';
+import {
+  APP_ICONS,
+  appIconAvailable,
+  appIconName,
+  cachedAppIcon,
+  getAppIcon,
+  normalizeAppIconId,
+  setAppIcon,
+  type AppIconId,
+} from '../data/app-icon';
+import { AppIconArt } from './app-icon-art';
 import { BrandMark, BrandName } from './brand';
 import { Sheet } from './components';
 import { Icon } from './icons';
@@ -33,6 +44,12 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const [imgErr, setImgErr] = useState('');
   const [busy, setBusy] = useState(false);
 
+  /* 手机桌面图标（仅 Android 壳）：当前样式、切换中、错误提示 */
+  const iconNative = appIconAvailable();
+  const [deskIcon, setDeskIcon] = useState<AppIconId>('default');
+  const [iconBusy, setIconBusy] = useState(false);
+  const [iconErr, setIconErr] = useState('');
+
   useEffect(
     function () {
       if (!open) return;
@@ -40,9 +57,50 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
       setNameErr('');
       setImgErr('');
       setBusy(false);
+      setIconBusy(false);
+      setIconErr('');
     },
     [open]
   );
+
+  /* 每次打开弹层都向原生核对一次当前桌面图标（系统里生效的那个 alias 为准） */
+  useEffect(
+    function () {
+      if (!open || !iconNative) return;
+      let cancelled = false;
+      /* 先用本地缓存垫着（避免每次都闪回默认套），再以原生返回的系统状态为准 */
+      setDeskIcon(normalizeAppIconId(cachedAppIcon()));
+      getAppIcon().then(function (id) {
+        if (!cancelled) setDeskIcon(normalizeAppIconId(id));
+      });
+      return function () {
+        cancelled = true;
+      };
+    },
+    [open, iconNative]
+  );
+
+  async function chooseDeskIcon(id: AppIconId) {
+    if (!iconNative || iconBusy) return;
+    if (id === deskIcon) {
+      /* 点当前这套：重新核对一次系统状态，不重复调切换 */
+      const cur = await getAppIcon();
+      setDeskIcon(normalizeAppIconId(cur));
+      return;
+    }
+    setIconErr('');
+    setIconBusy(true);
+    const res = await setAppIcon(id);
+    setIconBusy(false);
+    if (res.ok && res.current === id) {
+      setDeskIcon(res.current);
+      toast('桌面图标已换成「' + appIconName(res.current) + '」，回桌面看看（个别桌面要等几秒才刷新）');
+    } else if (res.ok) {
+      setDeskIcon(res.current);
+    } else {
+      setIconErr(res.error || '切换没有成功，请稍后再试。');
+    }
+  }
 
   /* 预览跟随输入框里的草稿（含还没点「应用」的）：名字空着就显示默认名 */
   const liveScope = { name: cleanBrandName(nameDraft), image: r.image };
@@ -194,7 +252,7 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
         <div className="brand-set__block">
           <div className="brand-set__head">
-            <span className="brand-set__title">图标</span>
+            <span className="brand-set__title">图标（应用内）</span>
             <span className="brand-set__now" data-brand-img-now="1">
               {r.image ? '自定义图片' : '默认「育」'}
             </span>
@@ -244,10 +302,59 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
             </div>
           ) : (
             <span className="field__help">
-              选图后自动按中心裁成方形（不拉伸），压成 256 像素的 JPG 再保存，透明底会垫白。上方、登录页、介绍页、浏览器标签标题和分享文案一起跟着换。
+              选图后自动按中心裁成方形（不拉伸），压成 256 像素的 JPG 再保存，透明底会垫白。上方、登录页、介绍页、浏览器标签标题和分享文案一起跟着换；手机桌面上的图标在下方单独换。
             </span>
           )}
         </div>
+
+        {iconNative ? (
+          <div className="brand-set__block" data-app-icon-block="1">
+            <div className="brand-set__head">
+              <span className="brand-set__title">手机桌面图标</span>
+              <span className="brand-set__now" data-app-icon-now="1">
+                当前「{appIconName(deskIcon)}」
+              </span>
+            </div>
+            <div className="app-icon-grid" data-app-icon-grid="1">
+              {APP_ICONS.map(function (it) {
+                const on = it.id === deskIcon;
+                return (
+                  <button
+                    key={it.id}
+                    type="button"
+                    className={'app-icon-opt' + (on ? ' app-icon-opt--on' : '')}
+                    data-app-icon-opt={it.id}
+                    aria-pressed={on ? 'true' : 'false'}
+                    aria-label={'手机桌面图标：' + it.name + '，' + it.hint + (on ? '（当前）' : '')}
+                    disabled={iconBusy}
+                    onClick={function () {
+                      void chooseDeskIcon(it.id);
+                    }}
+                  >
+                    <span className="app-icon-opt__art">
+                      <AppIconArt icon={it} uid={it.id} />
+                    </span>
+                    <span className="app-icon-opt__name">{it.name}</span>
+                    {on ? (
+                      <span className="app-icon-opt__chk">
+                        <Icon name="check" size={11} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            {iconErr ? (
+              <div className="small fbad" role="alert" data-app-icon-err="1">
+                {iconErr}
+              </div>
+            ) : (
+              <span className="field__help">
+                换的是手机桌面上的应用图标，只影响这台手机；点一下立刻生效并回到桌面，个别桌面要等几秒或滑回桌面才刷新，图标也可能挪到桌面空位。Android 13 及以上开了「主题图标」时，会按系统配色显示心形剪影。
+              </span>
+            )}
+          </div>
+        ) : null}
 
         <button
           type="button"
