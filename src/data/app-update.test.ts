@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_VERSION,
+  cacheApplies,
   checkReleaseViaFeed,
   compareVer,
   decodeEntities,
@@ -169,5 +171,25 @@ describe('app-update 网页版备用通道（API 限流时）', () => {
     await expect(
       checkReleaseViaFeed('https://example.com/acme/demo', async () => ({ status: 200, body: ATOM }))
     ).rejects.toThrow('没有内置开源仓库地址');
+  });
+});
+
+describe('app-update 自动检查的缓存节流', () => {
+  const T0 = 1_800_000_000_000;
+
+  it('「已是最新」只信 30 分钟：发版后下一次打开就会重新查并提示', () => {
+    const latest = { at: T0, status: 'latest' as const, latest: APP_VERSION };
+    expect(cacheApplies(latest, T0 + 29 * 60 * 1000)).toBe(true);
+    expect(cacheApplies(latest, T0 + 31 * 60 * 1000)).toBe(false);
+    // 缓存说「已是最新」但版本对不上（App 升级过）也不作数
+    expect(cacheApplies({ at: T0, status: 'latest', latest: '0.0.1' }, T0 + 1000)).toBe(false);
+  });
+
+  it('「发现新版本」保留 6 小时，版本不高于当前版本时立即失效', () => {
+    const avail = { at: T0, status: 'available' as const, latest: '99.9.9' };
+    expect(cacheApplies(avail, T0 + 5 * 60 * 60 * 1000)).toBe(true);
+    expect(cacheApplies(avail, T0 + 7 * 60 * 60 * 1000)).toBe(false);
+    expect(cacheApplies({ at: T0, status: 'available', latest: APP_VERSION }, T0 + 1000)).toBe(false);
+    expect(cacheApplies(null, T0)).toBe(false);
   });
 });

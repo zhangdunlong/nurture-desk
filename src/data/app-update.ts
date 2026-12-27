@@ -57,9 +57,17 @@ export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_V
 
 const LS_CACHE = 'nd_update_cache';
 const LS_DISMISS = 'nd_update_dismiss';
+/** 「发现新版本」的结论 6 小时内不用重查（不想更新由 dismissed 按版本单独记） */
 const THROTTLE_MS = 6 * 60 * 60 * 1000;
+/**
+ * 「已是最新」只信 30 分钟。
+ * 实测（2026-12-27）：v0.2.2 发布后真机上的 v0.2.1 一小时都没自动弹提示条——
+ * 6 小时节流把发版前查到的「已是最新 0.2.1」一直当成有效结论。
+ * 发版后下一次启动 / 回前台（距上次检查 ≥ 30 分钟）就会重新查并弹提示条。
+ */
+const RECHECK_LATEST_MS = 30 * 60 * 1000;
 
-type Cache = {
+export type Cache = {
   at: number;
   status: 'latest' | 'available';
   latest: string;
@@ -503,10 +511,20 @@ export function getUpdateState(): UpdateState {
 let inflight: Promise<UpdateState> | null = null;
 let lastRepo = '';
 
-function cacheApplies(c: Cache | null): c is Cache {
+/**
+ * 缓存是否仍算数（nowMs 可传，方便单测）：
+ *   - 「发现新版本」：6 小时内有效，且版本号仍高于当前版本（升级后旧缓存自动失效）；
+ *   - 「已是最新」：只信 30 分钟，避免刚发布的新版本被旧结论压 6 小时。
+ */
+export function cacheApplies(c: Cache | null, nowMs?: number): c is Cache {
   if (!c || !c.at) return false;
-  if (Date.now() - c.at > THROTTLE_MS) return false;
-  if (c.status === 'available') return compareVer(c.latest, APP_VERSION) > 0;
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const age = now - c.at;
+  if (c.status === 'available') {
+    if (age > THROTTLE_MS) return false;
+    return compareVer(c.latest, APP_VERSION) > 0;
+  }
+  if (age > RECHECK_LATEST_MS) return false;
   return c.latest === APP_VERSION;
 }
 
