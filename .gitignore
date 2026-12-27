@@ -17,6 +17,8 @@ deploy/e2e.zip
 tools/news/config.json
 tools/news/out/
 tools/story/out/
+# 声音克隆参考服务的参考录音与声纹元数据（生物特征，绝不入库）
+tools/voice/data/
 *.db
 *.sqlite
 *.sqlite3

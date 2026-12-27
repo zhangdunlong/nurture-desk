@@ -42,4 +42,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 应用内更新：下载新版本 APK 后拉起系统安装器（用户需在系统设置里允许本应用「安装未知应用」） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 故事朗读与声音训练：录音只在本机分析音高，或被用户主动提交到其配置的声音服务 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Android 11+ 包可见性：不声明就绑不上系统的文字转语音（TTS）引擎 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 </manifest>

@@ -30,6 +30,7 @@ import { Login } from './pages/Login';
 import { Coop } from './pages/Coop';
 import { News } from './pages/News';
 import { StoryAll, StoryDetail, StoryMine, StoryToday } from './pages/Story';
+import { StoryVoice } from './pages/StoryVoice';
 import { Tour } from './pages/Tour';
 import { GuestBar, ReadOnlyBar, WriteGate } from './ui/guest';
 import { BabyBar } from './ui/baby-bar';
@@ -248,6 +249,8 @@ function AppInner() {
   // id 前面那截 sc- 是本地加的前缀，写进链接只是噪音。
   else if (base === '/story/picture') page = <PictureList go={go} />;
   else if (base.indexOf('/story/picture/') === 0) page = <PictureDetail sid={base.slice('/story/picture/'.length)} go={go} />;
+  // 声音训练：必须排在下面的 /story/<id> 兜底之前，否则会被当成一篇 id 为 voice 的故事
+  else if (base === '/story/voice') page = <StoryVoice go={go} />;
   // 单篇详情：/story/<id>。id 不存在由页面自己兜底，不在这里静默回落首页 ——
   // 回落首页会让「点了没反应」和「链接错了」变成同一种表现，分不清。
   else if (base.indexOf('/story/') === 0) page = <StoryDetail id={base.slice('/story/'.length)} go={go} />;

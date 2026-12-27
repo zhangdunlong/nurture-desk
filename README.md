@@ -220,6 +220,37 @@ Android 与桌面安装包内置了版本检查（网页版不需要，跟随站
 
 ---
 
+## 故事朗读与声音训练
+
+每篇睡前故事在详情页都有一条朗读控制条：逐段念（每段 ≤ 60 字），当前段高亮，支持 0.8 / 1 / 1.2 / 1.5 倍速与暂停、重试、再听一遍。
+入口：故事详情页控制条上的声音名字，或「我的 → 故事朗读 → 朗读声音」（`#/story/voice`）。
+朗读只负责「念」，**不会**写入「讲过了」记录。
+
+三种声音，按开箱程度排序：
+
+| 档位 | 做什么 | 依赖 | 局限 |
+|---|---|---|---|
+| 系统朗读 | 手机走 Android 原生 `TextToSpeech`（`StoryTtsPlugin`），桌面/网页走 Web Speech | 无 | 音色听系统；手机需系统里启用中文 TTS 引擎 |
+| 我的声线 · 离线模仿 | 读一遍示范稿（或选音频文件），本机估算平均基频 → 换算成音高系数交给系统朗读 | 无 | **只改音高**，不改音色，不是克隆 |
+| 我的声音 · 声音克隆 | 把示范录音提交给你自己配置的声音服务登记，故事按段合成并提前预取下一段 | 自建服务（`tools/voice/`） | 需要自己搭服务；第一段要等合成 |
+
+- **纯函数与数据层**：`src/lib/story/speech.ts`（基频估计算法、音高映射、设置收敛；单测 `speech.test.ts`）、
+  `src/data/voice.ts`（原生插件桥、录音、克隆服务调用）、`src/ui/story-reader.tsx`（`useStoryReader` 与 `StoryReadBar`）、
+  `src/pages/StoryVoice.tsx`（声音训练页）。设置只存本机 `localStorage['nd_voice_v1']`，**不随家庭账号同步**。
+- **Android 原生**：`StoryTtsPlugin.java`（系统 TTS，逐段完成回调）、`VoiceRecorderPlugin.java`（`MediaRecorder` 录
+  m4a/AAC 16k，录完读成 base64 即删临时文件）。Manifest 需要 `RECORD_AUDIO` 权限与 Android 11+ 的 `TTS_SERVICE` 包可见性声明。
+- **声音克隆服务**：仓库自带单文件参考实现 `tools/voice/voice_server.py`（默认 `mock` 引擎可先验证整条链路，
+  `--engine cosyvoice2` 接 CosyVoice2 零样本），协议是 `/health`、`POST /voices`、`POST /tts`、`DELETE /voices/<id>`，
+  Bearer 令牌保护。细节、启动命令与 CosyVoice2 准备见 `tools/voice/README.md`。
+- **网络限制**：网页版部署在 HTTPS 时，站点 CSP 的 `connect-src` 只放行 `'self' https:`，浏览器会拦下对局域网
+  `http://` 克隆服务的请求；安卓 App（从 APK 加载，不受该 CSP 约束）与桌面端不受影响，或给服务套 HTTPS 反代。
+- **隐私**：录音、声线画像、克隆声音编号与访问令牌只在本机；离线分析完全本地完成，只有用户主动使用声音克隆时，
+  录音才会发到用户自己填写的服务地址。
+
+声音服务的协议自测：`python tools/voice/test_voice_server.py`（只用标准库）。
+
+---
+
 ## 部署
 
 **静态站**：`npm run build` 之后把 `dist/` 传到任意静态托管（Cloudflare Pages / Netlify / Vercel）。
@@ -255,7 +286,7 @@ deploy/
   cloudbridge.py         WebDAV 归档
   workers/               CDN 边缘的过渡页（探测网络后跳转）
 scripts/                 验收脚本（每条都对应一次真实故障）
-tools/                   资讯采集、绘本抓取等离线工具
+tools/                   资讯采集、绘本抓取、声音克隆参考服务（voice/）等离线工具
 docs/                    设计与审计文档
 ```
 
@@ -266,6 +297,7 @@ docs/                    设计与审计文档
 - 记录默认只存在你自己的服务器上；只有你自己开启云盘备份，归档才会传到**你自己的**云盘。
 - 没有第三方统计、没有广告、没有埋点 SDK。
 - 资讯与绘本模块会主动去外部站点抓取公开内容，这是唯一的外部请求来源，可以关掉。
+- 朗读声音的设置（声线画像、克隆声音编号、服务令牌）只存本机；只有你主动使用「声音克隆」时，示范录音才会提交给你自己配置的声音服务地址。
 - 口令用 PBKDF2（260k 轮）加盐存储；老版本（120k）的哈希在登录成功后自动升级，用户无感。
 
 ---

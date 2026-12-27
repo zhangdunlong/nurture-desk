@@ -27,6 +27,8 @@ import { BrandSheet } from '../ui/brand-sheet';
 import { brandSummary } from '../lib/brand/core';
 import { themeSummary } from '../lib/theme/core';
 import { useLayout } from '../ui/layout-hook';
+import { useVoiceSettings } from '../ui/voice-store';
+import { voiceSummary } from '../lib/story/speech';
 import { LAYOUT_MODULES, ROLE_TEMPLATES } from '../lib/layout/core';
 import { BabySheet, NameSheet, PasswordSheet, ProfileSheet } from '../ui/edit-sheets';
 import { roleLabel } from '../data/auth';
@@ -83,6 +85,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
   const upd = useAppUpdate();
   const updShell = appShell();
   const layout = useLayout();
+  const voice = useVoiceSettings();
   const hiddenByLayout = LAYOUT_MODULES.filter(function (m) {
     return !m.locked && !m.protected && !layout.show(m.id);
   }).length;
@@ -734,6 +737,26 @@ export function Me({ go }: { go?: (p: string) => void }) {
       </div>
 
       <PreviewCard />
+
+      <div className="section">
+        <SectionHead title="故事朗读" sub="给故事挑个声音：系统朗读 / 离线声线 / 声音克隆" />
+        <div className="card card--flush">
+          <button className="row" type="button" data-voice-open="1" onClick={() => nav('/story/voice')}>
+            <span className="row__icon">
+              <Icon name="volume" size={18} />
+            </span>
+            <span className="row__body">
+              <span className="row__title">朗读声音</span>
+              <span className="row__sub" data-voice-summary="1">
+                {voiceSummary(voice)}
+              </span>
+            </span>
+            <span className="row__trail">
+              <Icon name="chevron" size={16} />
+            </span>
+          </button>
+        </div>
+      </div>
 
       <div className="section">
         <SectionHead title="隐私与存储" />

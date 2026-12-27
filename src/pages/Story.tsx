@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { StoryReadBar, useStoryReader } from '../ui/story-reader';
 import { Disclaimer, SectionHead, STORY_TABS, SubTabs, todayLabel } from '../ui/components';
 import { Icon } from '../ui/icons';
 import {
@@ -1146,9 +1147,13 @@ function useMarkAction(scope: string) {
   return { busy, err, setErr, lastAction, record, scopeStoryIdRef };
 }
 
+const NO_PARAS: string[] = [];
+
 export function StoryDetail({ id, go }: { id: string; go: (path: string) => void }) {
   const { s, pool, scope } = useStoryScope();
   const st = storyById(id);
+  /* 朗读钩子必须在任何提前 return 之前调用；找不到这一篇时喂空数组 */
+  const reader = useStoryReader(st ? st.paras : NO_PARAS, id);
   const ctx = st ? resolveDetail(scope, id, st) : null;
   const toldMap = storyTold();
   const fav = st ? storyFavs().indexOf(st.id) >= 0 : false;
@@ -1469,10 +1474,21 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
         </div>
       ) : null}
 
+      <StoryReadBar
+        reader={reader}
+        onVoice={() => {
+          reader.stop();
+          go('/story/voice');
+        }}
+      />
+
       <div className="st-read">
         {st.paras.map(function (p, i) {
           return (
-            <p className="st-read__p" key={st.id + '-' + i}>
+            <p
+              className={'st-read__p' + (reader.active && reader.current === i ? ' st-read__p--on' : '')}
+              key={st.id + '-' + i}
+            >
               {p}
             </p>
           );
