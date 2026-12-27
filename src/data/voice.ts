@@ -4,8 +4,11 @@
  * 三层能力，按「能不能开箱用」排序：
  *   1. 系统朗读 —— 手机走原生 TextToSpeech（StoryTtsPlugin），桌面/浏览器走 Web Speech；
  *      完全离线，不需要任何配置。
- *   2. 离线声线模仿 —— 录一段示范稿，本机估平均基频（lib/story/speech.ts），
- *      换算出音高系数交给系统 TTS；只改音高，是近似不是克隆。
+ *   2. 离线音色（我的音色 · 本机转换）—— 录一段示范稿，本机估出音色画像
+ *      （平均基频 f0、前两共振峰几何均值、频谱质心，lib/story/timbre.ts）；
+ *      朗读时 Android 先用系统 TTS 把一段话导出为 WAV（StoryTtsPlugin.synthesizeToFile），
+ *      再在本机做音高 / 共振峰 / 明亮度转换后播放；桌面与浏览器拿不到系统语音音频流，
+ *      退化为只按基频调系统 TTS 音高的近似。
  *   3. 声音克隆 —— 把示范录音提交给用户自己配置的声音服务（参考实现见
  *      tools/voice/voice_server.py，CosyVoice2 零样本），之后故事按段合成成这个声音。
  *
@@ -18,10 +21,11 @@ import {
   normalizeServiceUrl,
   sanitizeVoiceSettings,
   type CloneVoiceInfo,
+  type OfflineVoice,
   type VoiceServiceCfg,
   type VoiceSettings,
 } from '../lib/story/speech';
-import { medianF0 } from '../lib/story/speech';
+import { analyzeTimbre, convertWavToProfile, type TimbreProfile } from '../lib/story/timbre';
 
 /* ------------------------------------------------------------------ *
  *  运行环境
@@ -99,6 +103,13 @@ export function resetVoiceCacheForTest(): void {
 
 interface StoryTtsPlugin {
   speak(options: { text: string; rate: number; pitch: number; id: string }): Promise<{ ok?: boolean; id?: string }>;
+  /** 把一段话合成到临时 WAV，base64 回传（本机音色转换用） */
+  synthesizeToFile(options: {
+    text: string;
+    rate: number;
+    pitch: number;
+    id: string;
+  }): Promise<{ audioBase64?: string; mime?: string }>;
   stop(): Promise<void>;
   status(): Promise<{ ready?: boolean; failed?: boolean; lang?: string }>;
   addListener(
@@ -167,6 +178,29 @@ export async function nativeTtsStop(): Promise<void> {
   }
 }
 
+/**
+ * 让系统 TTS 把一段话导出成 WAV（仅 Android）。
+ * 返回 WAV 字节；引擎未就绪 / 不支持 / 被 stop 取消时抛错，调用方据此回落系统朗读。
+ */
+export async function nativeTtsSynthesize(
+  text: string,
+  rate: number,
+  pitch: number,
+  id: string
+): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (voiceShell() !== 'android') throw new Error('当前环境不能导出系统语音');
+  let r: { audioBase64?: string; mime?: string };
+  try {
+    r = await NativeStoryTts.synthesizeToFile({ text: text, rate: rate, pitch: pitch, id: id });
+  } catch (e) {
+    const msg = e && typeof e === 'object' ? String((e as { message?: string }).message || '') : '';
+    throw new Error(msg || '系统朗读引擎导出语音失败');
+  }
+  const b64 = r && typeof r.audioBase64 === 'string' ? r.audioBase64 : '';
+  if (!b64) throw new Error('系统朗读引擎没有导出音频');
+  return { bytes: base64ToBytes(b64), mime: (r && r.mime) || 'audio/wav' };
+}
+
 /* ------------------------------------------------------------------ *
  *  录音：Android 走原生 MediaRecorder（m4a），桌面/浏览器走 getUserMedia
  * ------------------------------------------------------------------ */
@@ -223,11 +257,17 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+/** 音频字节 → Blob URL（调用方用完负责 URL.revokeObjectURL） */
+export function audioUrlFromBytes(bytes: Uint8Array, mime: string): string {
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  const blob = new Blob([copy as unknown as BlobPart], { type: mime || 'audio/wav' });
+  return URL.createObjectURL(blob);
+}
+
 /** base64 音频 → Blob URL（调用方用完负责 URL.revokeObjectURL） */
 export function audioUrlFromBase64(b64: string, mime: string): string {
-  const bytes = base64ToBytes(b64);
-  const blob = new Blob([bytes as unknown as BlobPart], { type: mime || 'audio/wav' });
-  return URL.createObjectURL(blob);
+  return audioUrlFromBytes(base64ToBytes(b64), mime);
 }
 
 function pickMime(): string {
@@ -382,6 +422,8 @@ export async function cancelRecording(): Promise<void> {
 
 export async function analyzeRecording(audio: { base64: string; mime: string }): Promise<{
   f0: number;
+  formant: number;
+  centroid: number;
   seconds: number;
 }> {
   const bytes = base64ToBytes(audio.base64);
@@ -423,8 +465,8 @@ export async function analyzeRecording(audio: { base64: string; mime: string }):
       throw new Error('这段录音解不开（格式不支持），请重录或换一个音频文件');
     });
     const data = buf.getChannelData(0);
-    const f0 = medianF0(data, buf.sampleRate);
-    return { f0: f0, seconds: Math.round(buf.duration * 10) / 10 };
+    const p = analyzeTimbre(data, buf.sampleRate);
+    return { f0: p.f0, formant: p.formant, centroid: p.centroid, seconds: Math.round(buf.duration * 10) / 10 };
   } finally {
     try {
       ctx.close();
@@ -445,11 +487,21 @@ export async function readAudioFile(file: File): Promise<RecordedAudio> {
 }
 
 /* ------------------------------------------------------------------ *
- *  离线声线训练：录音 → 估基频 → 存画像
+ *  离线音色训练：录音 → 估音色画像（基频 / 共振峰 / 质心）→ 存本机
  * ------------------------------------------------------------------ */
 
-export type OfflineTrainResult = { f0: number; pitch: number; at: string };
+export type OfflineTrainResult = {
+  f0: number;
+  pitch: number;
+  formant: number;
+  centroid: number;
+  at: string;
+};
 
+/**
+ * 离线音色训练：示范录音 → 音色画像（基频 / 共振峰 / 质心）→ 存本机。
+ * 只存统计量，不存原始录音；基频估不出来直接报错，共振峰 / 质心估不出来记 0（转换时跳过该项）。
+ */
 export async function trainOfflineFromAudio(audio: RecordedAudio): Promise<OfflineTrainResult> {
   const r = await analyzeRecording(audio);
   if (r.seconds > 0 && r.seconds < 2) throw new Error('录音太短了，请把示范稿读完（大约 15 秒）');
@@ -457,10 +509,41 @@ export async function trainOfflineFromAudio(audio: RecordedAudio): Promise<Offli
   const s = setVoiceSettings(function (cur) {
     return {
       ...cur,
-      offline: { f0: r.f0, pitch: 0, at: new Date().toISOString() },
+      offline: {
+        f0: r.f0,
+        pitch: 0,
+        formant: r.formant,
+        centroid: r.centroid,
+        at: new Date().toISOString(),
+      },
     };
   });
-  return { f0: r.f0, pitch: s.offline ? s.offline.pitch : 1, at: s.offline ? s.offline.at : '' };
+  const o: OfflineVoice | null = s.offline;
+  return {
+    f0: r.f0,
+    pitch: o ? o.pitch : 1,
+    formant: o ? o.formant : 0,
+    centroid: o ? o.centroid : 0,
+    at: o ? o.at : '',
+  };
+}
+
+/** 离线画像 → 转换目标（缺项按 0 传给 DSP，自动跳过估不出来的部分） */
+export function timbreTarget(offline: OfflineVoice): TimbreProfile {
+  return { f0: offline.f0, formant: offline.formant || 0, centroid: offline.centroid || 0 };
+}
+
+/**
+ * 系统 TTS 导出的 WAV → 按离线画像转换后的 WAV（Android 本机音色转换）。
+ * 源是系统朗读原声，目标取用户画像；任一画像项缺失时只转估得出来的部分。
+ */
+export function convertSystemSpeech(
+  wavBytes: Uint8Array,
+  offline: OfflineVoice,
+  speed: number = 1
+): { wav: Uint8Array; factors: ReturnType<typeof convertWavToProfile>['factors'] } {
+  const r = convertWavToProfile(wavBytes, timbreTarget(offline), speed);
+  return { wav: r.wav, factors: r.factors };
 }
 
 export function clearOfflineVoice(): void {

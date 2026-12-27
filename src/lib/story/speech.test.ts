@@ -123,23 +123,45 @@ describe('声音设置', () => {
     const raw = {
       mode: 'timbre',
       rate: 1.2,
-      offline: { f0: 150, pitch: 9, at: '2026-12-27T00:00:00Z' },
+      offline: { f0: 150, pitch: 9, formant: 920, centroid: 1750, at: '2026-12-27T00:00:00Z' },
       service: { url: 'http://192.168.3.70:8765/', token: ' tok ' },
       clone: { voiceId: 'v1', voiceName: '妈妈的声音', at: '2026-12-27T00:00:00Z' },
     };
     const s = sanitizeVoiceSettings(raw);
     expect(s.mode).toBe('timbre');
     expect(s.rate).toBe(1.2);
-    expect(s.offline).toEqual({ f0: 150, pitch: pitchFromF0(150), at: '2026-12-27T00:00:00Z' });
+    expect(s.offline).toEqual({
+      f0: 150,
+      pitch: pitchFromF0(150),
+      formant: 920,
+      centroid: 1750,
+      at: '2026-12-27T00:00:00Z',
+    });
     expect(s.service).toEqual({ url: 'http://192.168.3.70:8765', token: 'tok' });
     expect(s.clone && s.clone.voiceId).toBe('v1');
+  });
+
+  it('越界的共振峰 / 质心当没估出来（记 0），基频合法就保留画像', function () {
+    const s = sanitizeVoiceSettings({
+      mode: 'timbre',
+      rate: 1,
+      offline: { f0: 160, pitch: 1, formant: 60, centroid: 99999, at: 'x' },
+    });
+    expect(s.offline).toEqual({ f0: 160, pitch: pitchFromF0(160), formant: 0, centroid: 0, at: 'x' });
+    const p = sanitizeVoiceSettings({
+      mode: 'timbre',
+      rate: 1,
+      offline: { f0: 160, formant: 880, centroid: 1500 },
+    });
+    expect(p.offline && p.offline.formant).toBe(880);
+    expect(p.offline && p.offline.centroid).toBe(1500);
   });
 
   it('不认识的倍速、越界的基频、空服务地址都被丢掉', function () {
     const s = sanitizeVoiceSettings({
       mode: 'clone',
       rate: 2.5,
-      offline: { f0: 20, pitch: 1, at: '' },
+      offline: { f0: 20, pitch: 1, formant: 900, centroid: 1800, at: '' },
       service: { url: 'not a url', token: 'x' },
       clone: { voiceId: '  ', voiceName: 'x' },
     });
@@ -158,10 +180,10 @@ describe('声音设置', () => {
     const withOffline: VoiceSettings = {
       ...DEFAULT_VOICE_SETTINGS,
       mode: 'timbre',
-      offline: { f0: 160, pitch: pitchFromF0(160), at: '' },
+      offline: { f0: 160, pitch: pitchFromF0(160), formant: 0, centroid: 0, at: '' },
     };
     expect(effectiveVoiceMode(withOffline)).toBe('timbre');
-    expect(modeLabel(withOffline)).toBe('我的声线 · 离线模仿');
+    expect(modeLabel(withOffline)).toBe('我的音色 · 本机转换');
 
     const cloneNoService: VoiceSettings = {
       ...DEFAULT_VOICE_SETTINGS,

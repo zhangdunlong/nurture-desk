@@ -3,7 +3,9 @@
  *
  * 三块自上而下对应三种能力：
  *   1. 系统朗读 —— 什么都不用配；
- *   2. 离线声线 —— 读一遍示范稿（或选一个音频文件），本机估平均基频 → 音高系数；
+ *   2. 我的音色（本机转换）—— 读一遍示范稿（或选一个音频文件），本机估音色画像
+ *      （平均基频、前两共振峰几何均值、频谱质心）；Android 上朗读时先让系统 TTS
+ *      导出 WAV，再按画像改音高 / 共振峰 / 明亮度后播放；网页与桌面退化为只调音高；
  *   3. 声音克隆 —— 填自建服务地址与令牌，提交同一份示范稿登记后按段合成。
  *
  * 录音与声音画像只在本机；克隆录音只发给用户自己填写的服务地址。
@@ -22,7 +24,8 @@ import {
 } from '../lib/story/speech';
 import {
   CLONE_PREVIEW_TEXT,
-  audioUrlFromBase64,
+  audioUrlFromBytes,
+  base64ToBytes,
   cancelRecording,
   clearCloneVoice,
   clearOfflineVoice,
@@ -31,8 +34,10 @@ import {
   cloneHealth,
   cloneList,
   cloneSynthesize,
+  convertSystemSpeech,
   nativeTtsSpeak,
   nativeTtsStop,
+  nativeTtsSynthesize,
   onNativeTtsProgress,
   readAudioFile,
   recorderSupported,
@@ -43,6 +48,7 @@ import {
   voiceShell,
   type RecordedAudio,
 } from '../data/voice';
+import type { OfflineVoice } from '../lib/story/speech';
 
 function errText(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) {
@@ -57,8 +63,8 @@ const MODE_OPTIONS: Array<{ id: VoiceMode; title: string; sub: string }> = [
   { id: 'system', title: '系统朗读', sub: '手机 / 电脑自带的中文语音，开箱即用，完全离线' },
   {
     id: 'timbre',
-    title: '我的声线 · 离线模仿',
-    sub: '读一段示范稿，估算你的平均音高，把系统朗读调到接近你的音高；只改音高，不是克隆',
+    title: '我的音色 · 本机转换',
+    sub: '读一段示范稿，本机估出你的音色画像（基频 · 共振峰 · 明亮度）；Android 上把系统朗读导出后在本机改造成接近你的音色，网页 / 桌面只调音高',
   },
   {
     id: 'clone',
@@ -69,7 +75,10 @@ const MODE_OPTIONS: Array<{ id: VoiceMode; title: string; sub: string }> = [
 
 const VOICE_STEPS: Array<{ t: string; s: string }> = [
   { t: '读一遍示范稿', s: '照下面的稿子用平时讲故事的语调读完，大约 15 秒；在安静的地方、靠近麦克风。' },
-  { t: '本机估算音高', s: '系统朗读只开放语速和音高两个旋钮，所以离线层做的是「把音高调到接近你」，不声称克隆。' },
+  {
+    t: '本机估算音色画像',
+    s: '只在本机分析平均基频、前两个共振峰的几何均值（声道尺度）与频谱质心（明亮度），不保存录音；Android 上朗读时先导出系统语音，再按画像改音高、共振峰与明亮度后播放。',
+  },
   { t: '故事里听效果', s: '打开任一篇故事点「听故事」；想换声音随时回这一页，或者点故事页朗读条上的声音名字。' },
 ];
 
@@ -225,9 +234,9 @@ function usePreviewer() {
     });
   }
 
-  function playBase64(b64: string, mime: string): Promise<void> {
+  function playBytes(bytes: Uint8Array, mime: string): Promise<void> {
     return new Promise(function (resolve, reject) {
-      const url = audioUrlFromBase64(b64, mime);
+      const url = audioUrlFromBytes(bytes, mime);
       urlRef.current = url;
       const a = new Audio(url);
       audioRef.current = a;
@@ -294,11 +303,30 @@ function usePreviewer() {
     void run(kind, async function (alive) {
       const clip = await load();
       if (!alive()) return;
-      await playBase64(clip.base64, clip.mime);
+      await playBytes(base64ToBytes(clip.base64), clip.mime);
     });
   }
 
-  return { busy: busy, last: last, err: err, stop: stop, previewSystem: previewSystem, previewAudio: previewAudio };
+  /** 试听「我的音色」：系统 TTS 导出示范稿 → 本机按画像转换 → 播放转换结果（仅 Android） */
+  function previewConverted(off: OfflineVoice): void {
+    void run('offline', async function (alive) {
+      const synth = await nativeTtsSynthesize(CALIBRATION_TEXT, 1, 1, 'pv' + Date.now());
+      if (!alive()) return;
+      const conv = convertSystemSpeech(synth.bytes, off);
+      if (!alive()) return;
+      await playBytes(conv.wav, 'audio/wav');
+    });
+  }
+
+  return {
+    busy: busy,
+    last: last,
+    err: err,
+    stop: stop,
+    previewSystem: previewSystem,
+    previewAudio: previewAudio,
+    previewConverted: previewConverted,
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -491,7 +519,7 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
 
   function chooseMode(m: VoiceMode): void {
     if (m === 'timbre' && !settings.offline) {
-      setOffMsg({ ok: false, text: '还没有录过示范稿：先在下面完成「离线声线训练」，再切到这一档' });
+      setOffMsg({ ok: false, text: '还没有录过示范稿：先在下面完成「离线音色训练」，再切到这一档' });
       return;
     }
     if (m === 'clone' && (!settings.service || !settings.clone)) {
@@ -511,14 +539,18 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
     setOffMsg(null);
     const r = await trainOfflineFromAudio(audio);
     setVoiceSettings({ mode: 'timbre' });
+    let profile = '平均音高约 ' + r.f0 + ' Hz（音高系数 ' + r.pitch.toFixed(2) + '×）';
+    if (r.formant) profile += '，共振峰约 ' + r.formant + ' Hz';
+    if (r.centroid) profile += '，明亮度约 ' + r.centroid + ' Hz';
     setOffMsg({
       ok: true,
       text:
-        '已记住你的声线：平均音高约 ' +
-        r.f0 +
-        ' Hz，系统朗读的音高会调到 ' +
-        r.pitch.toFixed(2) +
-        '×。现在已经切到「我的声线 · 离线模仿」，打开任一篇故事点「听故事」就能听。',
+        '已记住你的音色：' +
+        profile +
+        '。已切到「我的音色 · 本机转换」，打开任一篇故事点「听故事」就能听' +
+        (voiceShell() === 'android'
+          ? '：系统朗读先导出每段语音，再在本机按你的音色画像转换后播放。'
+          : '；当前环境拿不到系统语音的音频流，只按基频调音高。'),
     });
   }
 
@@ -586,7 +618,17 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
     }
     const off = settings.offline;
     if (!off) return;
-    previewer.previewSystem('offline', CALIBRATION_TEXT, 1, off.pitch);
+    if (voiceShell() === 'android') previewer.previewConverted(off);
+    else previewer.previewSystem('offline', CALIBRATION_TEXT, 1, off.pitch);
+  }
+
+  /** 原声对比：用系统默认声线（音高 1×）念同一段示范稿，和「我的音色」对照听 */
+  function previewCompare(): void {
+    if (previewer.busy === 'offline') {
+      previewer.stop();
+      return;
+    }
+    previewer.previewSystem('offline', CALIBRATION_TEXT, 1, 1);
   }
 
   function previewClone(): void {
@@ -664,7 +706,7 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
             let note = '';
             if (m.id === 'timbre') {
               state = settings.offline ? '已训练 ' + settings.offline.f0 + ' Hz' : '未训练';
-              note = settings.offline ? '' : '先完成下面的声线训练';
+              note = settings.offline ? '' : '先完成下面的音色训练';
             } else if (m.id === 'clone') {
               state = settings.clone ? '已登记：' + settings.clone.voiceName : '未登记';
               note = settings.clone ? '' : '先连服务并登记录音';
@@ -699,14 +741,14 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
         <div className="note st-voice-note">
           <Icon name="info" />
           <span>
-            「系统朗读」和「我的声线」只在本机出声，不需要联网；「声音克隆」需要你家里有一台跑着声音服务的设备（参考服务见项目里的
+            「系统朗读」和「我的音色」只在本机出声，不需要联网（「我的音色」在 Android 上是系统朗读导出后本机转换；网页与桌面只调音高）；「声音克隆」需要你家里有一台跑着声音服务的设备（参考服务见项目里的
             tools/voice）。
           </span>
         </div>
       </div>
 
       <div className="section" id="offline">
-        <SectionHead title="离线声线训练" sub="只改音高，不改音色 · 录音和估算都在本机" />
+        <SectionHead title="离线音色训练" sub="训练音色画像（基频 · 共振峰 · 明亮度）→ 系统朗读导出后本机转换 · 都在本机" />
         <div className="st-panel" data-offline-panel="1">
           <div className="st-voice-script" data-voice-script="1">
             <span className="st-voice-script__cap">示范稿（约 70 字 · 读完大约 15 秒）</span>
@@ -714,14 +756,21 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
           </div>
 
           {settings.offline ? (
-            <div className="st-voice-state" data-offline-state="1" data-offline-f0={settings.offline.f0}>
+            <div
+              className="st-voice-state"
+              data-offline-state="1"
+              data-offline-f0={settings.offline.f0}
+              data-offline-formant={settings.offline.formant}
+              data-offline-centroid={settings.offline.centroid}
+            >
               <div className="st-voice-state__row">
                 <span className="st-voice-state__main">平均音高约 {settings.offline.f0} Hz</span>
                 <span className="st-voice-state__badge">音高系数 {settings.offline.pitch.toFixed(2)}×</span>
               </div>
-              <div className="st-voice-state__sub">
-                训练于 {settings.offline.at ? settings.offline.at.slice(0, 10) : '本机'} ·{' '}
-                {pitchHint(settings.offline.pitch)}
+              <div className="st-voice-state__sub" data-offline-profile="1">
+                共振峰约 {settings.offline.formant ? settings.offline.formant + ' Hz' : '未估出'} · 明亮度约{' '}
+                {settings.offline.centroid ? settings.offline.centroid + ' Hz' : '未估出'} · 训练于{' '}
+                {settings.offline.at ? settings.offline.at.slice(0, 10) : '本机'} · {pitchHint(settings.offline.pitch)}
               </div>
               <div className="st-voice-state__acts">
                 <button
@@ -732,7 +781,17 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
                   onClick={previewOffline}
                 >
                   <Icon name={previewer.busy === 'offline' ? 'stop' : 'play'} size={14} />
-                  <span>{previewer.busy === 'offline' ? '停止试听' : '试听我的声线'}</span>
+                  <span>{previewer.busy === 'offline' ? '停止试听' : voiceShell() === 'android' ? '试听我的音色' : '试听（音高近似）'}</span>
+                </button>
+                <button
+                  className="btn st-voice-act"
+                  type="button"
+                  data-offline-compare="1"
+                  disabled={previewer.busy === 'offline' || previewer.busy === 'clone'}
+                  onClick={previewCompare}
+                >
+                  <Icon name="volume" size={14} />
+                  <span>听原声对比</span>
                 </button>
                 <button
                   className="btn st-voice-act"
@@ -742,7 +801,7 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
                   onClick={() => {
                     previewer.stop();
                     clearOfflineVoice();
-                    setOffMsg({ ok: true, text: '已清除离线声线，朗读回到系统默认声音' });
+                    setOffMsg({ ok: true, text: '已清除离线音色，朗读回到系统默认声音' });
                   }}
                 >
                   清除
@@ -779,7 +838,7 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
                 type="button"
                 onClick={() => {
                   setVoiceSettings({ mode: 'timbre' });
-                  setOffMsg({ ok: true, text: '已切到「我的声线 · 离线模仿」' });
+                  setOffMsg({ ok: true, text: '已切到「我的音色 · 本机转换」' });
                 }}
                 data-offline-use="1"
               >
@@ -963,7 +1022,7 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
         <div className="note st-voice-note" data-voice-privacy="1">
           <Icon name="shield" />
           <span>
-            声音属于生物特征：示范录音、声线画像、克隆声音编号和访问令牌只存在这台设备的本机设置里，不随家庭账号同步，也不会发到本站服务器。离线声线分析和系统朗读完全在本机完成；只有你主动使用「声音克隆」时，录音才会发给你自己填写的声音服务地址。请只用于自己家人的故事朗读。
+            声音属于生物特征：示范录音、音色画像、克隆声音编号和访问令牌只存在这台设备的本机设置里，不随家庭账号同步，也不会发到本站服务器。离线音色分析、系统朗读和本机音色转换完全在本机完成（只保存基频 / 共振峰 / 明亮度三个统计量，不保存示范录音）；只有你主动使用「声音克隆」时，录音才会发给你自己填写的声音服务地址。请只用于自己家人的故事朗读。
           </span>
         </div>
       </div>

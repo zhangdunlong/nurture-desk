@@ -231,22 +231,30 @@ Android 与桌面安装包内置了版本检查（网页版不需要，跟随站
 | 档位 | 做什么 | 依赖 | 局限 |
 |---|---|---|---|
 | 系统朗读 | 手机走 Android 原生 `TextToSpeech`（`StoryTtsPlugin`），桌面/网页走 Web Speech | 无 | 音色听系统；手机需系统里启用中文 TTS 引擎 |
-| 我的声线 · 离线模仿 | 读一遍示范稿（或选音频文件），本机估算平均基频 → 换算成音高系数交给系统朗读 | 无 | **只改音高**，不改音色，不是克隆 |
+| 我的音色 · 本机转换 | 读一遍示范稿（或选音频文件），本机估音色画像（平均基频、前两个共振峰几何均值、频谱质心）→ Android 上系统朗读逐段导出 WAV，再由本机 DSP 改音高 / 共振峰 / 明亮度 / 语速后播放；网页与桌面只调音高近似 | 无 | 只改统计特征、不是克隆；网页/桌面不改音色 |
 | 我的声音 · 声音克隆 | 把示范录音提交给你自己配置的声音服务登记，故事按段合成并提前预取下一段 | 自建服务（`tools/voice/`） | 需要自己搭服务；第一段要等合成 |
 
+- **「我的音色」为什么要本机 DSP 再改一遍**：实测部分机型的系统 TTS 导出（如 ColorOS / 讯飞引擎）**不认 rate / pitch 参数**，
+  还按文本缓存同一段音频（同一文本换参数字节数完全一样）。所以导出固定 `rate=1, pitch=1`：音高由转换按「画像 f0 ÷ 导出实测 f0」改，
+  语速也交给本机 DSP 做 WSOLA 时间伸缩（只改时长、音高与共振峰不动），避免两处叠加。
 - **纯函数与数据层**：`src/lib/story/speech.ts`（基频估计算法、音高映射、设置收敛；单测 `speech.test.ts`）、
+  `src/lib/story/timbre.ts`（音色画像估计：自相关基频、真包络共振峰、频谱质心；转换：WSOLA+重采样改音高、
+  包络变形改共振峰、800Hz 搁架改明亮度、WSOLA 改语速；单测 `timbre.test.ts`）、
   `src/data/voice.ts`（原生插件桥、录音、克隆服务调用）、`src/ui/story-reader.tsx`（`useStoryReader` 与 `StoryReadBar`）、
   `src/pages/StoryVoice.tsx`（声音训练页）。设置只存本机 `localStorage['nd_voice_v1']`，**不随家庭账号同步**。
-- **Android 原生**：`StoryTtsPlugin.java`（系统 TTS，逐段完成回调）、`VoiceRecorderPlugin.java`（`MediaRecorder` 录
-  m4a/AAC 16k，录完读成 base64 即删临时文件）。Manifest 需要 `RECORD_AUDIO` 权限与 Android 11+ 的 `TTS_SERVICE` 包可见性声明。
+- **Android 原生**：`StoryTtsPlugin.java`（系统 TTS `speak` / `synthesizeToFile` 逐段完成回调）、`VoiceRecorderPlugin.java`
+  （`MediaRecorder` 录 m4a/AAC 16k，录完读成 base64 即删临时文件）。Manifest 需要 `RECORD_AUDIO` 权限与 Android 11+ 的
+  `TTS_SERVICE` 包可见性声明。
 - **声音克隆服务**：仓库自带单文件参考实现 `tools/voice/voice_server.py`（默认 `mock` 引擎可先验证整条链路，
   `--engine cosyvoice2` 接 CosyVoice2 零样本），协议是 `/health`、`POST /voices`、`POST /tts`、`DELETE /voices/<id>`，
   Bearer 令牌保护。细节、启动命令与 CosyVoice2 准备见 `tools/voice/README.md`。
 - **网络限制**：网页版部署在 HTTPS 时，站点 CSP 的 `connect-src` 只放行 `'self' https:`，浏览器会拦下对局域网
   `http://` 克隆服务的请求；安卓 App（从 APK 加载，不受该 CSP 约束）与桌面端不受影响，或给服务套 HTTPS 反代。
-- **隐私**：录音、声线画像、克隆声音编号与访问令牌只在本机；离线分析完全本地完成，只有用户主动使用声音克隆时，
+- **隐私**：录音、音色画像、克隆声音编号与访问令牌只在本机；离线分析与本机音色转换完全本地完成，只有用户主动使用声音克隆时，
   录音才会发到用户自己填写的服务地址。
 
+回归：`npx vitest run src/lib/story/timbre.test.ts`（画像估计与转换链）；`node scripts/voice-check.mjs`（页面级，需先
+`npm run preview`，覆盖三档声音切换、训练、试听、0.8× 语速下导出仍固定 rate=1/pitch=1 等 64 项）。
 声音服务的协议自测：`python tools/voice/test_voice_server.py`（只用标准库）。
 
 ---

@@ -5,18 +5,20 @@
  * 覆盖：
  *   1. 故事详情朗读条：听故事 / 系统朗读 / 四档语速、改倍速写进本机设置
  *   2. 声音训练页三档声音与前置条件提示；录音前先填服务地址的锁定
- *   3. 离线声线：上传 220Hz 合成 wav → 本机估基频 → 自动切「我的声线」→ 详情页读到新声音
+ *   3. 离线音色：上传 220Hz 元音示范 wav → 本机估音色画像（基频 / 共振峰 / 明亮度）→ 自动切「我的音色 · 本机转换」→ 详情页读到新声音
  *   4. 声音克隆：错令牌报错、对令牌连上 mock 参考服务、上传示范音频登记、
  *      成功切「我的声音 / 测试妈妈声音」、服务侧确实登记了 1 个声音
  *   5. 克隆试听（合成 wav → 播放结束）、详情页克隆朗读第一段并停止
- *   6. 移除克隆声音（服务侧同步删除）、清除离线声线、回到系统朗读
+ *   6. 移除克隆声音（服务侧同步删除）、清除离线音色、回到系统朗读
  *   7. 「我的」页入口与摘要、返回按钮、手机无横向溢出、正文 ≥ 12.5px、主按钮热区
+ *   8. 模拟 Android：训练页「试听我的音色」走导出→转换→播放；详情页「我的音色」逐段导出转换播放、
+ *      预取下一段、暂停/继续不重导、导出失败回落系统朗读
  *
  * 依赖：已 npm run build 并起 npm run preview（127.0.0.1:5199）；python 可执行 mock 声音服务。
  * 用法：node scripts/voice-check.mjs
  */
 import puppeteer from 'puppeteer-core';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,15 +33,45 @@ const BASE = 'http://127.0.0.1:5199/';
 const VPORT = 18031;
 const VTOKEN = 'voice-check-token';
 const WAV = TMP + 'voice-probe-220hz.wav';
+const EXPORT_WAV = TMP + 'voice-probe-export.wav';
 const VDATA = TMP + 'voice-check-data';
 
-function writeSineWav(file, freq, seconds, rate) {
+/**
+ * 合成「元音」示范音：等间隔谐波 + 2 极点共振峰包络加权 + 声门倾斜（与 timbre.test.ts 的 vowel() 同式）。
+ * 纯正弦测不出共振峰 / 明亮度，换成元音才能验证画像三项都估得出来。
+ */
+function writeVowelWav(file, f0, formants, seconds, rate) {
   const n = Math.floor(rate * seconds);
-  const data = Buffer.alloc(n * 2);
-  for (let i = 0; i < n; i++) {
-    const v = Math.round(Math.sin((2 * Math.PI * freq * i) / rate) * 0.35 * 32767);
-    data.writeInt16LE(v, i * 2);
+  const gains = [1, 0.75, 0.5];
+  const bw = 130;
+  const K = Math.min(50, Math.floor(5200 / f0));
+  const amps = [];
+  for (let k = 1; k <= K; k++) {
+    const f = k * f0;
+    let a = 0;
+    for (let j = 0; j < formants.length; j++) {
+      const F = formants[j];
+      a += gains[j] * ((F * F) / Math.sqrt((F * F - f * f) * (F * F - f * f) + f * bw * f * bw));
+    }
+    amps.push((a * (f * f) / (f * f + 8100)) / Math.pow(f / f0, 0.55));
   }
+  let maxA = 0;
+  for (let k = 0; k < amps.length; k++) maxA = Math.max(maxA, amps[k]);
+  const w = (2 * Math.PI) / rate;
+  const fade = Math.min(Math.floor(n / 2), Math.round(rate * 0.03));
+  const samples = new Float64Array(n);
+  let peak = 1e-9;
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let k = 1; k <= K; k++) s += (amps[k - 1] / maxA) * Math.sin(w * k * f0 * i);
+    const env = Math.min(1, i / fade, (n - 1 - i) / fade);
+    samples[i] = env * s;
+    if (Math.abs(samples[i]) > peak) peak = Math.abs(samples[i]);
+  }
+  /* 峰值归一到 0.3，避免 16bit 编码削波 */
+  const norm = 0.3 / peak;
+  const data = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(samples[i] * norm * 32767), i * 2);
   const h = Buffer.alloc(44);
   h.write('RIFF', 0);
   h.writeUInt32LE(36 + data.length, 4);
@@ -57,7 +89,10 @@ function writeSineWav(file, freq, seconds, rate) {
   writeFileSync(file, Buffer.concat([h, data]));
 }
 
-writeSineWav(WAV, 220, 4, 16000);
+/* 训练用示范音：f0=220，共振峰 550 / 1400 / 2500（前两峰几何均值 ≈ 877Hz） */
+writeVowelWav(WAV, 220, [550, 1400, 2500], 4, 16000);
+/* 模拟系统朗读导出的语音：f0=200，共振峰 420 / 1150 / 2400（与示范音不同，转换系数不全为 1） */
+writeVowelWav(EXPORT_WAV, 200, [420, 1150, 2400], 1.2, 16000);
 rmSync(VDATA, { recursive: true, force: true });
 
 const sleep = function (n) {
@@ -196,6 +231,126 @@ async function uploadTo(p, sel, file) {
   return true;
 }
 
+/**
+ * 页面脚本执行前注入最小可用的 Capacitor Android 桥（模拟手机壳）：
+ *   - window.androidBridge 让 @capacitor/core 判成 android 平台（isMobileShell() → true）
+ *   - PluginHeaders 声明 StoryTts / VoiceRecorder 方法，registerPlugin 的方法才会走 cap.nativePromise
+ *   - synthesizeToFile 回一段合法 WAV（base64）；speak 只登记调用，由测试调 __tts.finishSpeak() 发完成事件
+ *   - nd_mobile_server 指向本页来源：手机壳里 api 走自建地址，模拟时不要打到真实线路表
+ */
+function installAndroidShell(cfg) {
+  var listeners = {};
+  var cbSeq = 0;
+  var state = { synth: [], speak: [], stopped: 0, failSynth: false, listenerBound: 0 };
+  window.__tts = state;
+  try {
+    window.localStorage.setItem('nd_mobile_server', window.location.origin);
+  } catch (e) {
+    // 忽略
+  }
+  function progress(id, status) {
+    var list = listeners.progress || [];
+    for (var i = 0; i < list.length; i++) {
+      try {
+        list[i]({ id: id, status: status });
+      } catch (e) {
+        // 忽略
+      }
+    }
+  }
+  state.finishSpeak = function () {
+    var c = state.speak[state.speak.length - 1];
+    if (!c) return '';
+    progress(c.id, 'done');
+    return c.text;
+  };
+  window.Capacitor = {
+    PluginHeaders: [
+      {
+        name: 'StoryTts',
+        methods: [
+          { name: 'speak', rtype: 'promise' },
+          { name: 'synthesizeToFile', rtype: 'promise' },
+          { name: 'stop', rtype: 'promise' },
+          { name: 'status', rtype: 'promise' },
+          /* 真机上 add/removeListener 的 rtype 是 none（走 nativeCallback），不是 promise */
+          { name: 'addListener', rtype: 'none' },
+          { name: 'removeListener', rtype: 'none' },
+        ],
+      },
+      {
+        name: 'VoiceRecorder',
+        methods: [
+          { name: 'start', rtype: 'promise' },
+          { name: 'stop', rtype: 'promise' },
+          { name: 'cancel', rtype: 'promise' },
+        ],
+      },
+    ],
+    Plugins: {},
+    nativeCallback: function (pluginId, methodName, options, cb) {
+      options = options || {};
+      if (methodName === 'addListener') {
+        var ev = options.eventName || 'progress';
+        listeners[ev] = listeners[ev] || [];
+        listeners[ev].push(cb);
+        state.listenerBound++;
+        return 'cb-' + (++cbSeq);
+      }
+      if (methodName === 'removeListener') {
+        var arr = listeners[options.eventName || 'progress'] || [];
+        var at = arr.indexOf(cb);
+        if (at >= 0) arr.splice(at, 1);
+        return null;
+      }
+      return null;
+    },
+    nativePromise: function (pluginId, methodName, options) {
+      options = options || {};
+      return new Promise(function (resolve, reject) {
+        if (pluginId === 'StoryTts' && methodName === 'synthesizeToFile') {
+          state.synth.push({ text: String(options.text || ''), rate: options.rate, pitch: options.pitch, id: options.id });
+          if (state.failSynth) {
+            setTimeout(function () {
+              reject('系统朗读引擎导出出错：模拟失败');
+            }, 20);
+            return;
+          }
+          setTimeout(function () {
+            resolve({ audioBase64: cfg.wavB64, mime: 'audio/wav' });
+          }, 20);
+          return;
+        }
+        if (pluginId === 'StoryTts' && methodName === 'speak') {
+          state.speak.push({ text: String(options.text || ''), rate: options.rate, pitch: options.pitch, id: options.id });
+          resolve({ ok: true, id: options.id });
+          return;
+        }
+        if (pluginId === 'StoryTts' && methodName === 'stop') {
+          state.stopped++;
+          resolve();
+          return;
+        }
+        if (pluginId === 'StoryTts' && methodName === 'status') {
+          resolve({ ready: true, lang: 'zh-CN' });
+          return;
+        }
+        if (pluginId === 'VoiceRecorder' && methodName === 'start') {
+          resolve({ started: true });
+          return;
+        }
+        if (pluginId === 'VoiceRecorder' && methodName === 'cancel') {
+          resolve();
+          return;
+        }
+        reject('模拟桥没有实现 ' + pluginId + '.' + methodName);
+      });
+    },
+    fromNative: function () {},
+  };
+  window.androidBridge = { postMessage: function () {} };
+}
+
 const browser = await puppeteer.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,
@@ -311,7 +466,7 @@ try {
       now: (document.querySelector('[data-voice-now]') || {}).getAttribute('data-voice-mode'),
     };
   });
-  check('没训练时选「我的声线」被提示拦下且不改当前声音', noOff.ok === '0' && noOff.text.indexOf('还没有录过示范稿') >= 0 && noOff.now === 'system', JSON.stringify(noOff));
+  check('没训练时选「我的音色」被提示拦下且不改当前声音', noOff.ok === '0' && noOff.text.indexOf('还没有录过示范稿') >= 0 && noOff.now === 'system', JSON.stringify(noOff));
 
   await clickSel(page, '[data-voice-mode-pick="clone"]');
   await sleep(160);
@@ -325,7 +480,7 @@ try {
   });
   check('没登记时选「声音克隆」被提示拦下且不改当前声音', noClone.ok === '0' && noClone.text.indexOf('还没有登记克隆声音') >= 0 && noClone.now === 'system', JSON.stringify(noClone));
 
-  /* ---------- 3. 离线声线训练（上传 220Hz wav） ---------- */
+  /* ---------- 3. 离线音色训练（上传 220Hz 元音示范 wav） ---------- */
   const upOff = await uploadTo(page, '#offline [data-rec-input]', WAV);
   check('离线训练：选音频文件入口可用', upOff);
   const offState = await waitFor(
@@ -338,8 +493,15 @@ try {
         if (!msg && err) return { failed: String(err.textContent || '') };
         // 画像先写进设置（状态块先出现），成功提示随后一起渲染：等提示出来再取整套快照
         if (!msg) return null;
+        const pv = document.querySelector('[data-offline-preview]');
+        const cmp = document.querySelector('[data-offline-compare]');
         return {
           f0: Number(st.getAttribute('data-offline-f0')),
+          formant: Number(st.getAttribute('data-offline-formant')),
+          centroid: Number(st.getAttribute('data-offline-centroid')),
+          profile: String((st.querySelector('[data-offline-profile]') || {}).textContent || ''),
+          preview: pv ? String(pv.innerText || '').trim() : '',
+          compare: cmp ? String(cmp.innerText || '').trim() : '',
           stateText: String(st.innerText || ''),
           nowMode: (document.querySelector('[data-voice-now]') || {}).getAttribute('data-voice-mode'),
           nowText: String((document.querySelector('[data-voice-now]') || {}).innerText || ''),
@@ -354,28 +516,50 @@ try {
     100
   );
   check(
-    '离线声线训练：220Hz 示范音频被估到 205–235Hz',
+    '离线音色训练：220Hz 元音示范被估到 205–235Hz',
     !!offState && !offState.failed && offState.f0 >= 205 && offState.f0 <= 235,
     JSON.stringify(offState ? { f0: offState.f0, failed: offState.failed } : null)
   );
   check(
-    '训练成功后自动切「我的声线」、显示音高系数并写进本机设置',
+    '离线音色训练：同一段示范估出共振峰（≈550×1400 几何均值）与明亮度',
+    !!offState &&
+      !offState.failed &&
+      offState.formant >= 620 &&
+      offState.formant <= 1080 &&
+      offState.centroid >= 400 &&
+      offState.centroid <= 3200,
+    JSON.stringify(offState ? { formant: offState.formant, centroid: offState.centroid } : null)
+  );
+  check(
+    '训练成功后自动切「我的音色 · 本机转换」、显示音高系数与画像并写进本机设置',
     !!offState &&
       !offState.failed &&
       offState.nowMode === 'timbre' &&
+      offState.nowText.indexOf('我的音色 · 本机转换') >= 0 &&
       offState.timbreOn === 'true' &&
       /音高系数 1\.\d+×/.test(offState.stateText) &&
+      offState.profile.indexOf('共振峰约 ' + offState.formant + ' Hz') >= 0 &&
+      offState.profile.indexOf('明亮度约 ' + offState.centroid + ' Hz') >= 0 &&
       offState.msgOk === '1' &&
+      offState.msg.indexOf(String(offState.formant) + ' Hz') >= 0 &&
+      offState.msg.indexOf(String(offState.centroid) + ' Hz') >= 0 &&
       offState.store &&
       offState.store.mode === 'timbre' &&
       offState.store.offline &&
       Math.abs(offState.store.offline.f0 - offState.f0) <= 1 &&
+      offState.store.offline.formant === offState.formant &&
+      offState.store.offline.centroid === offState.centroid &&
       offState.store.offline.pitch >= 1.1 &&
       offState.store.offline.pitch <= 1.2,
     JSON.stringify(offState ? { now: offState.nowText.slice(0, 30), msgOk: offState.msgOk, off: offState.store && offState.store.offline } : null)
   );
+  check(
+    '网页 / 桌面：试听标明只调音高近似，并有「听原声对比」按钮',
+    !!offState && offState.preview === '试听（音高近似）' && offState.compare === '听原声对比',
+    JSON.stringify(offState ? { preview: offState.preview, compare: offState.compare } : null)
+  );
 
-  /* ---------- 4. 详情页读到离线声线 ---------- */
+  /* ---------- 4. 详情页读到离线音色 ---------- */
   await go(page, '/story/p1-night-stop');
   const detailTimbre = await page.evaluate(function () {
     const bar = document.querySelector('[data-story-reader]');
@@ -384,7 +568,7 @@ try {
       voice: String((document.querySelector('.st-listen__vname') || {}).textContent || '').trim(),
     };
   });
-  check('详情页朗读条跟着切到「我的声线 · 离线模仿」', detailTimbre.mode === 'timbre' && detailTimbre.voice.indexOf('我的声线') >= 0, JSON.stringify(detailTimbre));
+  check('详情页朗读条跟着切到「我的音色 · 本机转换」', detailTimbre.mode === 'timbre' && detailTimbre.voice.indexOf('我的音色') >= 0 && detailTimbre.voice.indexOf('本机转换') >= 0, JSON.stringify(detailTimbre));
 
   await go(page, '/story/voice');
 
@@ -560,7 +744,7 @@ try {
   });
   check('点「停止」立刻回到未朗读且取消高亮', stopped.status === 'idle' && stopped.hl === 0 && !stopped.stopBtn && stopped.toggle === '听故事', JSON.stringify(stopped));
 
-  /* ---------- 9. 移除克隆声音 / 清除离线声线 ---------- */
+  /* ---------- 9. 移除克隆声音 / 清除离线音色 ---------- */
   await go(page, '/story/voice');
   await clickSel(page, '[data-clone-clear]');
   const cleared = await waitFor(
@@ -612,10 +796,10 @@ try {
     };
   });
   check(
-    '清除离线声线：画像清空、选项复位为系统朗读',
+    '清除离线音色：画像清空、选项复位为系统朗读',
     !offCleared.hasState &&
       offCleared.msgOk === '1' &&
-      offCleared.msg.indexOf('已清除离线声线') >= 0 &&
+      offCleared.msg.indexOf('已清除离线音色') >= 0 &&
       offCleared.nowMode === 'system' &&
       offCleared.picks === 'system:true,timbre:false,clone:false' &&
       offCleared.store &&
@@ -867,6 +1051,396 @@ try {
   );
   check('系统朗读：停止后回到未朗读且无高亮', !!s8 && s8.onIdx === -1 && s8.toggle === '听故事' && !s8.msg, JSON.stringify(s8 && { st: s8.status, on: s8.onIdx, toggle: s8.toggle }));
   await page2.close();
+
+  /* ---------- 13. 模拟 Android：系统朗读导出 WAV → 本机音色转换 → 播放 ---------- */
+  const ANDROID_WAV_B64 = readFileSync(EXPORT_WAV).toString('base64');
+  const page3 = await browser.newPage();
+  await page3.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  watch(page3, 'android');
+  await page3.evaluateOnNewDocument(installAndroidShell, { wavB64: ANDROID_WAV_B64 });
+  await page3.goto(BASE + '#/story/voice', { waitUntil: 'domcontentloaded' });
+  await passGate(page3);
+  await sleep(450);
+
+  const shell0 = await page3.evaluate(function () {
+    return {
+      native: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
+      hasTts: !!window.__tts,
+    };
+  });
+  check('模拟 Android：Capacitor 识别为原生平台并挂上 StoryTts 桥', shell0.native && shell0.hasTts, JSON.stringify(shell0));
+
+  const upA = await uploadTo(page3, '#offline [data-rec-input]', WAV);
+  check('模拟 Android：训练页选音频文件入口可用', upA);
+  const offA = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const st = document.querySelector('[data-offline-state]');
+        const msg = document.querySelector('[data-offline-msg]');
+        if (!st || !msg) return null;
+        const pv = document.querySelector('[data-offline-preview]');
+        const cmp = document.querySelector('[data-offline-compare]');
+        return {
+          f0: Number(st.getAttribute('data-offline-f0')),
+          formant: Number(st.getAttribute('data-offline-formant')),
+          centroid: Number(st.getAttribute('data-offline-centroid')),
+          profile: String((st.querySelector('[data-offline-profile]') || {}).textContent || ''),
+          preview: pv ? String(pv.innerText || '').trim() : '',
+          compare: cmp ? String(cmp.innerText || '').trim() : '',
+          msg: String(msg.textContent || ''),
+          store: JSON.parse(localStorage.getItem('nd_voice_v1') || 'null'),
+        };
+      });
+    },
+    8000,
+    100
+  );
+  check(
+    '模拟 Android：训练页读出音色画像（基频 / 共振峰 / 明亮度）并提示导出后本机转换',
+    !!offA &&
+      offA.f0 >= 205 &&
+      offA.f0 <= 235 &&
+      offA.formant >= 620 &&
+      offA.formant <= 1080 &&
+      offA.centroid >= 400 &&
+      offA.centroid <= 3200 &&
+      offA.profile.indexOf('共振峰约 ' + offA.formant + ' Hz') >= 0 &&
+      offA.profile.indexOf('明亮度约 ' + offA.centroid + ' Hz') >= 0 &&
+      offA.msg.indexOf('系统朗读先导出每段语音') >= 0 &&
+      offA.store &&
+      offA.store.offline &&
+      offA.store.offline.formant === offA.formant &&
+      offA.store.offline.centroid === offA.centroid,
+    JSON.stringify(offA ? { f0: offA.f0, formant: offA.formant, centroid: offA.centroid, msg: offA.msg.slice(0, 40) } : null)
+  );
+  check(
+    '模拟 Android：试听按钮为「试听我的音色」并有「听原声对比」',
+    !!offA && offA.preview === '试听我的音色' && offA.compare === '听原声对比',
+    JSON.stringify(offA ? { preview: offA.preview, compare: offA.compare } : null)
+  );
+
+  /* 13.1 试听我的音色：导出示范稿 → 本机转换 → 播放到结束 */
+  await clickSel(page3, '[data-offline-preview]');
+  const pvCall = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const t = window.__tts;
+        const btn = document.querySelector('[data-offline-preview]');
+        const label = btn ? String(btn.innerText || '').trim() : '';
+        if (!t.synth.length) return null;
+        const c = t.synth[0];
+        return { label: label, pitch: c.pitch, rate: c.rate, text: String(c.text || '').slice(0, 8) };
+      });
+    },
+    4000,
+    40
+  );
+  check(
+    '模拟 Android：试听我的音色 → 让系统朗读导出示范稿（音高固定 1×，交给转换改）',
+    !!pvCall && pvCall.pitch === 1 && pvCall.rate === 1 && pvCall.text.length > 0 && pvCall.label === '停止试听',
+    JSON.stringify(pvCall)
+  );
+  const pvDone = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const btn = document.querySelector('[data-offline-preview]');
+        const label = btn ? String(btn.innerText || '').trim() : '';
+        if (label.indexOf('停止试听') >= 0) return null;
+        const err = document.querySelector('[data-voice-preview-err]');
+        return { label: label, err: err ? String(err.textContent || '') : '', synth: window.__tts.synth.length };
+      });
+    },
+    15000,
+    80
+  );
+  check(
+    '模拟 Android：导出 → 本机转换 → 播放完毕，按钮回到「试听我的音色」且无报错',
+    !!pvDone && pvDone.err === '' && pvDone.label === '试听我的音色' && pvDone.synth === 1,
+    JSON.stringify(pvDone)
+  );
+
+  /* 13.2 听原声对比：系统默认音高念同一段 */
+  const speakBefore = await page3.evaluate(function () {
+    return window.__tts.speak.length;
+  });
+  await clickSel(page3, '[data-offline-compare]');
+  const cmpCall = await waitFor(
+    async function () {
+      return page3.evaluate(function (n) {
+        const t = window.__tts;
+        if (t.speak.length <= n) return null;
+        const c = t.speak[t.speak.length - 1];
+        return { pitch: c.pitch, rate: c.rate, text: String(c.text || '').slice(0, 8) };
+      }, speakBefore);
+    },
+    3000,
+    40
+  );
+  check(
+    '模拟 Android：听原声对比 → 用系统默认音高（1×）念同一段示范稿',
+    !!cmpCall && cmpCall.pitch === 1 && cmpCall.rate === 1 && cmpCall.text.length > 0,
+    JSON.stringify(cmpCall)
+  );
+  await page3.evaluate(function () {
+    window.__tts.finishSpeak();
+  });
+  const cmpDone = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const cmp = document.querySelector('[data-offline-compare]');
+        return cmp && !cmp.disabled ? true : null;
+      });
+    },
+    3000,
+    60
+  );
+  check('模拟 Android：原声对比念完后按钮解锁', cmpDone === true);
+
+  /* 13.3 详情页「我的音色 · 本机转换」：逐段导出 → 转换 → 播放 → 预取下一段 → 暂停/继续 → 停止 */
+  await page3.evaluate(function () {
+    window.__tts.synth.length = 0;
+    window.__tts.speak.length = 0;
+  });
+  await go(page3, '/story/p1-night-stop');
+  const detA = await page3.evaluate(function () {
+    const bar = document.querySelector('[data-story-reader]');
+    const ps = Array.prototype.slice.call(document.querySelectorAll('.st-read__p'));
+    return {
+      mode: bar ? bar.getAttribute('data-reader-mode') : '',
+      voice: String((document.querySelector('.st-listen__vname') || {}).textContent || '').trim(),
+      texts: ps.map(function (p) {
+        return String(p.textContent || '').trim();
+      }),
+    };
+  });
+  check(
+    '模拟 Android：详情页朗读条为「我的音色 · 本机转换」',
+    detA.mode === 'timbre' && detA.voice.indexOf('我的音色') >= 0 && detA.voice.indexOf('本机转换') >= 0 && detA.texts.length >= 3,
+    JSON.stringify({ mode: detA.mode, voice: detA.voice, n: detA.texts.length })
+  );
+
+  async function aSnap() {
+    return page3.evaluate(function () {
+      var bar = document.querySelector('[data-story-reader]');
+      if (!bar) return null;
+      var ps = Array.prototype.slice.call(document.querySelectorAll('.st-read__p'));
+      var onIdx = -1;
+      for (var i = 0; i < ps.length; i++) if (ps[i].className.indexOf('st-read__p--on') >= 0) onIdx = i;
+      var btn = bar.querySelector('[data-reader-toggle]');
+      var msg = bar.querySelector('[data-reader-msg]');
+      var t = window.__tts;
+      return {
+        status: bar.getAttribute('data-reader-status'),
+        toggle: btn ? String(btn.textContent || '').trim() : '',
+        msg: msg ? String(msg.textContent || '').trim() : '',
+        onIdx: onIdx,
+        n: ps.length,
+        synth: t.synth.length,
+        synthTexts: t.synth.map(function (s) {
+          return String(s.text || '').trim();
+        }),
+        synthPitch: t.synth.length ? t.synth[0].pitch : null,
+        synthRate: t.synth.length ? t.synth[0].rate : null,
+        speak: t.speak.length,
+        speakPitch: t.speak.length ? t.speak[t.speak.length - 1].pitch : null,
+        stopped: t.stopped,
+      };
+    });
+  }
+  function countText(list, text) {
+    var n = 0;
+    for (var i = 0; i < list.length; i++) if (list[i] === text) n++;
+    return n;
+  }
+
+  await clickSel(page3, '[data-reader-toggle]');
+  const a1 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 0 && v.synth >= 1 ? v : null;
+    },
+    8000,
+    40
+  );
+  check(
+    '本机音色朗读：导出第 1 段（pitch 1×）→ 本机转换 → 播放并高亮第 1 段',
+    !!a1 && a1.msg === '' && a1.synthPitch === 1 && a1.synthRate === 1 && countText(a1.synthTexts, detA.texts[0]) === 1,
+    JSON.stringify(a1 && { st: a1.status, on: a1.onIdx, synth: a1.synth, pitch: a1.synthPitch, rate: a1.synthRate })
+  );
+  if (a1) await page3.screenshot({ path: OUT + 'story-voice-android-reading.png', fullPage: false });
+
+  const aPre = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.synth >= 2 ? v : null;
+    },
+    4000,
+    40
+  );
+  check(
+    '本机音色朗读：播放第 1 段时提前导出并转换下一段',
+    !!aPre && countText(aPre.synthTexts, detA.texts[1]) === 1,
+    JSON.stringify(aPre && { synth: aPre.synth, next: countText(aPre.synthTexts, detA.texts[1]) })
+  );
+
+  const a2 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 1 ? v : null;
+    },
+    8000,
+    40
+  );
+  check(
+    '本机音色朗读：第 1 段播完自动推进到第 2 段，预取的音频直接续上不重复导出',
+    !!a2 && countText(a2.synthTexts, detA.texts[1]) === 1 && countText(a2.synthTexts, detA.texts[0]) === 1,
+    JSON.stringify(a2 && { on: a2.onIdx, st: a2.status, synth: a2.synth, p2: countText(a2.synthTexts, detA.texts[1]) })
+  );
+
+  /* 等第 2 段真正响起来（预取第 3 段也完成）再暂停，避免卡在 play() 还没 resolve 的瞬间 */
+  await sleep(320);
+  await clickSel(page3, '[data-reader-toggle]');
+  const a3 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'paused' ? v : null;
+    },
+    2000,
+    40
+  );
+  const synthAtPause = a3 ? a3.synth : -1;
+  check(
+    '本机音色朗读：暂停停在第 2 段、按钮变「继续」',
+    !!a3 && a3.onIdx === 1 && a3.toggle === '继续' && a3.msg === '',
+    JSON.stringify(a3 && { st: a3.status, on: a3.onIdx, toggle: a3.toggle, synth: a3.synth })
+  );
+
+  await clickSel(page3, '[data-reader-toggle]');
+  const a4 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 1 ? v : null;
+    },
+    2000,
+    40
+  );
+  check(
+    '本机音色朗读：继续后从第 2 段接着播且不重新导出',
+    !!a4 && a4.synth === synthAtPause && a4.toggle === '暂停',
+    JSON.stringify(a4 && { on: a4.onIdx, st: a4.status, synth: a4.synth, atPause: synthAtPause })
+  );
+
+  await clickSel(page3, '[data-reader-stop]');
+  const a5 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'idle' ? v : null;
+    },
+    2000,
+    40
+  );
+  check(
+    '本机音色朗读：停止后回到未朗读、取消高亮并通知原生停止',
+    !!a5 && a5.onIdx === -1 && a5.toggle === '听故事' && a5.msg === '' && !!a1 && a5.stopped > a1.stopped,
+    JSON.stringify(a5 && { st: a5.status, on: a5.onIdx, toggle: a5.toggle, stopped: a5.stopped, before: a1 && a1.stopped })
+  );
+
+  /* 13.3b 语速 0.8×：导出仍固定 rate=1/pitch=1（真机实测 TTS 导出会忽略 rate），语速交给本机 DSP 伸缩 */
+  await page3.evaluate(function () {
+    window.__tts.synth.length = 0;
+    window.__tts.speak.length = 0;
+  });
+  await clickSel(page3, '[data-reader-rate="0.8"]');
+  await sleep(200);
+  await clickSel(page3, '[data-reader-toggle]');
+  const r1 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 0 && v.synth >= 1 ? v : null;
+    },
+    5000,
+    40
+  );
+  const rateStore = await page3.evaluate(function () {
+    var onBtn = document.querySelector('[data-reader-rate="0.8"]');
+    var st = {};
+    try {
+      st = JSON.parse(localStorage.getItem('nd_voice_v1') || '{}');
+    } catch (e) {
+      st = {};
+    }
+    return { storeRate: st.rate, on: onBtn ? onBtn.className.indexOf('st-listen__rate--on') >= 0 : false };
+  });
+  check(
+    '本机音色朗读：0.8× 语速下导出仍用 rate=1 / pitch=1（语速交给本机 DSP），且照常开播',
+    !!r1 && r1.synthRate === 1 && r1.synthPitch === 1 && rateStore.storeRate === 0.8 && rateStore.on,
+    JSON.stringify(r1 && { st: r1.status, on: r1.onIdx, rate: r1.synthRate, pitch: r1.synthPitch, storeRate: rateStore.storeRate })
+  );
+  await clickSel(page3, '[data-reader-stop]');
+  const r2 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'idle' ? v : null;
+    },
+    2000,
+    40
+  );
+  check(
+    '本机音色朗读：0.8× 试听停止后回到空闲',
+    !!r2 && r2.onIdx === -1 && r2.toggle === '听故事',
+    JSON.stringify(r2 && { st: r2.status, on: r2.onIdx, toggle: r2.toggle })
+  );
+  await clickSel(page3, '[data-reader-rate="1"]');
+  await sleep(150);
+
+  /* 13.4 导出失败 → 自动回落系统朗读（按画像音高近似） */
+  const offPitch = offA && offA.store && offA.store.offline ? offA.store.offline.pitch : 0;
+  await page3.evaluate(function () {
+    window.__tts.failSynth = true;
+    window.__tts.synth.length = 0;
+    window.__tts.speak.length = 0;
+  });
+  await clickSel(page3, '[data-reader-toggle]');
+  const fb1 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.speak >= 1 ? v : null;
+    },
+    5000,
+    40
+  );
+  check(
+    '本机音色朗读：导出失败自动回落系统朗读（按画像音高近似、不中断）',
+    !!fb1 &&
+      fb1.onIdx === 0 &&
+      fb1.toggle === '暂停' &&
+      fb1.synth >= 1 &&
+      fb1.synthPitch === 1 &&
+      offPitch >= 1.1 &&
+      Math.abs(fb1.speakPitch - offPitch) < 0.02,
+    JSON.stringify(fb1 && { st: fb1.status, on: fb1.onIdx, synth: fb1.synth, speakPitch: fb1.speakPitch, offPitch: offPitch })
+  );
+  await page3.evaluate(function () {
+    window.__tts.finishSpeak();
+  });
+  const fb2 = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 1 && v.speak >= 2 ? v : null;
+    },
+    4000,
+    40
+  );
+  check(
+    '本机音色朗读：回落系统朗读后照样逐段推进（第 1 段念完接着第 2 段）',
+    !!fb2 && fb2.msg === '',
+    JSON.stringify(fb2 && { st: fb2.status, on: fb2.onIdx, speak: fb2.speak })
+  );
+  await clickSel(page3, '[data-reader-stop]');
+  await sleep(200);
+  const fb3 = await aSnap();
+  check('本机音色朗读：回落系统朗读也能停止干净', !!fb3 && fb3.status === 'idle' && fb3.onIdx === -1 && fb3.toggle === '听故事', JSON.stringify(fb3 && { st: fb3.status, on: fb3.onIdx, toggle: fb3.toggle }));
+  await page3.close();
 
   check('无脚本错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

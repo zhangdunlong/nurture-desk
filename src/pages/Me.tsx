@@ -739,7 +739,7 @@ export function Me({ go }: { go?: (p: string) => void }) {
       <PreviewCard />
 
       <div className="section">
-        <SectionHead title="故事朗读" sub="给故事挑个声音：系统朗读 / 离线声线 / 声音克隆" />
+        <SectionHead title="故事朗读" sub="给故事挑个声音：系统朗读 / 我的音色（本机转换）/ 声音克隆" />
         <div className="card card--flush">
           <button className="row" type="button" data-voice-open="1" onClick={() => nav('/story/voice')}>
             <span className="row__icon">

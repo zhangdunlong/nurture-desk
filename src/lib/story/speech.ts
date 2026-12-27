@@ -1,19 +1,33 @@
 /**
- * 故事朗读与声音训练的纯函数部分：基频分析、声线系数、设置形状。
+ * 故事朗读与声音训练的纯函数部分：基频分析、音色画像形状、设置收敛。
  *
- * 为什么「离线声线」只做音高：手机系统 TTS 与浏览器语音只开放语速、音高三根旋钮
- * （Android TextToSpeech.setPitch/setSpeechRate、Web Speech 的 rate/pitch），
- * 拿不到逐音素的音色编辑口。录音能可靠估出来的、跟 TTS 旋钮对得上的就是平均基频，
- * 所以离线层定位是「声线近似」—— 把朗读音高调到你说话的音高附近，
- * 不声称是克隆；真要逐字像本人的音色，走 clone 模式（声音克隆服务）。
+ * 离线层分两步：
+ *   1. 训练（分析）：从示范录音里估出平均基频、共振峰几何均值、频谱质心，
+ *      组成「音色画像」（OfflineVoice）。
+ *   2. 转换：朗读时先用系统 TTS 把一段话导出成 WAV（Android 原生插件），
+ *      再由 lib/story/timbre.ts 把音高、共振峰、明亮度调到画像附近再播放。
+ * 网页 / 桌面拿不到系统语音的音频流，只保留音高旋钮近似；
+ * 要逐字像本人（神经克隆），走 clone 模式（声音克隆服务）。
  *
  * 这里不碰 DOM、不碰 localStorage，方便单测钉住算法边界。
  */
 
 export type VoiceMode = 'system' | 'timbre' | 'clone';
 
-/** 离线声线画像：只存估算出来的平均基频与映射后的音高系数 */
-export type OfflineVoice = { f0: number; pitch: number; at: string };
+/**
+ * 离线音色画像：
+ *   f0       平均基频（Hz）
+ *   pitch    由 f0 换算的音高系数（系统朗读 / 转换共用）
+ *   formant  前两个共振峰的几何均值（Hz），0 表示没估出来（旧画像或噪声）
+ *   centroid 有声帧频谱质心的均值（Hz），0 表示没估出来
+ */
+export type OfflineVoice = {
+  f0: number;
+  pitch: number;
+  formant: number;
+  centroid: number;
+  at: string;
+};
 
 /** 声音克隆服务地址与令牌（令牌只存本机，不进家庭同步） */
 export type VoiceServiceCfg = { url: string; token: string };
@@ -51,6 +65,12 @@ export const MIN_F0 = 70;
 export const MAX_F0 = 420;
 /** 参考基频：普通话成年女性的平均说话音高附近；TTS 默认声线也大致在这 */
 export const REF_F0 = 190;
+
+/** 音色画像里共振峰 / 频谱质心的合理范围（超出当没估出来） */
+export const MIN_FORMANT = 250;
+export const MAX_FORMANT = 3800;
+export const MIN_CENTROID = 250;
+export const MAX_CENTROID = 5500;
 
 export function clampPitch(scale: number): number {
   if (!isFinite(scale) || scale <= 0) return 1;
@@ -93,7 +113,15 @@ export function sanitizeVoiceSettings(raw: unknown): VoiceSettings {
   if (ro) {
     const f0 = Number(ro.f0);
     if (isFinite(f0) && f0 >= MIN_F0 && f0 <= MAX_F0) {
-      offline = { f0: Math.round(f0), pitch: pitchFromF0(f0), at: str(ro.at) };
+      const fm = Number(ro.formant);
+      const ce = Number(ro.centroid);
+      offline = {
+        f0: Math.round(f0),
+        pitch: pitchFromF0(f0),
+        formant: isFinite(fm) && fm >= MIN_FORMANT && fm <= MAX_FORMANT ? Math.round(fm) : 0,
+        centroid: isFinite(ce) && ce >= MIN_CENTROID && ce <= MAX_CENTROID ? Math.round(ce) : 0,
+        at: str(ro.at),
+      };
     }
   }
 
@@ -123,7 +151,7 @@ export function effectiveVoiceMode(s: VoiceSettings): VoiceMode {
 export function modeLabel(s: VoiceSettings): string {
   const m = effectiveVoiceMode(s);
   if (m === 'clone') return '我的声音 · ' + (s.clone ? s.clone.voiceName : '克隆');
-  if (m === 'timbre') return '我的声线 · 离线模仿';
+  if (m === 'timbre') return '我的音色 · 本机转换';
   return '系统朗读';
 }
 

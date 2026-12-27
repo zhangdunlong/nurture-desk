@@ -2,9 +2,12 @@
  * 故事朗读钩子与控制条。
  *
  * 三种声音走同一套「逐段推进」的骨架：
- *   - system / timbre：Android 走原生 StoryTts（每段一次回调推进下一段），
- *     桌面与网页走 Web Speech（SpeechSynthesisUtterance 的 onend）；
- *     timbre 只是把音高换成离线声线的系数（见 lib/story/speech.ts）。
+ *   - system：Android 走原生 StoryTts（每段一次完成回调推进下一段），
+ *     桌面与网页走 Web Speech（SpeechSynthesisUtterance 的 onend）。
+ *   - timbre（我的音色 · 本机转换）：Android 上先用系统 TTS 导出当前段 WAV
+ *     （StoryTtsPlugin.synthesizeToFile），本机按音色画像做音高 / 共振峰 / 明亮度转换后
+ *     用 Audio 播放，并提前导出、转换下一段；导出或转换失败退回系统朗读（只调音高）。
+ *     桌面与网页拿不到系统语音音频流，直接按基频调 Web Speech 音高。
  *   - clone：逐段向声音服务请求合成（后一段提前预取），用 Audio 播放。
  *
  * 所有异步回调都带 session 号：停止、暂停、换段、改语速都会让旧 session 作废，
@@ -15,9 +18,12 @@ import { Icon } from './icons';
 import { useVoiceSettings } from './voice-store';
 import {
   audioUrlFromBase64,
+  audioUrlFromBytes,
   cloneSynthesize,
+  convertSystemSpeech,
   nativeTtsSpeak,
   nativeTtsStop,
+  nativeTtsSynthesize,
   onNativeTtsProgress,
   voiceShell,
   setVoiceSettings,
@@ -80,6 +86,8 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
   const urlsRef = useRef<string[]>([]);
   const webCancelRef = useRef<(() => void) | null>(null);
   const cloneCacheRef = useRef<Record<string, Promise<CloneResult>>>({});
+  /** 本机音色转换：每段导出 + 转换后的 Blob URL（按 画像+语速+文本 缓存，停止时连同 URL 一起清） */
+  const timbreCacheRef = useRef<Record<string, Promise<{ url: string }>>>({});
 
   function revokeUrls(): void {
     const list = urlsRef.current;
@@ -138,6 +146,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
         // 忽略
       }
     }
+    timbreCacheRef.current = {};
     revokeUrls();
   }
 
@@ -172,6 +181,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     function () {
       hardStop();
       cloneCacheRef.current = {};
+      timbreCacheRef.current = {};
       if (aliveRef.current) {
         setStatus('idle');
         setCurrent(-1);
@@ -251,7 +261,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
   async function speakParagraphSystem(i: number, session: number): Promise<void> {
     const text = parasRef.current[i];
     if (!text) return;
-    /* 高亮与「暂停后从哪段继续」都看 current：换成系统 / 离线声线朗读时也要逐段更新 */
+    /* 高亮与「暂停后从哪段继续」都看 current：换成系统 / 本机音色朗读时也要逐段更新 */
     if (session === sessionRef.current) setCurrent(i);
     const st = settingsRef.current;
     const pitch = effectiveVoiceMode(st) === 'timbre' && st.offline ? st.offline.pitch : 1;
@@ -286,6 +296,117 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     }
     if (session === sessionRef.current) setStatus('playing');
     await webSpeak(text, rate, pitch);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  timbre：系统 TTS 导出 WAV → 本机音色转换 → Audio 播放
+   * ------------------------------------------------------------------ */
+
+  function timbreKey(text: string): string {
+    const st = settingsRef.current;
+    const o = st.offline;
+    return [
+      o ? o.at : '',
+      o ? o.f0 : 0,
+      o ? o.formant : 0,
+      o ? o.centroid : 0,
+      st.rate,
+      text,
+    ].join('|');
+  }
+
+  /** 导出一段并做音色转换，返回可播放的 Blob URL；同一段只做一次（缓存 Promise，供预取复用） */
+  function prepareTimbre(i: number): Promise<{ url: string }> {
+    const text = parasRef.current[i] || '';
+    const st = settingsRef.current;
+    const off = st.offline;
+    if (!text) return Promise.reject(new Error('这一段是空的'));
+    if (!off) return Promise.reject(new Error('还没有录过示范稿'));
+    const key = timbreKey(text);
+    const cache = timbreCacheRef.current;
+    if (!cache[key]) {
+      const sessionAt = sessionRef.current;
+      const rate = st.rate;
+      const task = (async function () {
+        /* 固定 rate=1 / pitch=1 导出：实测不少机型（ColorOS/讯飞引擎）的导出既不认 rate/pitch，
+           还会按文本缓存同一段音频。音高由转换按「画像 f0 / 导出音频实测 f0」改，
+           语速也交给本机 DSP（转换后再按朗读语速做时间伸缩），避免两处叠加、也绕开引擎差异 */
+        const synth = await nativeTtsSynthesize(text, 1, 1, 't' + ++utterSeqRef.current);
+        const conv = convertSystemSpeech(synth.bytes, off, rate);
+        const url = audioUrlFromBytes(conv.wav, 'audio/wav');
+        if (sessionAt !== sessionRef.current) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch (e) {
+            // 忽略
+          }
+          throw new Error('已取消');
+        }
+        urlsRef.current.push(url);
+        return { url: url };
+      })().catch(function (e) {
+        delete cache[key];
+        throw e;
+      });
+      cache[key] = task;
+    }
+    return cache[key];
+  }
+
+  /** 播放转换好的音频；整段播完才 resolve（暂停时 Audio 挂起、Promise 保持未决，与 clone 一致） */
+  function playTimbreUrl(url: string, i: number, session: number): Promise<void> {
+    return new Promise<void>(function (resolve, reject) {
+      const a = new Audio(url);
+      audioRef.current = a;
+      a.onended = function () {
+        if (audioRef.current === a) audioRef.current = null;
+        resolve();
+      };
+      a.onerror = function () {
+        if (audioRef.current === a) audioRef.current = null;
+        reject(new Error('转换后的音频放不出来'));
+      };
+      setStatus('playing');
+      setCurrent(i);
+      setMessage('');
+      a.play().then(
+        function () {
+          /* 当前段响起来了，提前导出 + 转换下一段，不阻塞当前播放 */
+          if (session === sessionRef.current && i + 1 < parasRef.current.length) {
+            prepareTimbre(i + 1).catch(function () {});
+          }
+        },
+        function () {
+          if (audioRef.current === a) audioRef.current = null;
+          reject(new Error('浏览器没有允许播放'));
+        }
+      );
+    });
+  }
+
+  /**
+   * 本机音色朗读一段：非 Android 或没有画像 → 直接走系统朗读（只调音高）；
+   * Android 上导出 / 转换 / 播放任一步失败 → 也退回系统朗读，不让朗读中断。
+   */
+  function speakParagraphTimbre(i: number, session: number): Promise<void> {
+    if (session !== sessionRef.current) return Promise.resolve();
+    const st = settingsRef.current;
+    if (voiceShell() !== 'android' || !st.offline) return speakParagraphSystem(i, session);
+    setStatus('loading');
+    setMessage('');
+    return prepareTimbre(i).then(
+      function (res) {
+        if (session !== sessionRef.current) return;
+        return playTimbreUrl(res.url, i, session);
+      },
+      function () {
+        if (session !== sessionRef.current) return;
+        return speakParagraphSystem(i, session);
+      }
+    ).catch(function () {
+      if (session !== sessionRef.current) return;
+      return speakParagraphSystem(i, session);
+    });
   }
 
   function fetchClone(i: number): Promise<CloneResult> {
@@ -351,7 +472,8 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
   }
 
   function launch(i: number, session: number): void {
-    const runner = effectiveVoiceMode(settingsRef.current) === 'clone' ? speakParagraphClone : speakParagraphSystem;
+    const m = effectiveVoiceMode(settingsRef.current);
+    const runner = m === 'clone' ? speakParagraphClone : m === 'timbre' ? speakParagraphTimbre : speakParagraphSystem;
     runner(i, session).then(
       function () {
         if (session !== sessionRef.current) return;
@@ -396,7 +518,8 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     const st = statusRef.current;
     if (st !== 'playing' && st !== 'loading') return;
     const m = effectiveVoiceMode(settingsRef.current);
-    if (m === 'clone' && audioRef.current && st === 'playing') {
+    const canHoldAudio = m === 'clone' || (m === 'timbre' && voiceShell() === 'android');
+    if (canHoldAudio && audioRef.current && st === 'playing') {
       try {
         audioRef.current.pause();
       } catch (e) {
@@ -412,7 +535,8 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
 
   function resume(): void {
     const m = effectiveVoiceMode(settingsRef.current);
-    if (m === 'clone' && audioRef.current) {
+    const canHoldAudio = m === 'clone' || (m === 'timbre' && voiceShell() === 'android');
+    if (canHoldAudio && audioRef.current) {
       const a = audioRef.current;
       a.playbackRate = settingsRef.current.rate;
       setStatus('playing');
