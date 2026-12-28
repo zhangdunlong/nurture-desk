@@ -682,3 +682,26 @@ html[data-theme-img='1'] body::before {
   align-items: center;
   justify-content: center;
 }
+
+/* 自定义图片图标（上传图片 → 钉桌面快捷方式） */
+.app-icon-custom {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.app-icon-custom__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.app-icon-custom__row > .btn,
+.app-icon-custom__row > .brand-pick {
+  margin-right: 8px;
+  margin-bottom: 6px;
+}
+
+.app-icon-custom__row > .app-icon-opt__art {
+  margin-bottom: 6px;
+}

@@ -1,17 +1,28 @@
 package com.nurturedesk.app;
 
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
+import android.os.Build;
+import android.util.Base64;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.File;
+import java.io.FileOutputStream;
 
 /**
  * 手机桌面图标切换（Android）。
@@ -148,5 +159,91 @@ public class AppIconPlugin extends Plugin {
         ret.put("ok", true);
         ret.put("current", IDS[idx]);
         call.resolve(ret);
+    }
+
+    /**
+     * 自定义图片图标：把上传的图做成桌面快捷方式（ShortcutManager 钉到桌面）。
+     * 系统桌面图标只能是应用内资源，改不了任意图片；钉快捷方式是 Android 上做「换图标」的标准做法：
+     * 桌面上会多一个用上传图片当图标的「暖橙育儿台」快捷方式，原应用图标保留。
+     * 入参 { dataUrl }（data:image/...;base64,....，前端已裁成方形 JPEG）；返回 { ok }。
+     */
+    @PluginMethod
+    public void pinCustomIcon(PluginCall call) {
+        String dataUrl = call.getString("dataUrl", "");
+        int comma = dataUrl == null ? -1 : dataUrl.indexOf(',');
+        if (comma < 0 || comma + 1 >= dataUrl.length()) {
+            call.reject("图片数据不对，请重新选一张图");
+            return;
+        }
+        Bitmap src = null;
+        try {
+            byte[] raw = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+            src = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        } catch (Throwable ignored) {
+            // 解不开按下面统一报错
+        }
+        if (src == null || src.getWidth() < 8 || src.getHeight() < 8) {
+            call.reject("图片解不开，换一张 JPG 或 PNG 试试");
+            return;
+        }
+
+        // 中心裁正方形，再缩到 432（桌面快捷方式图标够清晰）
+        int side = Math.min(src.getWidth(), src.getHeight());
+        Bitmap sq = Bitmap.createBitmap(src, (src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
+        Bitmap icon = Bitmap.createScaledBitmap(sq, 432, 432, true);
+
+        Context ctx = getContext();
+        try {
+            FileOutputStream fos = new FileOutputStream(new File(ctx.getFilesDir(), "custom_icon_" + System.currentTimeMillis() + ".png"));
+            icon.compress(Bitmap.CompressFormat.PNG, 100, fos);
+            fos.close();
+        } catch (Throwable ignored) {
+            // 存一份留档，失败不影响钉图标
+        }
+
+        String label = ctx.getString(R.string.app_name);
+        Intent launch = new Intent(ctx, MainActivity.class);
+        launch.setAction(Intent.ACTION_MAIN);
+        launch.addCategory(Intent.CATEGORY_LAUNCHER);
+        launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+
+        if (Build.VERSION.SDK_INT < 26) {
+            // Android 7.x 及以下：旧版 INSTALL_SHORTCUT 广播，有的桌面收不到，由用户看桌面结果
+            Intent add = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+            add.putExtra(Intent.EXTRA_SHORTCUT_NAME, label);
+            add.putExtra(Intent.EXTRA_SHORTCUT_ICON, icon);
+            add.putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch);
+            ctx.sendBroadcast(add);
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+            return;
+        }
+
+        ShortcutManager sm = (ShortcutManager) ctx.getSystemService(Context.SHORTCUT_SERVICE);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) {
+            call.reject("这台手机的桌面不接受添加图标，可以试试系统自带的图标编辑");
+            return;
+        }
+        try {
+            ShortcutInfo si = new ShortcutInfo.Builder(ctx, "nd_custom_" + System.currentTimeMillis())
+                    .setShortLabel(label)
+                    .setLongLabel(label)
+                    .setIcon(Icon.createWithBitmap(icon))
+                    .setIntent(launch)
+                    .build();
+            Intent result = sm.createShortcutResultIntent(si);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, 0, result, flags);
+            if (!sm.requestPinShortcut(si, pi.getIntentSender())) {
+                call.reject("桌面没有接受添加请求，请稍后再试");
+                return;
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Throwable e) {
+            call.reject("添加没有成功，请稍后再试");
+        }
     }
 }

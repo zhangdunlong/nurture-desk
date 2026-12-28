@@ -79,6 +79,7 @@ function saveCached(id: AppIconId): void {
 interface AppIconPlugin {
   getCurrent(): Promise<{ ok?: boolean; current?: string }>;
   setIcon(options: { id: string }): Promise<{ ok?: boolean; current?: string }>;
+  pinCustomIcon(options: { dataUrl: string }): Promise<{ ok?: boolean }>;
 }
 
 const NativeAppIcon = registerPlugin<AppIconPlugin>('AppIcon');
@@ -128,5 +129,63 @@ export async function setAppIcon(id: AppIconId): Promise<SetAppIconResult> {
   } catch (e) {
     const msg = errText(e);
     return { ok: false, current: cur, error: msg || '切换失败，请稍后再试' };
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* 自定义图片图标（上传一张图 → 钉成桌面快捷方式）                              */
+/* ------------------------------------------------------------------------- */
+
+const CUSTOM_KEY = 'nd_app_icon_custom';
+const CUSTOM_RE = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/;
+const CUSTOM_MAX_CHARS = 400000;
+
+/** 收敛自定义图标：只认 data:image 的 base64 图片（前端压好的 256px JPG），其余返回空串 */
+export function cleanCustomIcon(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s || s.length > CUSTOM_MAX_CHARS || !CUSTOM_RE.test(s)) return '';
+  return s;
+}
+
+/** 读上次选好的自定义图标（本机缓存，只用于弹层里回显预览；不参与桌面图标切换） */
+export function cachedCustomIcon(): string {
+  try {
+    return cleanCustomIcon(window.localStorage.getItem(CUSTOM_KEY));
+  } catch (e) {
+    return '';
+  }
+}
+
+/** 保存 / 清空自定义图标的本地缓存（传空串即清空） */
+export function saveCachedCustomIcon(dataUrl: string): void {
+  try {
+    const c = cleanCustomIcon(dataUrl);
+    if (c) window.localStorage.setItem(CUSTOM_KEY, c);
+    else window.localStorage.removeItem(CUSTOM_KEY);
+  } catch (e) {
+    // 隐私模式 / 配额满：不影响桌面上的快捷方式
+  }
+}
+
+export type PinCustomIconResult = { ok: boolean; error?: string };
+
+/**
+ * 把上传的图片钉成桌面快捷方式（Android 桌面图标只能是应用内资源，改不了任意图片）。
+ * 原生弹系统确认框，确认后桌面多一个用这张图的快捷方式，原应用图标保留。
+ */
+export async function pinCustomIcon(dataUrl: string): Promise<PinCustomIconResult> {
+  if (!appIconAvailable()) {
+    return { ok: false, error: '自定义图标只能添加到 Android 手机的桌面' };
+  }
+  const url = cleanCustomIcon(dataUrl);
+  if (!url) return { ok: false, error: '图片数据不对，请重新选一张图' };
+  try {
+    const r = await NativeAppIcon.pinCustomIcon({ dataUrl: url });
+    if (r && r.ok === false) return { ok: false, error: '添加没有成功，请稍后再试' };
+    saveCachedCustomIcon(url);
+    return { ok: true };
+  } catch (e) {
+    const msg = errText(e);
+    return { ok: false, error: msg || '添加没有成功，请稍后再试' };
   }
 }

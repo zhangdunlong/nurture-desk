@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_ICONS, appIconDef, appIconName, normalizeAppIconId } from './app-icon';
+import { APP_ICONS, appIconDef, appIconName, cleanCustomIcon, normalizeAppIconId } from './app-icon';
 
 describe('app-icon 桌面图标目录', () => {
   it('六款功能图标齐全且 id 唯一，默认排第一', () => {
@@ -31,5 +31,21 @@ describe('app-icon 桌面图标目录', () => {
     expect(appIconDef('sunrise').hint).toContain('太阳');
     expect(appIconName('oops' as never)).toBe('暖怀');
     expect(appIconDef('oops' as never).id).toBe('default');
+  });
+
+  it('cleanCustomIcon 只收图片 dataURL，其余丢弃', () => {
+    const jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    expect(cleanCustomIcon(jpg)).toBe(jpg);
+    expect(cleanCustomIcon('  ' + png + '  ')).toBe(png);
+    expect(cleanCustomIcon('')).toBe('');
+    expect(cleanCustomIcon(null)).toBe('');
+    expect(cleanCustomIcon(undefined)).toBe('');
+    expect(cleanCustomIcon('javascript:alert(1)')).toBe('');
+    expect(cleanCustomIcon('data:text/html;base64,PHNjcmlwdD4=')).toBe('');
+    expect(cleanCustomIcon('data:image/svg+xml;base64,PHN2Zz4=')).toBe('');
+    expect(cleanCustomIcon(jpg + '"><script>')).toBe('');
+    expect(cleanCustomIcon('data:image/png;base64,' + 'A'.repeat(400001))).toBe('');
+    expect(cleanCustomIcon({ data: jpg })).toBe('');
   });
 });

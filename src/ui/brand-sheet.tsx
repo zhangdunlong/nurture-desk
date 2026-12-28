@@ -22,8 +22,11 @@ import {
   appIconAvailable,
   appIconName,
   cachedAppIcon,
+  cachedCustomIcon,
   getAppIcon,
   normalizeAppIconId,
+  pinCustomIcon,
+  saveCachedCustomIcon,
   setAppIcon,
   type AppIconId,
 } from '../data/app-icon';
@@ -49,6 +52,10 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const [deskIcon, setDeskIcon] = useState<AppIconId>('default');
   const [iconBusy, setIconBusy] = useState(false);
   const [iconErr, setIconErr] = useState('');
+  /* 自定义图片图标：选好的图（data URL）、处理中、错误提示 */
+  const [customArt, setCustomArt] = useState('');
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customErr, setCustomErr] = useState('');
 
   useEffect(
     function () {
@@ -59,9 +66,45 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
       setBusy(false);
       setIconBusy(false);
       setIconErr('');
+      setCustomArt(cachedCustomIcon());
+      setCustomBusy(false);
+      setCustomErr('');
     },
     [open]
   );
+
+  async function onPickCustomFile(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    setCustomErr('');
+    setCustomBusy(true);
+    try {
+      const url = await fileToBrandDataUrl(f);
+      setCustomArt(url);
+    } catch (err) {
+      setCustomErr(err instanceof Error ? err.message : '这张图处理不了，换一张试试。');
+    }
+    setCustomBusy(false);
+  }
+
+  async function addCustomToDesk() {
+    if (!iconNative || !customArt || customBusy) return;
+    setCustomErr('');
+    setCustomBusy(true);
+    const res = await pinCustomIcon(customArt);
+    setCustomBusy(false);
+    if (res.ok) toast('已发给桌面，在系统弹窗里点「添加」就会出现在桌面上（原图标保留）');
+    else setCustomErr(res.error || '添加没有成功，请稍后再试。');
+  }
+
+  function clearCustomArt() {
+    if (customBusy) return;
+    setCustomErr('');
+    setCustomArt('');
+    saveCachedCustomIcon('');
+  }
 
   /* 每次打开弹层都向原生核对一次当前桌面图标（系统里生效的那个 alias 为准） */
   useEffect(
@@ -343,6 +386,69 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
                   </button>
                 );
               })}
+            </div>
+            <div className="app-icon-custom" data-app-icon-custom="1">
+              <div className="brand-set__head">
+                <span className="brand-set__title">自定义图片图标</span>
+                <span className="brand-set__now" data-app-icon-custom-now="1">
+                  {customArt ? '已选好图片' : '未选图'}
+                </span>
+              </div>
+              <div className="app-icon-custom__row">
+                {customArt ? (
+                  <span className="app-icon-opt__art">
+                    <img src={customArt} alt="自定义图标预览" data-app-icon-custom-prev="1" />
+                  </span>
+                ) : null}
+                <span className={'btn brand-pick' + (customBusy ? ' brand-pick--busy' : '')}>
+                  <Icon name="camera" size={16} />
+                  <span className="brand-pick__text">
+                    {customBusy ? '处理中…' : customArt ? '换一张图' : '上传图片'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="brand-file"
+                    data-app-icon-custom-input="1"
+                    aria-label="上传自定义桌面图标图片"
+                    disabled={customBusy}
+                    onChange={onPickCustomFile}
+                  />
+                </span>
+                {customArt ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    data-app-icon-custom-add="1"
+                    disabled={customBusy}
+                    onClick={function () {
+                      void addCustomToDesk();
+                    }}
+                  >
+                    添加到桌面
+                  </button>
+                ) : null}
+                {customArt ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    data-app-icon-custom-clear="1"
+                    disabled={customBusy}
+                    onClick={clearCustomArt}
+                  >
+                    移除
+                  </button>
+                ) : null}
+              </div>
+              {customErr ? (
+                <div className="small fbad" role="alert" data-app-icon-custom-err="1">
+                  {customErr}
+                </div>
+              ) : (
+                <span className="field__help">
+                  选一张照片或插画（自动中心裁成方形、压成 256 像素）。点「添加到桌面」后系统会弹窗确认，确认后桌面上多一个用这张图的「暖橙育儿台」快捷方式，点它进应用。手机系统不允许直接改应用本身的桌面图标，所以原图标会保留；不想要了长按拖走即可。
+                </span>
+              )}
             </div>
             {iconErr ? (
               <div className="small fbad" role="alert" data-app-icon-err="1">
