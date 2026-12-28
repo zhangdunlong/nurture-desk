@@ -1,10 +1,11 @@
 /**
- * 手机桌面图标（仅 Android 壳）：四套配色图标的目录、当前选择与切换。
+ * 手机桌面图标（仅 Android 壳）：六款功能图标的目录、当前选择与切换。
  *
  * 图标资源（mipmap-xxxhdpi/ic_launcher、ic_launcher_sakura、ic_launcher_night、
- * ic_launcher_matcha 及自适应背景与单色剪影）由 tools/icons/gen_icons.py 生成；
- * Android 端每套对应一个 <activity-alias>，由 AppIconPlugin 启停来换桌面图标，这里只负责：
- *   - 保存每套配色的展示信息（名称、颜色，供弹层里的 SVG 预览用）；
+ * ic_launcher_matcha、ic_launcher_book、ic_launcher_sunrise 及自适应背景与单色剪影）
+ * 由 tools/icons/gen_icons.py 生成；应用内预览图在 src/assets/app-icons/<id>.png（同一脚本输出）。
+ * Android 端每款对应一个 <activity-alias>，由 AppIconPlugin 启停来换桌面图标，这里只负责：
+ *   - 保存每款的展示信息（名称、一句话说明）；
  *   - 调原生插件查询 / 切换当前样式；
  *   - 在 localStorage 里留一份缓存（nd_app_icon），原生读不到时兜底显示。
  * 只影响本机桌面图标，不涉及账号、不推云端。
@@ -12,53 +13,23 @@
 import { registerPlugin } from '@capacitor/core';
 import { appShell } from './app-update';
 
-export type AppIconId = 'default' | 'sakura' | 'night' | 'matcha';
+export type AppIconId = 'default' | 'sakura' | 'night' | 'matcha' | 'book' | 'sunrise';
 
 export type AppIconDef = {
   id: AppIconId;
   name: string;
+  /** 一句话说明：画的是什么、对应哪项功能（用于无障碍标签与提示） */
   hint: string;
-  /** 背景渐变三停靠点（左上 → 右下）：0、0.52、1 */
-  bg: [string, string, string];
-  /** 心跳折线横向渐变：左 → 右 */
-  line: [string, string];
-  heart: string;
 };
 
-/** 顺序与 AndroidManifest 的四个 activity-alias、gen_icons.py 的 VARIANT_ORDER 一致 */
+/** 顺序与 AndroidManifest 的六个 activity-alias、AppIconPlugin 的 IDS、gen_icons.py 的 ORDER 一致 */
 export const APP_ICONS: AppIconDef[] = [
-  {
-    id: 'default',
-    name: '暖橙',
-    hint: '默认，温暖有活力',
-    bg: ['#FFC59C', '#FF8F63', '#F05A3F'],
-    line: ['#FF9F74', '#EE5138'],
-    heart: '#FFFFFF',
-  },
-  {
-    id: 'sakura',
-    name: '樱粉紫',
-    hint: '樱粉过渡到淡紫',
-    bg: ['#FFB0D4', '#D29BF7', '#8C6DF2'],
-    line: ['#E08CF8', '#7C5CF0'],
-    heart: '#FFFFFF',
-  },
-  {
-    id: 'night',
-    name: '霓虹夜',
-    hint: '深蓝夜色配霓虹粉心电线',
-    bg: ['#2C2170', '#1A1654', '#0C1038'],
-    line: ['#FF6FC4', '#FF2D8D'],
-    heart: '#ECFEFF',
-  },
-  {
-    id: 'matcha',
-    name: '抹茶',
-    hint: '浅黄绿过渡到青绿',
-    bg: ['#DCF7A2', '#84DFAB', '#20AB7B'],
-    line: ['#27B685', '#0F9A6C'],
-    heart: '#FFFFFF',
-  },
+  { id: 'default', name: '暖怀', hint: '暖橙 · 准妈妈侧影里一颗小心：守护与陪伴（默认）' },
+  { id: 'sakura', name: '小脚印', hint: '樱粉紫 · 一对小脚印：胎动与成长记录' },
+  { id: 'night', name: '晚安曲', hint: '夜空 · 月牙与星：胎教故事和睡前陪伴' },
+  { id: 'matcha', name: '新芽', hint: '抹茶绿 · 两片嫩叶：一天天长大' },
+  { id: 'book', name: '绘本', hint: '晴空蓝 · 翻开的书与星：故事和知识库' },
+  { id: 'sunrise', name: '晨光', hint: '蜜桃金 · 地平线上的太阳：等待相见的日子' },
 ];
 
 export const APP_ICON_DEFAULT: AppIconId = 'default';

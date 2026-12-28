@@ -654,7 +654,8 @@ html[data-theme-img='1'] body::before {
   box-shadow: 0 4px 10px rgba(60, 34, 24, 0.14);
 }
 
-.app-icon-opt__art svg {
+.app-icon-opt__art svg,
+.app-icon-opt__art img {
   display: block;
   width: 100%;
   height: 100%;

@@ -16,9 +16,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /**
  * 手机桌面图标切换（Android）。
  *
- * 四套图标（暖橙 / 樱粉紫 / 霓虹夜 / 抹茶）在 AndroidManifest 里各对应一个 MAIN+LAUNCHER 的
+ * 六款图标（暖怀 / 小脚印 / 晚安曲 / 新芽 / 绘本 / 晨光）在 AndroidManifest 里各对应一个 MAIN+LAUNCHER 的
  * activity-alias；这里只做一件事：用 PackageManager.setComponentEnabledSetting 先启用目标
- * alias、再停用其余三个（DONT_KILL_APP，当前界面不退出），并把选择存进 SharedPreferences。
+ * alias、再停用其余五个（DONT_KILL_APP，当前界面不退出），并把选择存进 SharedPreferences。
  * 应用每次启动时（load）核对一次：若系统里的启用状态和记录不一致（例如覆盖升级后组件状态
  * 被重置），按记录重新应用。
  */
@@ -29,12 +29,14 @@ public class AppIconPlugin extends Plugin {
     private static final String KEY = "current";
 
     /** 变体 id 与 AndroidManifest 里的 activity-alias 后缀一一对应 */
-    private static final String[] IDS = { "default", "sakura", "night", "matcha" };
+    private static final String[] IDS = { "default", "sakura", "night", "matcha", "book", "sunrise" };
     private static final String[] ALIAS_SUFFIX = {
             "MainActivityDefault",
             "MainActivitySakura",
             "MainActivityNight",
-            "MainActivityMatcha"
+            "MainActivityMatcha",
+            "MainActivityBook",
+            "MainActivitySunrise"
     };
 
     private static int indexOf(String id) {
@@ -84,7 +86,7 @@ public class AppIconPlugin extends Plugin {
         return saved >= 0 ? saved : 0;
     }
 
-    /** 先开目标 alias，再关其余三个；DONT_KILL_APP 保证当前界面不退出 */
+    /** 先开目标 alias，再关其余；DONT_KILL_APP 保证当前界面不退出 */
     private boolean apply(int idx) {
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();

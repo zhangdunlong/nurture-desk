@@ -332,7 +332,7 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
                     }}
                   >
                     <span className="app-icon-opt__art">
-                      <AppIconArt icon={it} uid={it.id} />
+                      <AppIconArt icon={it} />
                     </span>
                     <span className="app-icon-opt__name">{it.name}</span>
                     {on ? (
@@ -350,7 +350,7 @@ export function BrandSheet({ open, onClose }: { open: boolean; onClose: () => vo
               </div>
             ) : (
               <span className="field__help">
-                换的是手机桌面上的应用图标，只影响这台手机；点一下立刻生效并回到桌面，个别桌面要等几秒或滑回桌面才刷新，图标也可能挪到桌面空位。Android 13 及以上开了「主题图标」时，会按系统配色显示心形剪影。
+                六款图标各画一件事：暖怀（孕妈侧影，守护）、小脚印（胎动记录）、晚安曲（胎教故事和哄睡）、新芽（一天天长大）、绘本（故事与知识库）、晨光（等待相见）。只影响这台手机的桌面；点一下立刻生效并回到桌面，个别桌面要等几秒或滑回桌面才刷新，图标也可能挪到桌面空位。Android 13 及以上开了「主题图标」时，会按系统配色显示所选图标单色剪影。
               </span>
             )}
           </div>

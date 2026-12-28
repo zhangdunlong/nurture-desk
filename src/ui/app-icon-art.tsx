@@ -1,44 +1,30 @@
 /**
- * 手机桌面图标的矢量预览：与 tools/icons/gen_icons.py 同一套设计坐标
- * （1024×1024：圆角方块渐变底 + 白色爱心 + 穿心心跳折线）。
- * 颜色是图标画面本身的固定配色，不跟随应用主题。
+ * 手机桌面图标的应用内预览：直接用 gen_icons.py 输出的 144px 预览图
+ * （src/assets/app-icons/<id>.webp），与桌面图标同一份渲染结果，避免手写 SVG 走样。
+ * 六张图合计约几十 KB，构建时内联进分包（vite assetsInlineLimit 已调高）。
+ * 图片是图标画面本身的固定配色，不跟随应用主题。
  */
 import type { AppIconDef } from '../data/app-icon';
+import artDefault from '../assets/app-icons/default.webp';
+import artSakura from '../assets/app-icons/sakura.webp';
+import artNight from '../assets/app-icons/night.webp';
+import artMatcha from '../assets/app-icons/matcha.webp';
+import artBook from '../assets/app-icons/book.webp';
+import artSunrise from '../assets/app-icons/sunrise.webp';
 
-/* 心形轮廓：6 段三次贝塞尔，与 gen_icons.py 的 HEART_SEGS 一一对应 */
-const HEART_PATH =
-  'M512 800 C512 800 210 612 210 390 C210 286 296 216 388 216 C444 216 489 246 512 302 ' +
-  'C535 246 580 216 636 216 C728 216 814 286 814 390 C814 612 512 800 512 800 Z';
+/**
+ * 在渲染时再取图：六张图内联在入口分包里，若在模块顶层建映射表，
+ * 循环依赖下会在入口分包初始化前读到常量（TDZ 报错，首屏白屏）。
+ */
+function artSrc(id: AppIconDef['id']): string {
+  if (id === 'sakura') return artSakura;
+  if (id === 'night') return artNight;
+  if (id === 'matcha') return artMatcha;
+  if (id === 'book') return artBook;
+  if (id === 'sunrise') return artSunrise;
+  return artDefault;
+}
 
-/* 心跳折线：基线 → 小上 → 深谷 → 高峰 → 回基线 */
-const ECG_POINTS = '322,516 424,516 460,458 504,588 542,444 578,516 702,516';
-
-export function AppIconArt({ icon, uid }: { icon: AppIconDef; uid: string }) {
-  const bgId = 'nd-icon-bg-' + uid;
-  const lineId = 'nd-icon-ecg-' + uid;
-  return (
-    <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={bgId} x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor={icon.bg[0]} />
-          <stop offset="0.52" stopColor={icon.bg[1]} />
-          <stop offset="1" stopColor={icon.bg[2]} />
-        </linearGradient>
-        <linearGradient id={lineId} x1="322" y1="0" x2="702" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor={icon.line[0]} />
-          <stop offset="1" stopColor={icon.line[1]} />
-        </linearGradient>
-      </defs>
-      <rect width="1024" height="1024" rx="226" fill={'url(#' + bgId + ')'} />
-      <path d={HEART_PATH} fill={icon.heart} />
-      <polyline
-        points={ECG_POINTS}
-        fill="none"
-        stroke={'url(#' + lineId + ')'}
-        strokeWidth="40"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+export function AppIconArt({ icon }: { icon: AppIconDef }) {
+  return <img src={artSrc(icon.id)} alt="" aria-hidden="true" draggable={false} />;
 }
