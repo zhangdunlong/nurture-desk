@@ -88,6 +88,13 @@ describe('故事分龄', () => {
     expect(stageOf({ bornAt: '', weeks: 40, today: '2026-12-09' })).toBe('P1');
   });
 
+  /* 区间文案必须与 stageOf 的 28 周阈值同口径：28 周整已经归 P1，
+     文案若还写「P0 孕 20–28 周」，28 周的家长会看到 P1 却被告知还在 P0。 */
+  it('胎教两段的区间文案与 28 周阈值一致', function () {
+    expect(stageRange('P0')).toBe('孕 20–27 周');
+    expect(stageRange('P1')).toBe('孕 28 周–出生');
+  });
+
   /* 出生日期在「今天」之后（预览日期被挪回孕期）：不能算出负月龄，
      也不能因此判成 B0 —— 那是「已经生了」的判断，而这时还没生。 */
   it('出生日还没到就回落到孕期，不出现负月龄', function () {
@@ -233,6 +240,23 @@ describe('故事库', () => {
       s.paras.forEach(function (p) {
         expect(p.trim().length).toBeGreaterThan(0);
       });
+    });
+  });
+
+  /* 2026-12 审查：P1 原有 18 篇是「已出生小孩『我』」的第一人称，胎教时「我」不是胎儿。
+     已改成对肚子里宝宝说的「你」或爸爸妈妈口吻；这 18 篇不许再出现单数的「我」。 */
+  it('胎教 P1 面向宝宝：原小孩第一人称的 18 篇都是「你」口吻', function () {
+    const ids = [
+      'p1-pocket', 'p1-windowlight', 'p1-bike', 'p1-soup', 'p1-snowman', 'p1-books',
+      'p1-postbox', 'p1-sewing', 'p1-pond', 'p1-toybox', 'p1-cradle', 'p1-name',
+      'p1-morning', 'p1-sweater', 'p1-musicbox', 'p1-moonwalk', 'p1-shop', 'p1-home',
+    ];
+    ids.forEach(function (id) {
+      const s = storyById(id);
+      expect(s && s.stage).toBe('P1');
+      const t = s ? s.paras.join('') : '';
+      expect(/你/.test(t)).toBe(true);
+      expect(/我(?!们)/.test(t)).toBe(false);
     });
   });
 

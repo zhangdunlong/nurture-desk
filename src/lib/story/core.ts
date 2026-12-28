@@ -61,13 +61,13 @@ export const STORY_STAGES: { key: StoryStage; name: string; range: string; note:
   {
     key: 'P0',
     name: '胎教 · 初听',
-    range: '孕 20–28 周',
+    range: '孕 20–27 周',
     note: '胎儿这时开始能听到妈妈体内的低频声。句子要短、要有重复，念的时候慢一点，不用讲道理。',
   },
   {
     key: 'P1',
     name: '胎教 · 熟悉',
-    range: '孕 29 周–出生',
+    range: '孕 28 周–出生',
     note: '听觉已经接近新生儿。可以让爸爸来念——爸爸的声音频率更低，隔着肚皮更容易传进去。',
   },
   {
