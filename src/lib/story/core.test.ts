@@ -260,6 +260,23 @@ describe('故事库', () => {
     });
   });
 
+  /* 2026-12 复查：P0 胎教段还残留 12 篇「已出生小孩『我』」第一人称生活场景
+     （吃桃子、海边捡贝壳、烤面包、浇花、点蜡烛……）。同样改成爸爸妈妈对肚子里
+     宝宝说的「你」口吻，这 12 篇不许再出现单数的「我」。 */
+  it('胎教 P0 面向宝宝：原小孩第一人称的 12 篇都是「你」口吻', function () {
+    const ids = [
+      'p0-window', 'p0-bread', 'p0-shell', 'p0-sock', 'p0-peach', 'p0-goldfish',
+      'p0-lantern', 'p0-appleseed', 'p0-quilt', 'p0-candle', 'p0-garden', 'p0-breath',
+    ];
+    ids.forEach(function (id) {
+      const s = storyById(id);
+      expect(s && s.stage).toBe('P0');
+      const t = s ? s.paras.join('') : '';
+      expect(/你/.test(t)).toBe(true);
+      expect(/我(?!们)/.test(t)).toBe(false);
+    });
+  });
+
   /* 分段的目的是「念一段、看一眼孩子」。卡住呼吸的是篇幅，不是句号数量：
      一段最多 4 个句末标点（对话体里一问一答各算一个）、最多 60 字。 */
   it('每一段都能一口气念完', function () {
@@ -380,12 +397,12 @@ describe('故事来源', function () {
     expect(originOf('')).toBe('改编');
   });
 
-  it('全库 183 篇原创、42 篇改编', function () {
+  it('全库 184 篇原创、41 篇改编', function () {
     const n = { 原创: 0, 改编: 0 };
     STORIES.forEach(function (s) {
       n[originOf(s.from)]++;
     });
-    expect(n).toEqual({ 原创: 183, 改编: 42 });
+    expect(n).toEqual({ 原创: 184, 改编: 41 });
   });
 
   it('每段的原创/改编分布稳定', function () {
@@ -395,7 +412,7 @@ describe('故事来源', function () {
       B0: [16, 0],
       B6: [22, 0],
       Y1: [20, 2],
-      Y2: [4, 14],
+      Y2: [5, 13],
       Y3: [1, 17],
       LONG: [0, 9],
     };

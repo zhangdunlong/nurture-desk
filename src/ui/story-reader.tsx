@@ -83,6 +83,8 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
   const utterSeqRef = useRef(0);
   const pendingUtterRef = useRef<PendingUtter | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  /** 用户自己按的暂停（Audio 挂起等「继续」）；false 时 Audio 被暂停视为被别的应用抢了音频焦点 */
+  const holdRef = useRef(false);
   const urlsRef = useRef<string[]>([]);
   const webCancelRef = useRef<(() => void) | null>(null);
   const cloneCacheRef = useRef<Record<string, Promise<CloneResult>>>({});
@@ -137,9 +139,12 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     }
     const a = audioRef.current;
     audioRef.current = null;
+    holdRef.current = false;
     if (a) {
       a.onended = null;
       a.onerror = null;
+      a.onpause = null;
+      a.onplaying = null;
       try {
         a.pause();
       } catch (e) {
@@ -353,6 +358,28 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     return cache[key];
   }
 
+  /**
+   * 外部打断（后台音乐等抢走音频焦点）：WebView 把 Audio 暂停了但不触发 ended。
+   * 把界面切到「暂停」并提示，点「继续」从停下的地方接着听；若系统随后自己恢复播放，再切回「播放中」。
+   */
+  function watchInterrupt(a: HTMLAudioElement): void {
+    let soft = false;
+    a.onpause = function () {
+      if (audioRef.current !== a || holdRef.current || soft) return;
+      soft = true;
+      setStatus('paused');
+      setMessage('被其他声音打断了，点「继续」接着听');
+    };
+    a.onplaying = function () {
+      if (audioRef.current !== a || !soft) return;
+      soft = false;
+      if (!holdRef.current) {
+        setStatus('playing');
+        setMessage('');
+      }
+    };
+  }
+
   /** 播放转换好的音频；整段播完才 resolve（暂停时 Audio 挂起、Promise 保持未决，与 clone 一致） */
   function playTimbreUrl(url: string, i: number, session: number): Promise<void> {
     return new Promise<void>(function (resolve, reject) {
@@ -366,6 +393,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
         if (audioRef.current === a) audioRef.current = null;
         reject(new Error('转换后的音频放不出来'));
       };
+      watchInterrupt(a);
       setStatus('playing');
       setCurrent(i);
       setMessage('');
@@ -453,6 +481,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
           reject(new Error('合成出来的音频放不出来，可以在声音页试听检查服务'));
         };
       });
+      watchInterrupt(a);
       setStatus('playing');
       setCurrent(i);
       setMessage('');
@@ -520,6 +549,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     const m = effectiveVoiceMode(settingsRef.current);
     const canHoldAudio = m === 'clone' || (m === 'timbre' && voiceShell() === 'android');
     if (canHoldAudio && audioRef.current && st === 'playing') {
+      holdRef.current = true;
       try {
         audioRef.current.pause();
       } catch (e) {
@@ -538,6 +568,7 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
     const canHoldAudio = m === 'clone' || (m === 'timbre' && voiceShell() === 'android');
     if (canHoldAudio && audioRef.current) {
       const a = audioRef.current;
+      holdRef.current = false;
       a.playbackRate = settingsRef.current.rate;
       setStatus('playing');
       setMessage('');

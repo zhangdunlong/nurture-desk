@@ -114,6 +114,8 @@ function usePreviewer() {
     if (a) {
       a.onended = null;
       a.onerror = null;
+      a.onpause = null;
+      a.onplaying = null;
       try {
         a.pause();
       } catch (e) {
@@ -241,14 +243,28 @@ function usePreviewer() {
       const a = new Audio(url);
       audioRef.current = a;
       let done = false;
+      let cancelled = false;
+      let started = false;
+      let graceTimer = 0;
+      let watchTimer = 0;
+      let lastPos = -1;
+      let stallTicks = 0;
+      function clearTimers(): void {
+        if (graceTimer) window.clearTimeout(graceTimer);
+        if (watchTimer) window.clearInterval(watchTimer);
+        graceTimer = 0;
+        watchTimer = 0;
+      }
       function finish(ok: boolean, msg?: string) {
         if (done) return;
         done = true;
+        clearTimers();
         if (stopFnRef.current === cancel) stopFnRef.current = null;
         if (ok) resolve();
         else reject(new Error(msg || '音频放不出来'));
       }
       function cancel() {
+        cancelled = true;
         try {
           a.pause();
         } catch (e) {
@@ -262,6 +278,41 @@ function usePreviewer() {
       a.onerror = function () {
         finish(false, '合成出来的音频放不出来，检查服务输出格式');
       };
+      /* 被别的应用抢走音频焦点（如后台音乐）时，WebView 可能只把音频暂停、不触发 ended：
+         暂停后等一小会儿，没自己恢复就把这轮试听收尾，按钮不至于一直停在「停止试听」 */
+      a.onplaying = function () {
+        started = true;
+        stallTicks = 0;
+        if (graceTimer) {
+          window.clearTimeout(graceTimer);
+          graceTimer = 0;
+        }
+      };
+      a.onpause = function () {
+        if (done || cancelled || graceTimer) return;
+        graceTimer = window.setTimeout(function () {
+          graceTimer = 0;
+          if (done || cancelled || !a.paused) return;
+          finish(false, '试听被其他声音打断了，再点一次');
+        }, 700);
+      };
+      /* 兜底：个别机型被抢焦点时连 pause 事件都不发，播起来后进度长时间不动也收尾 */
+      watchTimer = window.setInterval(function () {
+        if (done || cancelled || !started || a.paused) return;
+        if (a.currentTime !== lastPos) {
+          lastPos = a.currentTime;
+          stallTicks = 0;
+          return;
+        }
+        stallTicks++;
+        if (stallTicks < 3) return;
+        try {
+          a.pause();
+        } catch (e) {
+          // 忽略
+        }
+        finish(false, '试听被其他声音打断了，再点一次');
+      }, 1500);
       stopFnRef.current = cancel;
       try {
         const p = a.play();

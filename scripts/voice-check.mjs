@@ -1159,6 +1159,53 @@ try {
     JSON.stringify(pvDone)
   );
 
+  /* 13.1b 试听被外部打断（后台音乐抢走音频焦点 → Audio 被暂停、没有 ended）：
+     按钮不能一直卡在「停止试听」，要收尾并给出提示 */
+  await page3.evaluate(function () {
+    const Orig = window.Audio;
+    window.__audios = [];
+    window.Audio = function (src) {
+      const a = new Orig(src);
+      window.__audios.push(a);
+      return a;
+    };
+    window.Audio.prototype = Orig.prototype;
+  });
+  await clickSel(page3, '[data-offline-preview]');
+  const cutInfo = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const list = window.__audios || [];
+        const a = list[list.length - 1];
+        if (!a || a.paused) return null;
+        if (a.currentTime < 0.05) return null;
+        const before = a.currentTime;
+        a.pause();
+        return { before: before, ended: a.ended, paused: a.paused };
+      });
+    },
+    8000,
+    30
+  );
+  const cutDone = await waitFor(
+    async function () {
+      return page3.evaluate(function () {
+        const btn = document.querySelector('[data-offline-preview]');
+        const label = btn ? String(btn.innerText || '').trim() : '';
+        if (label.indexOf('停止试听') >= 0) return null;
+        const err = document.querySelector('[data-voice-preview-err]');
+        return { label: label, err: err ? String(err.textContent || '') : '' };
+      });
+    },
+    4000,
+    60
+  );
+  check(
+    '模拟 Android：试听被其他声音打断（只有 pause 没有 ended）→ 按钮复位并提示再点一次',
+    !!cutInfo && !cutInfo.ended && cutInfo.paused && !!cutDone && cutDone.label === '试听我的音色' && cutDone.err.indexOf('被其他声音打断') >= 0,
+    JSON.stringify({ cut: cutInfo, done: cutDone })
+  );
+
   /* 13.2 听原声对比：系统默认音高念同一段 */
   const speakBefore = await page3.evaluate(function () {
     return window.__tts.speak.length;
@@ -1328,6 +1375,46 @@ try {
     '本机音色朗读：继续后从第 2 段接着播且不重新导出',
     !!a4 && a4.synth === synthAtPause && a4.toggle === '暂停',
     JSON.stringify(a4 && { on: a4.onIdx, st: a4.status, synth: a4.synth, atPause: synthAtPause })
+  );
+
+  /* 13.3a2 外部打断：后台音乐抢走音频焦点 → Audio 被暂停（没有 ended）
+     → 朗读条切到「暂停」并提示，点「继续」从原处接着播 */
+  const cutRead = await page3.evaluate(function () {
+    const list = window.__audios || [];
+    const a = list[list.length - 1];
+    if (!a || a.paused || a.ended) {
+      return { ok: false, why: a ? { paused: a.paused, ended: a.ended, t: a.currentTime } : 'no-audio' };
+    }
+    const t = a.currentTime;
+    a.pause();
+    return { ok: true, t: t };
+  });
+  const aCut = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'paused' && v.msg ? v : null;
+    },
+    2000,
+    40
+  );
+  check(
+    '本机音色朗读：被其他声音打断（只有 pause 没有 ended）→ 切到「暂停」并提示，点「继续」可接着听',
+    !!cutRead.ok && !!aCut && aCut.onIdx === 1 && aCut.toggle === '继续' && aCut.msg.indexOf('被其他声音打断') >= 0,
+    JSON.stringify({ cut: cutRead, st: aCut && { st: aCut.status, on: aCut.onIdx, toggle: aCut.toggle, msg: aCut.msg } })
+  );
+  await clickSel(page3, '[data-reader-toggle]');
+  const aRes = await waitFor(
+    async function () {
+      const v = await aSnap();
+      return v && v.status === 'playing' && v.onIdx === 1 ? v : null;
+    },
+    2000,
+    40
+  );
+  check(
+    '本机音色朗读：被打断后点「继续」从第 2 段原处接着播（不重新导出）',
+    !!aRes && aRes.synth === synthAtPause && aRes.msg === '' && aRes.toggle === '暂停',
+    JSON.stringify(aRes && { on: aRes.onIdx, st: aRes.status, synth: aRes.synth, atPause: synthAtPause })
   );
 
   await clickSel(page3, '[data-reader-stop]');
