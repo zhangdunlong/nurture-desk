@@ -749,6 +749,11 @@ export function StoryVoice({ go }: { go: (path: string) => void }) {
         </button>
       </div>
 
+      <div className="note st-voice-note st-voice-safety" data-voice-safety="1">
+        <Icon name="info" />
+        <span>胎教时不要贴在肚皮上，正常说话的音量就好；单次 15–30 分钟，宝宝动得异常就停下来歇一歇。</span>
+      </div>
+
       <div className="section">
         <SectionHead title="选一种朗读方式" sub="三档可以随时切换，设好后回故事里听" />
         <div className="st-modes" data-voice-modes="1">

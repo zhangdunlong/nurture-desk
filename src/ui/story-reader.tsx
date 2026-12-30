@@ -628,7 +628,16 @@ export function useStoryReader(paras: string[], storyKey: string): StoryReader {
   };
 }
 
-export function StoryReadBar({ reader, onVoice }: { reader: StoryReader; onVoice: () => void }) {
+export function StoryReadBar({
+  reader,
+  onVoice,
+  safety,
+}: {
+  reader: StoryReader;
+  onVoice: () => void;
+  /** 胎教两段（P0 / P1）才显示腹部音量安全提示，已出生后的故事不显示 */
+  safety?: boolean;
+}) {
   const busy = reader.status === 'playing' || reader.status === 'loading';
   let toggleLabel = '听故事';
   if (reader.status === 'playing' || reader.status === 'loading') toggleLabel = '暂停';
@@ -688,6 +697,12 @@ export function StoryReadBar({ reader, onVoice }: { reader: StoryReader; onVoice
       {reader.message ? (
         <div className={msgClass} data-reader-msg="1">
           {reader.message}
+        </div>
+      ) : null}
+      {safety ? (
+        <div className="st-listen__safety" data-story-safety="1">
+          <Icon name="info" size={13} />
+          <span>不要贴在肚皮上，正常说话的音量就好。</span>
         </div>
       ) : null}
     </div>

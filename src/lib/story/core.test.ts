@@ -13,10 +13,13 @@ import {
   STORY_ORIGINS,
   STORY_STAGES,
   STORY_TAGS,
+  weekNumber,
+  weeklyPick,
   type Story,
   type StoryStage,
 } from './core';
-import { STORIES, storiesOf, storyById } from './tales';
+import { STORIES, storiesOf, storyById, weeklyPoolOf } from './tales';
+import { TAIJIAO } from './tales/taijiao';
 import { TIPS } from './tales/tips';
 import { addDays } from '../date';
 
@@ -198,6 +201,68 @@ describe('每日轮换', () => {
   });
 });
 
+describe('本周固定篇', () => {
+  /* 整个「周一起算」是建立在纪元日恰好是周一上的。这条钉死它 ——
+     以后有人改 EPOCH，这条会先红，而不是等用户发现「周三就换篇了」。 */
+  it('纪元日 2024-01-01 确实是周一', function () {
+    expect(new Date('2024-01-01T00:00:00Z').getUTCDay()).toBe(1);
+    expect(dayNumber('2024-01-01')).toBe(0);
+  });
+
+  it('同一周内七天拿到同一篇', function () {
+    const p = pool(12);
+    const first = weeklyPick(p, '2024-01-01');
+    for (let d = 1; d <= 6; d++) {
+      expect(weeklyPick(p, addDays('2024-01-01', d))).toBe(first);
+    }
+  });
+
+  it('周一换一篇，周日还是上周那篇', function () {
+    const p = pool(12);
+    const sun = weeklyPick(p, '2024-01-07');
+    const mon = weeklyPick(p, '2024-01-08');
+    expect(mon).not.toBe(sun);
+    expect(weekNumber('2024-01-08') - weekNumber('2024-01-07')).toBe(1);
+  });
+
+  it('池子转完一圈回到同一篇', function () {
+    const p = pool(12);
+    const base = '2024-03-04';
+    expect(weeklyPick(p, addDays(base, 7 * 12))).toBe(weeklyPick(p, base));
+    expect(weeklyPick(p, addDays(base, 7 * 11))).not.toBe(weeklyPick(p, base));
+  });
+
+  it('池子为空或日期不合法时返回 undefined，不抛错', function () {
+    expect(weeklyPick([], '2026-12-09')).toBeUndefined();
+    expect(weeklyPick(pool(3), '不是日期')).toBeTruthy();
+  });
+
+  it('只有胎教两段有固定篇，两段各自成池，池子里全是本段韵文且都带念法/方向/想说的话', function () {
+    const p0 = weeklyPoolOf('P0');
+    const p1 = weeklyPoolOf('P1');
+    expect(p0.length).toBeGreaterThanOrEqual(10);
+    expect(p1.length).toBeGreaterThanOrEqual(8);
+    expect(weeklyPoolOf('B0')).toEqual([]);
+    expect(weeklyPoolOf('Y1')).toEqual([]);
+    expect(weeklyPoolOf('LONG')).toEqual([]);
+    /* P0 与 P1 分池：合池 22 篇对 12 周孕期来说会退化成「一周换一篇」 */
+    p0.forEach(function (s) {
+      expect(s.id.indexOf('p0-r-')).toBe(0);
+      expect(s.stage).toBe('P0');
+      expect(s.tip && s.tip.length).toBeGreaterThanOrEqual(8);
+      expect(s.direction && s.direction.length).toBeGreaterThan(0);
+      expect(s.toBaby && s.toBaby.length).toBeGreaterThan(0);
+    });
+    p1.forEach(function (s) {
+      expect(s.id.indexOf('p1-r-')).toBe(0);
+      expect(s.stage).toBe('P1');
+      expect(s.tip && s.tip.length).toBeGreaterThanOrEqual(8);
+      expect(s.direction && s.direction.length).toBeGreaterThan(0);
+      expect(s.toBaby && s.toBaby.length).toBeGreaterThan(0);
+    });
+  });
+});
+
 describe('朗读时长', () => {
   it('再短的正文也至少算 1 分钟', function () {
     expect(readingMinutes(['很短。'])).toBe(1);
@@ -233,7 +298,8 @@ describe('故事库', () => {
 
   it('每篇都有标题、正文、出处和标签', function () {
     STORIES.forEach(function (s: Story) {
-      expect(s.title.length).toBeGreaterThan(1);
+      /* 允许单字标题：P1 韵文收了王维《画》，标题就是一个「画」字 */
+      expect(s.title.trim().length).toBeGreaterThan(0);
       expect(s.paras.length).toBeGreaterThanOrEqual(3);
       expect(s.from.length).toBeGreaterThan(0);
       expect(s.tags.length).toBeGreaterThan(0);
@@ -382,6 +448,191 @@ describe('故事库', () => {
   });
 });
 
+/* 2026-12-29 胎教两段（P0/P1）重新设计时定下的选材红线，写成断言防止以后补写时滑回去。
+   六条红线：① 视角（不出现已出生幼儿的生活场景）② 情绪安全 ③ 身体安全
+   ④ 认知负荷（P0 不做教学任务）⑤ 视角自洽 ⑥ 生命意象（不写凋零与分离）。
+   机器查不了 ④⑤⑥，但 ② 和「重写过的篇目不许退回原词」都能钉死。 */
+describe('胎教选材红线', function () {
+  /* 情绪红线：身材、时间、竞争、节食、身体不适。
+     这些词出现在胎教故事里，孕妈读到会先紧张，而不是放松。 */
+  it('胎教两段不出现触发身材与时间焦虑的词', function () {
+    const bad = ['瘦', '胖', '来不及', '抢', '节食', '肿', '迷路', '找不到路'];
+    storiesOf('P0')
+      .concat(storiesOf('P1'))
+      .forEach(function (s) {
+        const t = s.paras.join('') + s.title;
+        bad.forEach(function (w) {
+          expect(t.indexOf(w)).toBe(-1);
+        });
+      });
+  });
+
+  /* 身体红线：孕妇不碰明火、不用刀、不用针、不提重物、不蹲、不泡过热的水。
+     逐篇钉死重写前后的差别 —— 只查关键词，以后怎么改都不会把「妈妈拿刀」写回来。 */
+  it('重写过的篇目不再出现原来的红线词', function () {
+    const cases: [string, string[]][] = [
+      ['p0-cloud', ['屋子里的宝宝']],
+      ['p0-milk', ['你要喝掉它吗', '妈妈听见了']],
+      ['p0-warm', ['你看着它']],
+      ['p0-moon', ['瘦', '胖']],
+      ['p0-clock', ['来不及', '急也没有用']],
+      ['p0-fish', ['抢', '吃一点点就够了']],
+      ['p0-leaf', ['该回家了', '大地妈妈', '新的小叶子']],
+      ['p0-lamp', ['最后一个人']],
+      ['p0-heart', ['很响']],
+      ['p0-candle', ['蜡烛', '火苗', '挪近']],
+      ['p0-lantern', ['蜡烛', '吹灭']],
+      ['p0-kettle', ['在火上', '把火关了']],
+      ['p0-float', ['坐进去', '蹬']],
+      ['p0-washer', ['洗衣粉', '妈妈站起来']],
+      ['p0-garden', ['妈妈拿着喷壶', '妈妈蹲下来']],
+      ['p0-feather', ['落进了一个人的梦里']],
+      ['p0-quilt', ['拍了拍被子', '灰尘']],
+      ['p0-appleseed', ['她拿刀']],
+      ['p0-bread', ['一刀切下去']],
+      ['p0-peach', ['手指放进嘴里']],
+      ['p1-puddle', ['踩', '雨鞋']],
+      ['p1-flour-map', ['面粉', '擀面杖', '我小时候']],
+      ['p1-upstairs-piano', ['切菜', '刀落在']],
+      ['p1-tiny-shelf', ['我把自己的书']],
+      ['p1-slow-elevator', ['剥开一只橘子', '搬家的人']],
+      ['p1-unclaimed-scarf', ['小男孩', '蹲下来']],
+      ['p1-sewing', ['妈妈坐在窗边缝']],
+      ['p1-soup', ['妈妈把火关小', '她把热汤']],
+      ['p1-bear', ['就一口', '睡了整整一个冬天']],
+      ['p1-snow', ['舌头上', '冻僵']],
+      ['p1-rabbit', ['不能睡', '我要等天亮']],
+      ['p1-kite', ['都害怕', '往下掉']],
+      ['p1-bath', ['先是凉的']],
+      ['p1-boat', ['我会不会沉']],
+      ['p1-bird', ['也可能不来了']],
+      ['p1-cookie', ['倒进嘴里']],
+      ['p1-apple', ['她拿刀']],
+      ['p1-hands', ['有一点肿', '有点酸']],
+      ['p1-ant', ['找不到路']],
+    ];
+    cases.forEach(function (c) {
+      const s = storyById(c[0]);
+      expect(s).toBeTruthy();
+      const t = s ? s.paras.join('') : '';
+      c[1].forEach(function (w) {
+        expect(t.indexOf(w)).toBe(-1);
+      });
+    });
+  });
+
+  /* 韵文档（id 以 p0-r- 开头）的硬口径。
+     依据：Hepper & Shahidullah 的胎心反应数据 —— 27 周时 96% 的胎儿对 250/500 Hz
+     有反应，对 1000 Hz 与 3000 Hz 无一例有反应（那要到 33 / 35 周）。也就是说 P0 段
+     只有低频的音高轮廓和节奏传得进去，高频拟声念了也是白念。 */
+  it('胎教韵文只用低频拟声，且一律对着「你」念', function () {
+    const high = ['叮', '啾', '滴答', '铛', '铃', '嘀'];
+    const list = storiesOf('P0').filter(function (s) {
+      return s.id.indexOf('p0-r-') === 0;
+    });
+    expect(list.length).toBeGreaterThanOrEqual(10);
+    list.forEach(function (s) {
+      const t = s.paras.join('') + s.title;
+      high.forEach(function (w) {
+        expect(t.indexOf(w)).toBe(-1);
+      });
+      expect(/你/.test(t)).toBe(true);
+      expect(/我(?!们)/.test(t)).toBe(false);
+    });
+  });
+
+  /* P1 韵文档（id 以 p1-r- 开头）：古诗 / 对韵 / 原创童谣共用同一套口径。
+     P1 段胎儿听觉已经接近新生儿，高频拟声的限制放宽不了多少 —— 仍然统一不用，
+     省得念的人一边念一边担心「这个字宝宝听不听得见」。 */
+  it('P1 韵文同样只用低频拟声，且一律对着「你」念', function () {
+    const high = ['叮', '啾', '滴答', '铛', '铃', '嘀'];
+    const list = storiesOf('P1').filter(function (s) {
+      return s.id.indexOf('p1-r-') === 0;
+    });
+    expect(list.length).toBe(10);
+    list.forEach(function (s) {
+      const t = s.paras.join('') + s.title;
+      high.forEach(function (w) {
+        expect(t.indexOf(w)).toBe(-1);
+      });
+      expect(/你/.test(t)).toBe(true);
+      expect(/我(?!们)/.test(t)).toBe(false);
+    });
+  });
+});
+
+/* 2026-12-30 胎教两段每篇补的两个栏目：胎教方向（一句写这篇在练什么）+
+   妈妈想对你说（一句直接对宝宝说的话）。内容在 tales/taijiao.ts，按 id 挂到每篇上。 */
+describe('胎教两栏目', function () {
+  it('胎教两段 142 篇每篇都有胎教方向与妈妈想对你说，且长度在对的区间里', function () {
+    const all = storiesOf('P0').concat(storiesOf('P1'));
+    expect(all.length).toBe(142);
+    all.forEach(function (s) {
+      expect(s.direction).toBeTruthy();
+      expect(s.toBaby).toBeTruthy();
+      const d = s.direction || '';
+      const b = s.toBaby || '';
+      expect(d.length).toBeGreaterThanOrEqual(10);
+      expect(d.length).toBeLessThanOrEqual(32);
+      expect(b.length).toBeGreaterThanOrEqual(20);
+      expect(b.length).toBeLessThanOrEqual(80);
+      /* 是「对着宝宝说」的话：得喊到宝宝，不能写成第三人称旁白 */
+      expect(/你|宝宝/.test(b)).toBe(true);
+      /* 不出现单数「我」：保持「妈妈」自称，视角统一 */
+      expect(/我(?!们)/.test(b)).toBe(false);
+    });
+  });
+
+  it('其它六段没有这两个栏目（只有胎教两段才有）', function () {
+    const others: StoryStage[] = ['B0', 'B6', 'Y1', 'Y2', 'Y3', 'LONG'];
+    others.forEach(function (k) {
+      storiesOf(k).forEach(function (s) {
+        expect(s.direction).toBeUndefined();
+        expect(s.toBaby).toBeUndefined();
+      });
+    });
+  });
+
+  it('两栏目不写无证据的智力宣称，也不写触发焦虑的词', function () {
+    const banned = [
+      '聪明',
+      '智商',
+      '智力',
+      '识字',
+      '右脑',
+      '天赋',
+      '英语',
+      '开发大脑',
+      '变聪明',
+      '瘦',
+      '胖',
+      '来不及',
+      '抢',
+      '节食',
+      '肿',
+    ];
+    storiesOf('P0')
+      .concat(storiesOf('P1'))
+      .forEach(function (s) {
+        const t = (s.direction || '') + '|' + (s.toBaby || '');
+        banned.forEach(function (w) {
+          expect(t.indexOf(w)).toBe(-1);
+        });
+      });
+  });
+
+  it('TAIJIAO 表没有对不上篇目的孤儿条目', function () {
+    const ids: Record<string, true> = {};
+    STORIES.forEach(function (s) {
+      ids[s.id] = true;
+    });
+    Object.keys(TAIJIAO).forEach(function (id) {
+      expect(ids[id]).toBe(true);
+    });
+    expect(Object.keys(TAIJIAO).length).toBe(142);
+  });
+});
+
 /* 来源（原创 / 改编）是从 from 推出来的筛选维度：不另存字段，
    但分成两类后的篇数、每段的分布都钉死，防止以后补写时把 from 写歪。 */
 describe('故事来源', function () {
@@ -397,18 +648,18 @@ describe('故事来源', function () {
     expect(originOf('')).toBe('改编');
   });
 
-  it('全库 184 篇原创、41 篇改编', function () {
+  it('全库 200 篇原创、47 篇改编', function () {
     const n = { 原创: 0, 改编: 0 };
     STORIES.forEach(function (s) {
       n[originOf(s.from)]++;
     });
-    expect(n).toEqual({ 原创: 184, 改编: 41 });
+    expect(n).toEqual({ 原创: 200, 改编: 47 });
   });
 
   it('每段的原创/改编分布稳定', function () {
     const dist: Record<StoryStage, [number, number]> = {
-      P0: [48, 0],
-      P1: [72, 0],
+      P0: [60, 0],
+      P1: [76, 6],
       B0: [16, 0],
       B6: [22, 0],
       Y1: [20, 2],

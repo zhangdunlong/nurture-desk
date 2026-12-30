@@ -9,7 +9,8 @@
 import type { Story } from './core';
 import type { Told } from './marks';
 
-export type StorySource = 'today' | 'all' | 'fav' | 'mine' | 'series' | 'bare';
+/** 来源：今日故事单 / 本周固定篇 / 全部 / 收藏 / 常讲 / 系列 / 裸深链 */
+export type StorySource = 'today' | 'week' | 'all' | 'fav' | 'mine' | 'series' | 'bare';
 
 export interface StoryPlan {
   v: 1;
@@ -19,7 +20,7 @@ export interface StoryPlan {
   cur: string;
   /** 跳过、不记已讲的篇目（仍在 ids 里，可回列表捡回来） */
   skipped: string[];
-  /** 来源：今日故事单 / 全部 / 收藏 / 常讲 / 系列 / 裸深链 */
+  /** 来源：今日故事单 / 本周固定篇 / 全部 / 收藏 / 常讲 / 系列 / 裸深链 */
   source: StorySource;
   /** 系列 key 等必要来源标识 */
   ref: string;
@@ -42,7 +43,7 @@ export const PLAN_KEY = 'nd_story_plan_v1';
 export const CTX_KEY = 'nd_story_ctx_v1';
 export const PLAN_VERSION = 1;
 
-const SOURCES: StorySource[] = ['today', 'all', 'fav', 'mine', 'series', 'bare'];
+const SOURCES: StorySource[] = ['today', 'week', 'all', 'fav', 'mine', 'series', 'bare'];
 
 function isSource(x: unknown): x is StorySource {
   return typeof x === 'string' && SOURCES.indexOf(x as StorySource) >= 0;

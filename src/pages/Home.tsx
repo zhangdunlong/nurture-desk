@@ -11,7 +11,7 @@ import {
   useApp,
 } from '../data/store';
 import { applyRecent, recentHomeKeys } from '../lib/layout/recent';
-import { BabyWeekBox, BabyWeekSheet, PregnancyHero, RabbitArt } from './HomeBaby';
+import { BabyWeekBox, BabyWeekSheet, PregnancyHero } from './HomeBaby';
 import { getToken } from '../data/auth';
 import { daysSince, fetchNews, type NewsItem } from '../data/news';
 import { gestationOf, nextOf, roadmapOf } from '../lib/derive';
@@ -39,6 +39,8 @@ import {
 import { QUICK_SETS } from '../lib/quick-record/core';
 import { fmtMoney, summarize } from '../lib/fee';
 import { QuickBar, QuickResume, useQuickRecord } from '../ui/quick-record';
+import { VoiceRecordButton } from '../ui/voice-record';
+import { BabyHeroArt } from '../ui/baby-photo';
 import { eventTitle } from '../lib/eventTitle';
 import type { Ev } from '../data/db';
 
@@ -122,7 +124,7 @@ function PostpartumHero({ ph, go }: { ph: HomePhase; go: (p: string) => void }) 
   return (
     <div className="hero-wrap" data-hero-kind="postpartum">
       <section className="hero hero--compact hero--warm" aria-label="阶段概览">
-        <RabbitArt />
+        <BabyHeroArt />
         <div className="hero__copy">
           <span className="hero__label">
             <i className="hero__dot" />
@@ -160,7 +162,7 @@ function InfantHero({ ph, stage, go }: { ph: HomePhase; stage: string; go: (p: s
   return (
     <div className="hero-wrap" data-hero-kind="infant">
       <section className="hero hero--compact hero--warm" aria-label="阶段概览">
-        <RabbitArt />
+        <BabyHeroArt />
         <div className="hero__copy">
           <span className="hero__label">
             <i className="hero__dot" />
@@ -394,6 +396,7 @@ export function Home({ go }: { go: (path: string) => void }) {
           </div>
           <QuickBar />
           <QuickResume />
+          <VoiceRecordButton />
         </section>
 
         <section className="box home-agenda" aria-label="下一步" data-home-agenda="1">

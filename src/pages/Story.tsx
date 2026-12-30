@@ -13,13 +13,14 @@ import {
   useApp,
 } from '../data/store';
 import { gestationOf } from '../lib/derive';
-import { STORIES, storiesOf, storyById } from '../lib/story/tales';
+import { STORIES, storiesOf, storyById, weeklyPoolOf } from '../lib/story/tales';
 import { nextSeriesOf, seriesByKey, seriesOfStage, type StorySeries } from '../lib/story/tales/series';
 import { pictureCache } from '../data/picture';
 import { fmtCN } from '../lib/date';
 import {
   batchCount,
   charCount,
+  dayNumber,
   originOf,
   readingMinutes,
   stageName,
@@ -29,6 +30,7 @@ import {
   STORY_ORIGINS,
   STORY_STAGES,
   STORY_TAGS,
+  weeklyPick,
   type Story,
   type StoryOrigin,
   type StoryStage,
@@ -174,6 +176,7 @@ function listPathOf(source: StorySource, stage: StoryStage, ref: string): string
   if (source === 'fav' || source === 'mine') return '/story/mine';
   if (source === 'series') return '/story/all?stage=' + stage;
   if (source === 'bare') return '/story/all?stage=' + stage;
+  /* 'week' 与 'today' 一样回到「今天讲这个」：本周固定篇的入口就在那一页 */
   return '/story';
 }
 
@@ -267,6 +270,14 @@ export function StoryToday({ go }: { go: (path: string) => void }) {
     [scope, poolIds, s.today, tick]
   );
   const items = storyList(plan.ids);
+  /* 本周固定篇：胎教两段才有。同一篇连念 7 天，周一换 —— 见 core.ts weeklyPick 的注释。 */
+  const weekly = useMemo(
+    function () {
+      return weeklyPick(weeklyPoolOf(stage), s.today);
+    },
+    [stage, s.today]
+  );
+  const weekDay = (((dayNumber(s.today) % 7) + 7) % 7) + 1;
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const [flashId, setFlashId] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -434,6 +445,20 @@ export function StoryToday({ go }: { go: (path: string) => void }) {
     go('/story/all?stage=' + key);
   }
 
+  /* 固定篇单独走一份故事单（source 'week'）：只有这一篇，念完就是念完，
+     不会混进「今天这三篇」的轮换里，也就不会被「换一批」冲掉。 */
+  function onWeek(id: string) {
+    openFromList({
+      scope: scope,
+      poolIds: poolIds,
+      orderIds: [id],
+      source: 'week',
+      ref: '',
+      id: id,
+      go: go,
+    });
+  }
+
   const fold = toldItems.length >= 2 && untoldItems.length > 0;
   const visible = fold ? untoldItems : items;
 
@@ -460,6 +485,22 @@ export function StoryToday({ go }: { go: (path: string) => void }) {
         </div>
         <p className="st-stage__note">{stageNote(stage)}</p>
       </div>
+
+      {weekly ? (
+        <div className="st-week" data-story-week={weekly.id}>
+          <div className="st-week__top">
+            <span className="st-week__tag">本周固定篇</span>
+            <span className="st-week__when">周一换 · 本周第 {weekDay} 天</span>
+          </div>
+          <button className="st-week__btn" type="button" data-story-week-go="1" onClick={() => onWeek(weekly.id)}>
+            <span className="st-week__title">{weekly.title}</span>
+            <span className="st-week__meta">
+              约 {readingMinutes(weekly.paras)} 分钟 · {weekly.tags.join(' / ')}
+            </span>
+          </button>
+          <p className="st-week__note">这一篇这周每天都念，别换。胎教能起作用的只有「同一段反复听」。</p>
+        </div>
+      ) : null}
 
       <div className="st-plan" data-story-plan="today" data-scope={scope} data-batch={plan.batch}>
         <div className="st-plan__acts">
@@ -1474,8 +1515,18 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
         </div>
       ) : null}
 
+      {/* 胎教方向：只有胎教两段（P0 / P1）有，一句写这一篇在练什么。
+          放在念法条下面，同属「念之前先看一眼」的提示层。 */}
+      {st.direction ? (
+        <div className="st-dir" data-story-direction="1">
+          <span className="st-dir__cap">胎教方向</span>
+          <span className="st-dir__text">{st.direction}</span>
+        </div>
+      ) : null}
+
       <StoryReadBar
         reader={reader}
+        safety={st.stage === 'P0' || st.stage === 'P1'}
         onVoice={() => {
           reader.stop();
           go('/story/voice');
@@ -1494,6 +1545,17 @@ export function StoryDetail({ id, go }: { id: string; go: (path: string) => void
           );
         })}
       </div>
+
+      {/* 妈妈想对你说：胎教两段每篇末尾补的一句，直接对着肚子里的宝宝说。
+          放在正文之后、结束区之前 —— 念完正文，正好接上这一句。 */}
+      {st.toBaby ? (
+        <div className="st-tobaby" data-story-tobaby="1">
+          <div className="st-tobaby__title">
+            <Icon name="heart" size={15} /> 妈妈想对你说
+          </div>
+          <div className="st-tobaby__text">{st.toBaby}</div>
+        </div>
+      ) : null}
 
       {/* 正文末尾：先告诉接下来讲哪篇，再给一次就能接上的主按钮 */}
       <div className={'st-end' + (boundary === 'none' ? ' st-end--done' : '')} data-story-end="1">

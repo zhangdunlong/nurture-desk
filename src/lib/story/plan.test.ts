@@ -309,23 +309,23 @@ describe('原创系列清单', function () {
     expect(nextSeriesOf('waiting')).toBeUndefined();
   });
 
-  it('接入后 P1 为 72 篇、Y2/Y3 各 18 篇、LONG 9 篇、B6/Y1 各 22 篇、全库 225 篇', function () {
+  it('接入后 P1 为 82 篇、Y2/Y3 各 18 篇、LONG 9 篇、B6/Y1 各 22 篇、全库 247 篇', function () {
     const count = function (stage: string) {
       return (STORIES as Story[]).filter(function (s) {
         return s.stage === stage;
       }).length;
     };
-    expect(count('P1')).toBe(72);
+    expect(count('P1')).toBe(82);
     expect(count('Y2')).toBe(18);
     expect(count('Y3')).toBe(18);
     expect(count('LONG')).toBe(9);
     expect(count('B6')).toBe(22);
     expect(count('Y1')).toBe(22);
-    expect(STORIES.length).toBe(225);
+    expect(STORIES.length).toBe(247);
   });
 
-  it('PER_ROUND 固定三篇，P1 可轮 24 批', function () {
+  it('PER_ROUND 固定三篇，P1 可轮 28 批', function () {
     expect(PER_ROUND).toBe(3);
-    expect(Math.ceil(72 / PER_ROUND)).toBe(24);
+    expect(Math.ceil(82 / PER_ROUND)).toBe(28);
   });
 });

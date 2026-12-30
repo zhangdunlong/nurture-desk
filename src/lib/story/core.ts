@@ -51,6 +51,11 @@ export interface Story {
   /** 这一篇具体的念法：一句照着就能做的动作（指、停、重复、放轻）。
    *  与 STORY_STAGES 的 note 分工不同 —— note 是整段的通例，tip 是这一篇的。 */
   tip?: string;
+  /** 胎教方向：一句话写这一篇在练什么（节奏 / 低频 / 熟悉爸爸的声音）。
+   *  只有胎教两段（P0 / P1）有，来自 tales/taijiao.ts，与 tip 一样按 id 挂上。 */
+  direction?: string;
+  /** 妈妈想对你说：念完补一句对宝宝说的话。同样只有胎教两段有。 */
+  toBaby?: string;
   /** 讲完可以跟孩子说的话或提问（2 岁以上才有） */
   ask?: string[];
   /** 出处：原创 / 公有领域改编 */
@@ -160,6 +165,32 @@ const EPOCH = '2024-01-01';
 export function dayNumber(ymd: string): number {
   if (!isYMD(ymd)) return 0;
   return diffDays(EPOCH, ymd.slice(0, 10));
+}
+
+/**
+ * 自然周序号：按 7 天取整。EPOCH（2024-01-01）恰好是周一，
+ * 所以这就是周一起算的自然周，不需要再算星期几。
+ */
+export function weekNumber(ymd: string): number {
+  return Math.floor(dayNumber(ymd) / 7);
+}
+
+/**
+ * 本周固定篇：同一篇连念 7 天，周一换。
+ *
+ * 为什么只有胎教段要这个，而别的段不要：胎教唯一有证据的收益来自「同一段声音
+ * 反复暴露」—— DeCasper & Spence 1986 是孕最后 6 周每天读同一段；Partanen 2013
+ * 是听得越多出生后反应越强。每日轮换（dailyPicks）恰好是反方向：今天这三篇明天
+ * 那三篇，一篇最多隔几天念一次，等于每次都是新的。
+ *
+ * 池子必须小，转完一圈才回头。12 篇韵文一轮 12 周，一篇念满 7 天；
+ * 从 132 篇里抽一篇「一周念一次」，念完就再也不会碰上了，那不叫重复。
+ */
+export function weeklyPick<T extends { id: string }>(pool: T[], ymd: string): T | undefined {
+  const n = pool.length;
+  if (!n) return undefined;
+  const w = weekNumber(ymd);
+  return pool[((w % n) + n) % n];
 }
 
 /**

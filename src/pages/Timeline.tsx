@@ -4,6 +4,7 @@ import { Disclaimer, SectionHead, Sheet, UndoBtn } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { SwipeRow } from '../ui/swipe-row';
 import { QuickBar, QuickResume } from '../ui/quick-record';
+import { VoiceRecordButton } from '../ui/voice-record';
 import { fmtCN, hhmmOf, relDays, ymdOf } from '../lib/date';
 import { gestationOf } from '../lib/derive';
 import { eventTitle } from '../lib/eventTitle';
@@ -108,6 +109,7 @@ export function Timeline() {
         </div>
         <QuickBar />
         <QuickResume />
+        <VoiceRecordButton />
       </section>
 
       {/* 8 个筛选项在 360px 下换成两行，不做横滚：横滚右侧会切掉半个芯片，

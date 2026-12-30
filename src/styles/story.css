@@ -44,6 +44,73 @@
   color: var(--text-3);
 }
 
+/* ---------- 本周固定篇 ----------
+   胎教两段专有。放在阶段卡和「开始讲」之间：它是这周每天都要念的那一篇，
+   位置要比随机轮换的三篇更靠前。
+   底色用 --primary-tint 而不是主色：这一页主要在睡前看，主色底太亮。 */
+.st-week {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--primary-tint);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.st-week__top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.st-week__tag {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--primary);
+  margin-right: 8px;
+}
+
+.st-week__when {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-week__btn {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 8px;
+  padding: 11px 12px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+}
+
+.st-week__btn:active {
+  opacity: 0.9;
+}
+
+.st-week__title {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.st-week__meta {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.st-week__note {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.7;
+}
+
 /* ---------- 故事卡 ---------- */
 
 .st-list {
@@ -1856,4 +1923,87 @@
   font-size: var(--fs-xs);
   color: var(--text-2);
   line-height: 1.55;
+}
+
+/* ---------- 胎教两栏目（2026-12 补：胎教方向 / 妈妈想对你说） ---------- */
+
+/* 胎教方向：跟在念法条下面，和念法条同形但换成主色浅底，
+   让人一眼分得清「这句是怎么念」和「这篇在练什么」。 */
+.st-dir {
+  display: flex;
+  align-items: baseline;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: var(--primary-tint);
+  border-left: 3px solid var(--primary);
+  border-radius: 0 var(--r-btn) var(--r-btn) 0;
+}
+
+.st-dir__cap {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.st-dir__text {
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+/* 妈妈想对你说：正文之后的一句私房话。用暖色浅底，和「讲完可以问」
+   的冷色浅底区分开；字号比正文略小、行高放开，念起来不费劲。 */
+.st-tobaby {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.st-tobaby__title {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.st-tobaby__title svg {
+  margin-right: 5px;
+  color: var(--primary);
+}
+
+.st-tobaby__text {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.7;
+  text-indent: 2em;
+}
+
+/* 朗读条里的安全提示：字号压到最小一级、用次级文字色，
+   不跟播放按钮抢视线，但每次打开详情页都在。 */
+.st-listen__safety {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.st-listen__safety svg {
+  flex: 0 0 auto;
+  margin-right: 5px;
+  margin-top: 2px;
+}
+
+/* 朗读页顶部的同口径提示：夹在「现在用」卡片与朗读方式之间 */
+.st-voice-safety {
+  margin-top: 10px;
 }
