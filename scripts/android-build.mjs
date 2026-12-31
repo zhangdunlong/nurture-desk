@@ -207,6 +207,21 @@ function main() {
     fail('android/ 工程不完整，请先执行 npx cap add android');
   }
 
+  // 0) 离线语音模型（不进仓库；缺失时自动下载解压到 android assets）
+  //    模型：sherpa-onnx 中文流式模型（约 30–80MB，由 scripts/fetch-sherpa-model.mjs 准备）
+  if (process.env.ND_ASR_MODEL_SKIP !== '1') {
+    const modelDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'assets', 'sherpa-model');
+    if (!existsSync(path.join(modelDir, 'tokens.txt'))) {
+      log('准备离线语音模型（sherpa-onnx 中文流式）…');
+      const prep = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fetch-sherpa-model.mjs')], {
+        cwd: ROOT,
+        stdio: 'inherit',
+        env: process.env,
+      });
+      if (prep.status !== 0) fail('离线语音模型准备失败：检查网络后重试（脚本 scripts/fetch-sherpa-model.mjs）');
+    }
+  }
+
   // 1) 同步网页产物进 Android 工程
   // 桌面端运行环境会通过 NODE_OPTIONS 注入沙箱预加载脚本，它的 safe-delete 会拦住
   // rimraf 删 assets/public（EPERM），sync 中途失败时甚至把 capacitor-cordova-android-plugins

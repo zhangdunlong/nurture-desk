@@ -28,6 +28,10 @@ android {
         versionCode appVerCode
         versionName appVerName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // 离线语音识别（sherpa-onnx）只带手机用的两种 ARM 架构，避免把 x86/x86_64 的原生库也塞进 APK
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -67,6 +71,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // 离线中文语音识别（语音记录用）：内置于 APK，不依赖系统语音服务与网络
+    implementation 'com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

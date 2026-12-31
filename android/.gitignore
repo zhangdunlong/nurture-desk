@@ -95,6 +95,9 @@ capacitor-cordova-android-plugins
 # Copied web assets
 app/src/main/assets/public
 
+# 离线语音模型（sherpa-onnx 流式中文模型，约 25–80MB，由 scripts/fetch-sherpa-model.mjs 在构建前解压，不入库）
+app/src/main/assets/sherpa-model
+
 # Generated Config files
 app/src/main/assets/capacitor.config.json
 app/src/main/assets/capacitor.plugins.json

@@ -21,6 +21,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // 离线语音识别 sherpa-onnx 的 Android 包发布在 JitPack
+        maven { url 'https://jitpack.io' }
     }
 }
 

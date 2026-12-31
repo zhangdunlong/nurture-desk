@@ -16,7 +16,15 @@ import { nowISO } from '../lib/date';
 import { SLEEP_LABEL } from '../lib/nb/core';
 import { intentAllowed, parseVoiceText, type VoiceIntent } from '../lib/voice-record/parse';
 import { applyVoiceIntent, type VoiceApplyCtx, type VoiceApplyOutcome } from '../lib/voice-record/apply';
-import { speechAvailable, startSpeech, type SpeechHandle } from '../data/speech';
+import {
+  NO_SPEECH_MSG,
+  openMicSettings,
+  speechStatus,
+  startSpeech,
+  warmupSpeech,
+  type SpeechHandle,
+  type SpeechStatus,
+} from '../data/speech';
 
 interface VoiceRow {
   i: number;
@@ -52,7 +60,9 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const q = useQuickRecord();
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
-  const [avail, setAvail] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<SpeechStatus | null>(null);
+  const [needSettings, setNeedSettings] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Record<number, { label: string; evId: string }>>({});
@@ -88,18 +98,34 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
         setSkip({});
         setBusy(false);
         setListening(false);
-        setAvail(null);
+        setPreparing(false);
+        setStatus(null);
+        setNeedSettings(false);
         let alive = true;
-        speechAvailable().then(function (v) {
-          if (alive) setAvail(v);
-        });
+        function refresh() {
+          speechStatus().then(function (s) {
+            if (!alive) return;
+            setStatus(s);
+            // 去系统设置里把麦克风打开后回来：旧的权限提示要自动消失
+            if (s.permission === 'granted') setNeedSettings(false);
+          });
+        }
+        refresh();
+        // Android：面板一打开就预热离线模型，点麦克风时不用等解包
+        warmupSpeech();
+        function onVisible() {
+          if (typeof document !== 'undefined' && document.visibilityState === 'visible') refresh();
+        }
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
         return function () {
           alive = false;
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
           stopHandle('cancel');
         };
       }
       stopHandle('cancel');
       setListening(false);
+      setPreparing(false);
     },
     [open, stopHandle]
   );
@@ -151,12 +177,18 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
       setListening(false);
       return;
     }
+    if (preparing) return;
     setErr('');
-    if (avail === false) {
-      setErr('这台设备没有可用的系统语音识别，可以直接在下面打字，或用输入法键盘上的语音输入。');
+    if (status && status.engine === 'none') {
+      setErr(NO_SPEECH_MSG);
+      return;
+    }
+    if (status && status.permission === 'blocked') {
+      setNeedSettings(true);
       return;
     }
     let failed = false;
+    setPreparing(true);
     try {
       const h = await startSpeech({        onPartial: function (t) {
           if (!aliveRef.current) return;
@@ -195,11 +227,29 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
         return;
       }
       handleRef.current = h;
+      setNeedSettings(false);
       setListening(true);
     } catch (e) {
-      const m = e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : '';
-      setErr(m || '语音识别启动失败，请直接打字或用输入法语音输入。');
+      const code =
+        e && typeof e === 'object' && typeof (e as { code?: unknown }).code === 'string'
+          ? (e as { code: string }).code
+          : '';
+      const m =
+        e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string'
+          ? (e as { message: string }).message
+          : '';
+      if (code === 'permission_denied' || code === 'permission_blocked') {
+        // 权限被拒：不显示一段报错文字就完了，直接给「去系统设置开启麦克风」的入口
+        setNeedSettings(true);
+        speechStatus().then(function (s) {
+          if (aliveRef.current) setStatus(s);
+        });
+      } else {
+        setErr(m || '语音识别启动失败，请直接打字或用输入法语音输入。');
+      }
       setListening(false);
+    } finally {
+      if (aliveRef.current) setPreparing(false);
     }
   }
 
@@ -295,28 +345,58 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <Sheet open={open} title="语音记一条" onClose={close} tall>
       <div className="voice-panel" data-voice-panel="1">
-        <button
-          className={'voice-mic' + (listening ? ' voice-mic--on' : '')}
-          type="button"
-          data-voice-mic="1"
-          aria-pressed={listening}
-          onClick={toggleListen}
-        >
-          <span className="voice-mic__ico">
-            <Icon name="mic" size={26} />
-          </span>
-          <span className="voice-mic__text">{listening ? '正在听… 说完点一下' : '点一下，开始说'}</span>
-        </button>
-
-        {avail === false ? (
-          <div className="note">
+        {status && status.engine === 'none' ? (
+          <div className="note voice-noengine" data-voice-noengine="1" role="status">
             <Icon name="info" />
-            <span>这台设备没有可用的系统语音识别；可以直接在下面打字，或用输入法键盘上的语音输入。</span>
+            <span>{NO_SPEECH_MSG}</span>
+          </div>
+        ) : (
+          <button
+            className={'voice-mic' + (listening ? ' voice-mic--on' : '') + (preparing ? ' voice-mic--busy' : '')}
+            type="button"
+            data-voice-mic="1"
+            aria-pressed={listening}
+            aria-busy={preparing}
+            onClick={toggleListen}
+          >
+            <span className="voice-mic__ico">
+              <Icon name="mic" size={26} />
+            </span>
+            <span className="voice-mic__text">
+              {listening ? '正在听… 说完点一下' : preparing ? '正在准备语音…' : '点一下，开始说'}
+            </span>
+          </button>
+        )}
+
+        {needSettings || (status && status.permission === 'blocked') ? (
+          <div className="note note--warn voice-perm" data-voice-perm="1">
+            <Icon name="alert" />
+            <div className="voice-perm__body">
+              <span>
+                没有麦克风权限，语音记录用不了。可以再点一次麦克风重新授权；如果不再弹授权框，就点下面的按钮去系统设置，在「应用权限」里把麦克风设为允许，再回来。
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost voice-perm__btn"
+                data-voice-settings="1"
+                onClick={() => {
+                  void openMicSettings();
+                }}
+              >
+                去系统设置开启麦克风
+              </button>
+            </div>
           </div>
         ) : null}
+
         {listening ? (
           <div className="voice-live small muted" role="status">
             说完可以点上面的按钮收尾，也可以停一下等它自己结束。
+          </div>
+        ) : null}
+        {preparing && status && status.shell === 'android' ? (
+          <div className="voice-live small muted" role="status" data-voice-preparing="1">
+            第一次用会先在这台手机上准备离线语音，等一两秒就好。
           </div>
         ) : null}
 
@@ -402,7 +482,11 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
         </button>
 
         <div className="small muted">
-          录音只交给系统语音识别转成文字，本应用不保存录音；保存前请核对上面每一条，不对就取消勾选或改字。
+          {status && status.engine === 'android-offline'
+            ? '语音在这台手机上离线转成文字，不联网、不保存录音；保存前请核对上面每一条，不对就取消勾选或改字。'
+            : status && status.shell === 'web'
+              ? '识别在浏览器里完成，本应用不保存录音；保存前请核对上面每一条，不对就取消勾选或改字。'
+              : '录音只交给系统语音识别转成文字，本应用不保存录音；保存前请核对上面每一条，不对就取消勾选或改字。'}
         </div>
       </div>
     </Sheet>

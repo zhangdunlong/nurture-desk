@@ -6479,6 +6479,41 @@ a.row {
   text-align: center;
 }
 
+.voice-mic--busy {
+  opacity: 0.72;
+}
+
+/* 语音面板里「麦克风权限被拒」的提示与去系统设置按钮 */
+.voice-perm {
+  align-items: flex-start;
+}
+
+.voice-perm__body {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+
+.voice-perm__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(var(--primary-rgb), 0.35);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-perm__btn:active {
+  background: var(--sunken);
+}
+
 .voice-panel > .note,
 .voice-panel > .field,
 .voice-panel > .voice-examples,
