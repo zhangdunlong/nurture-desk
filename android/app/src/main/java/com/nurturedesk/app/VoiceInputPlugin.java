@@ -547,9 +547,11 @@ public class VoiceInputPlugin extends Plugin implements RecognitionListener {
     }
 
     private AudioRecord buildRecord(int bufBytes) {
+        // 先用标准 MIC 音源：部分国内 ROM 会把第三方应用的 VOICE_RECOGNITION 音源
+        // 当作语音助手专用通道，录到的几乎是静音；MIC 是普通录音应用的通用音源。
         try {
             AudioRecord ar = new AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    MediaRecorder.AudioSource.MIC,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -565,7 +567,7 @@ public class VoiceInputPlugin extends Plugin implements RecognitionListener {
         }
         try {
             AudioRecord ar = new AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
