@@ -3,9 +3,12 @@
  *  - VoiceRecordButton：首页 / 记录页快捷记录区下面的整行入口；
  *  - VoiceRecordSheet：点麦克风说一句（或直接打字）→ 解析成一条或多条记录 → 核对勾选 → 保存。
  *
- * 为什么做成「先出预览、再点保存」：语音识别会有同音字、漏字，直接写库等于把听错的数
- * 悄悄记进健康记录。这里每一条都先摆出来，能取消勾选、能改字重解析；保存仍走快捷面板
- * 同一套 addEvent / build 函数，只读成员和游客同样会看到「没有保存」的说明。
+ * 两条收尾路径：
+ *  - 说话识别完：解析出的每一条都能直接保存 → 自动落库、收起面板并跳到时间轴（只开始计时则回首页）；
+ *    只要有一条需要人工补全（没听懂、大便没说颜色、当前阶段用不到）→ 不自动保存，停在面板里
+ *    把预览和原因摆出来，由用户改字或去对应面板补。
+ *  - 直接打字：仍按「先出预览、再点保存」，避免打字过程中的半句话被当成记录写进去。
+ * 保存仍走快捷面板同一套 addEvent / build 函数，只读成员和游客同样会看到「没有保存」的说明。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuickRecord } from './quick-record';
@@ -14,7 +17,9 @@ import { Icon } from './icons';
 import { toast, toastSaved } from './toast';
 import { nowISO } from '../lib/date';
 import { SLEEP_LABEL } from '../lib/nb/core';
+import type { HomePhaseKind } from '../lib/home/phase';
 import { intentAllowed, parseVoiceText, type VoiceIntent } from '../lib/voice-record/parse';
+import { canAutoCommit, pathAfterVoiceSave } from '../lib/voice-record/flow';
 import { applyVoiceIntent, type VoiceApplyCtx, type VoiceApplyOutcome } from '../lib/voice-record/apply';
 import {
   NO_SPEECH_MSG,
@@ -55,6 +60,40 @@ export function VoiceRecordButton() {
 
 const EXAMPLES =
   '可以这样说：「左边喂了十分钟，右边八分钟」「瓶喂九十毫升」「尿了」「拉了金黄大便」「睡了半小时」「宝宝醒了」「体温 36 度 8」「宝宝体重三千二百克」「体重六十公斤」「血压 120 比 80」「胎动三次」「宫缩开始」「宫缩结束」「恶露淡粉色，量少」「心情不错」。';
+
+/** 解析结果 → 预览行（哪些能存、哪些要先补信息）。纯函数：手打字与刚识别完的自动保存共用同一套口径。 */
+function buildVoiceRows(
+  parsed: ReturnType<typeof parseVoiceText>,
+  phaseKind: HomePhaseKind,
+  sleepRunning: boolean,
+  contractionRunning: boolean
+): VoiceRow[] {
+  const out: VoiceRow[] = [];
+  for (let i = 0; i < parsed.intents.length; i++) {
+    const intent = parsed.intents[i];
+    let label = intent.label;
+    let blocked = '';
+    if (!intentAllowed(intent.kind, phaseKind)) {
+      blocked = '当前阶段用不到这一条，不会保存。';
+    } else if (intent.kind === 'sleep') {
+      if (intent.action === 'start' && sleepRunning) blocked = '已经有一段睡眠在计时了，先结束它再开始新的。';
+      if (intent.action === 'stop' && !sleepRunning) blocked = '现在没有在计时的睡眠；睡完了可以补记时长，如「睡了半小时」。';
+      if (intent.action === 'stop' && sleepRunning) label = '睡醒了 · 结束正在计时的睡眠';
+      if (intent.action === 'start') label = SLEEP_LABEL[intent.sleepKind] + ' · 开始计时';
+    } else if (intent.kind === 'contraction') {
+      if (intent.action === 'start' && contractionRunning) blocked = '已经在计宫缩了，说「宫缩结束」来收尾。';
+      if (intent.action === 'stop' && !contractionRunning) blocked = '现在没有在计时的宫缩，说「宫缩开始」来开始计时。';
+      if (intent.action === 'toggle') {
+        label = contractionRunning ? '宫缩 · 结束并保存这次计时' : '宫缩 · 开始计时';
+      }
+      if (intent.action === 'stop' && contractionRunning) label = '宫缩 · 结束并保存这次计时';
+    } else if (intent.kind === 'diaper' && intent.diaper === 'stool' && !intent.color) {
+      blocked = '大便颜色没说，这条请到「尿便」面板里选颜色再记。';
+    }
+    out.push({ i: i, intent: intent, label: label, blocked: blocked });
+  }
+  return out;
+}
 
 function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const q = useQuickRecord();
@@ -136,33 +175,12 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
 
   const rows = useMemo<VoiceRow[]>(
     function () {
-      const out: VoiceRow[] = [];
-      for (let i = 0; i < parsed.intents.length; i++) {
-        const intent = parsed.intents[i];
-        let label = intent.label;
-        let blocked = '';
-        if (!intentAllowed(intent.kind, q.phaseKind)) {
-          blocked = '当前阶段用不到这一条，不会保存。';
-        } else if (intent.kind === 'sleep') {
-          const running = Boolean(q.draft.sleep && q.draft.sleep.startAt);
-          if (intent.action === 'start' && running) blocked = '已经有一段睡眠在计时了，先结束它再开始新的。';
-          if (intent.action === 'stop' && !running) blocked = '现在没有在计时的睡眠；睡完了可以补记时长，如「睡了半小时」。';
-          if (intent.action === 'stop' && running) label = '睡醒了 · 结束正在计时的睡眠';
-          if (intent.action === 'start') label = SLEEP_LABEL[intent.sleepKind] + ' · 开始计时';
-        } else if (intent.kind === 'contraction') {
-          const running = typeof q.draft.contraction === 'number';
-          if (intent.action === 'start' && running) blocked = '已经在计宫缩了，说「宫缩结束」来收尾。';
-          if (intent.action === 'stop' && !running) blocked = '现在没有在计时的宫缩，说「宫缩开始」来开始计时。';
-          if (intent.action === 'toggle') {
-            label = running ? '宫缩 · 结束并保存这次计时' : '宫缩 · 开始计时';
-          }
-          if (intent.action === 'stop' && running) label = '宫缩 · 结束并保存这次计时';
-        } else if (intent.kind === 'diaper' && intent.diaper === 'stool' && !intent.color) {
-          blocked = '大便颜色没说，这条请到「尿便」面板里选颜色再记。';
-        }
-        out.push({ i: i, intent: intent, label: label, blocked: blocked });
-      }
-      return out;
+      return buildVoiceRows(
+        parsed,
+        q.phaseKind,
+        Boolean(q.draft.sleep && q.draft.sleep.startAt),
+        typeof q.draft.contraction === 'number'
+      );
     },
     [parsed, q.phaseKind, q.draft.sleep, q.draft.contraction]
   );
@@ -190,7 +208,8 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
     let failed = false;
     setPreparing(true);
     try {
-      const h = await startSpeech({        onPartial: function (t) {
+      const h = await startSpeech({
+        onPartial: function (t) {
           if (!aliveRef.current) return;
           setText(t);
           setDone({});
@@ -204,6 +223,8 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
           setDone({});
           setSkip({});
           handleRef.current = null;
+          // 识别完直接走自动记录 + 自动跳转；有需要人工补全的行时会停在面板里不落库
+          if (t.trim()) void commit(t, true);
         },
         onError: function (m) {
           failed = true;
@@ -253,8 +274,29 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
     }
   }
 
-  async function save() {
-    if (busy || !pickable.length) return;
+  /**
+   * 保存一句话解析出的记录。
+   *  - auto=true（识别结果刚回来）：用最新文本重新解析，能全部直接落库才保存；有一行需要人工补全
+   *    就什么都不写，留在面板里让用户看到预览与原因；
+   *  - auto=false（手点保存）：跳过用户取消勾选的、已保存的行。
+   * 收尾时收起面板，并按结果跳转：有记录落库 → 时间轴看刚记的那几条；只开始计时 → 首页（计时条在首页）。
+   */
+  async function commit(sourceText: string, auto: boolean) {
+    if (busy) return;
+    const src = sourceText.trim();
+    if (!src) return;
+    const curRows = buildVoiceRows(
+      parseVoiceText(src),
+      q.phaseKind,
+      Boolean(q.draft.sleep && q.draft.sleep.startAt),
+      typeof q.draft.contraction === 'number'
+    );
+    if (!curRows.length) return;
+    if (auto && !canAutoCommit(curRows)) return;
+    const todo = curRows.filter(function (r) {
+      return !r.blocked && (auto ? true : !skip[r.i] && !done[r.i]);
+    });
+    if (!todo.length) return;
     setBusy(true);
     setErr('');
     const ctx: VoiceApplyCtx = {
@@ -264,11 +306,11 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
       sleepStartAt: q.draft.sleep && q.draft.sleep.startAt ? q.draft.sleep.startAt : null,
       sleepKind: q.draft.sleep ? q.draft.sleep.kind : undefined,
     };
-    const nextDone = Object.assign({}, done);
+    const nextDone: Record<number, { label: string; evId: string }> = auto ? {} : Object.assign({}, done);
     const errs: string[] = [];
     const savedMsgs: Array<{ label: string; evId: string }> = [];
-    for (let k = 0; k < pickable.length; k++) {
-      const r = pickable[k];
+    for (let k = 0; k < todo.length; k++) {
+      const r = todo[k];
       let out: VoiceApplyOutcome;
       try {
         out = await applyVoiceIntent(r.intent, ctx);
@@ -312,8 +354,8 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
     const labels = savedMsgs.map(function (m) {
       return m.label;
     });
-    const allDone = rows.every(function (r) {
-      return Boolean(r.blocked) || Boolean(skip[r.i]) || Boolean(nextDone[r.i]);
+    const allDone = curRows.every(function (r) {
+      return Boolean(r.blocked) || auto || Boolean(skip[r.i]) || Boolean(nextDone[r.i]);
     });
     if (!allDone) return;
     stopHandle('cancel');
@@ -325,6 +367,18 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
     } else if (labels.length) {
       toast('已记录 ' + labels.length + ' 条：' + labels.join('、'));
     }
+    q.go(
+      pathAfterVoiceSave(
+        savedMsgs.some(function (m) {
+          return Boolean(m.evId);
+        })
+      )
+    );
+  }
+
+  function save() {
+    if (busy || !pickable.length) return Promise.resolve();
+    return commit(text, false);
   }
 
   function onTextChange(v: string) {
@@ -389,6 +443,11 @@ function VoiceRecordSheet({ open, onClose }: { open: boolean; onClose: () => voi
           </div>
         ) : null}
 
+        {!listening && !preparing && !(status && status.engine === 'none') ? (
+          <div className="small muted voice-auto-hint" data-voice-auto-hint="1">
+            说完会自动记下来并跳到时间轴；有听不准的会留在这里让你核对。
+          </div>
+        ) : null}
         {listening ? (
           <div className="voice-live small muted" role="status">
             说完可以点上面的按钮收尾，也可以停一下等它自己结束。

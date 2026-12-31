@@ -6479,6 +6479,12 @@ a.row {
   text-align: center;
 }
 
+/* 麦克风按钮下方常驻一句说明：识别完会自动记录并跳时间轴 */
+.voice-auto-hint {
+  margin-top: 6px;
+  text-align: center;
+}
+
 .voice-mic--busy {
   opacity: 0.72;
 }
