@@ -59,7 +59,9 @@ export function normalizeNativeStatus(raw: Record<string, unknown> | null | unde
     PERMISSION_VALUES.indexOf(permRaw as SpeechPermission) >= 0 ? (permRaw as SpeechPermission) : 'unknown';
   const system = Boolean(r.system);
   const offline = r.offline !== false;
-  const engine: SpeechStatus['engine'] = system ? 'android-system' : offline ? 'android-offline' : 'none';
+  // 原生侧 auto 模式只要有内置离线模型就走离线引擎（不少 ROM 的系统语音服务看着存在、
+  // 一调用就报错），所以这里也按「离线优先」显示，和实际走的引擎保持一致。
+  const engine: SpeechStatus['engine'] = offline ? 'android-offline' : system ? 'android-system' : 'none';
   return {
     shell: 'android',
     engine: engine,

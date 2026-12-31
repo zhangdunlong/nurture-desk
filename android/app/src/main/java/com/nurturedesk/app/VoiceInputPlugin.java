@@ -124,7 +124,8 @@ public class VoiceInputPlugin extends Plugin implements RecognitionListener {
      * 当前权限与引擎状态：
      *  - permission: granted（已授权）/ prompt（还没问过）/ denied（拒过一次，还能再弹窗）/
      *                blocked（系统记住了拒绝，只能去系统设置里开）
-     *  - system / offline: 两条引擎是否可用
+     *  - system / offline: 这条引擎是否可用；system 只是「手机上有系统语音服务」，
+     *                       auto 模式下只要有内置离线模型就优先用离线引擎
      */
     @PluginMethod
     public void status(final PluginCall call) {
@@ -281,11 +282,39 @@ public class VoiceInputPlugin extends Plugin implements RecognitionListener {
             startOffline(call);
             return;
         }
-        if (("system".equals(pref) || "auto".equals(pref)) && systemOk) {
-            startSystem(call);
+        if ("system".equals(pref)) {
+            if (systemOk) startSystem(call);
+            else startOffline(call);
             return;
         }
-        startOffline(call);
+        // auto（默认）：能用包内离线模型就一直走离线引擎。系统语音服务只作没有内置模型时的兜底：
+        // 很多国内 ROM 的 RecognitionService 能通过 isRecognitionAvailable 检查，真正识别时却
+        // 直接回调一个错误码（服务没配置 / 需要联网 / 只给自家应用用），用户等半天只看到一句
+        // 「语音识别没有成功」。所以「存在系统服务」不等于「系统识别可用」，不能优先它。
+        if (bundledModelPresent() || !systemOk) {
+            startOffline(call);
+            return;
+        }
+        startSystem(call);
+    }
+
+    /** 包内是否带着离线模型（assets/sherpa-model：tokens.txt + 流式 zipformer 三件套或 CTC 单模型） */
+    private boolean bundledModelPresent() {
+        try {
+            String[] names = getContext().getAssets().list(MODEL_DIR);
+            if (names == null) return false;
+            boolean tokens = false, enc = false, dec = false, joiner = false, ctc = false;
+            for (String n : names) {
+                if ("tokens.txt".equals(n)) tokens = true;
+                else if ("encoder.onnx".equals(n)) enc = true;
+                else if ("decoder.onnx".equals(n)) dec = true;
+                else if ("joiner.onnx".equals(n)) joiner = true;
+                else if ("model.onnx".equals(n)) ctc = true;
+            }
+            return tokens && ((enc && dec && joiner) || ctc);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void resolveStartOk(final PluginCall call, final String engine) {

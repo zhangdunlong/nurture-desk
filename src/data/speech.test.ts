@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { NO_SPEECH_MSG, normalizeNativeStatus, openMicSettings, speechStatus, webSpeechErrorText } from './speech';
 
 describe('原生语音状态归一', function () {
-  it('有系统语音识别服务时走系统引擎，否则走内置离线引擎', function () {
-    expect(normalizeNativeStatus({ permission: 'granted', system: true, offline: true }).engine).toBe('android-system');
+  it('有内置离线模型时优先走离线引擎，没有离线模型才看系统引擎', function () {
+    expect(normalizeNativeStatus({ permission: 'granted', system: true, offline: true }).engine).toBe('android-offline');
     expect(normalizeNativeStatus({ permission: 'granted', system: false, offline: true }).engine).toBe('android-offline');
+    expect(normalizeNativeStatus({ permission: 'granted', system: true, offline: false }).engine).toBe('android-system');
     expect(normalizeNativeStatus({ permission: 'granted', system: false, offline: false }).engine).toBe('none');
   });
 
